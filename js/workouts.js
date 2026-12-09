@@ -47,6 +47,8 @@ const clean = w => ({
   log_notes: w.log_notes || '',
   rounds_done: w.is_circuit && w.rounds_done != null && w.rounds_done !== '' ? +w.rounds_done : null,
   source: w.source || null,
+  // only sent once the column exists (006_workout_time.sql), so older setups keep saving
+  ...('duration_sec' in w ? { duration_sec: +w.duration_sec > 0 ? Math.round(+w.duration_sec) : null } : {}),
   updated_at: new Date().toISOString(),
 });
 const put = rows => { for (const r of rows) { const i = list.findIndex(x => x.id == r.id); if (i < 0) list.push(r); else list[i] = r; } emit(); };

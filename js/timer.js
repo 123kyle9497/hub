@@ -1,6 +1,8 @@
 // Workout timer: total time since you started, plus a rest timer you restart after each set.
 // Kept as start times on the device, so it keeps counting while the phone is locked or the app is closed.
 import { cache } from './db.js';
+import * as W from './workouts.js';
+import * as Dt from './dates.js';
 
 let t = cache.get('timer', null);          // { start, rest } in ms since epoch
 let iv = null, lock = null;
@@ -51,8 +53,23 @@ export function handle(b, redraw) {
     if (!t) return true;
     const total = now() - t.start;
     if (!confirm(`End the workout timer at ${fmt(total)}?`)) return true;
-    cache.set('timer-last', total); t = null; save(); stop(); redraw();
+    cache.set('timer-last', total);
+    cache.set('timer-pending', { date: Dt.iso(new Date(t.start)), sec: Math.round(total / 1000) });
+    t = null; save(); stop(); attach(); redraw();
   }
   else return false;
   return true;
 }
+
+// Save an ended timer's time on that day's workout: the finished one, else one with logged sets, else the first.
+// If the day has no workout yet, it waits and is saved once one is added.
+export function attach() {
+  const p = cache.get('timer-pending', null); if (!p) return false;
+  const ws = W.onDate(p.date); if (!ws.length) return false;
+  const logged = w => w.items.some(it => [...(it.actual?.sets || []), ...(it.actual?.segs || [])].some(a => a.done));
+  const w = ws.find(x => x.completed) || ws.find(logged) || ws[0];
+  W.saveSoon({ ...w, duration_sec: (+w.duration_sec || 0) + p.sec });
+  cache.set('timer-pending', null);
+  return true;
+}
+export const pending = () => cache.get('timer-pending', null);

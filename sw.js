@@ -1,5 +1,5 @@
 // Lets the app open without signal: network first, falling back to the last cached copy.
-const C = 'hub-v8';
+const C = 'hub-v9';
 const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest', './css/app.css',
   './js/main.js', './js/db.js', './js/state.js', './js/util.js', './js/budget.js', './js/workout.js',
   './js/exercises.js', './js/library.js', './js/picker.js',

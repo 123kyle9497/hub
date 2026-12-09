@@ -346,3 +346,4 @@ button.more{width:100%;justify-content:center;margin-top:10px;padding:12px}
 @keyframes tpulse{0%{transform:scale(.93)}100%{transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){.trest.pulse{animation:none}.timer .tv.trs b{transition:none}}
 @media(max-width:380px){.timer{gap:8px;padding-left:12px}.timer .tv b{font-size:22px}.timer .tv.trs b{font-size:28px}.timer .trest{padding:0 18px}}
+.lwh .dur{display:inline-flex;margin-top:4px;padding:2px 10px;font-size:13px;color:var(--ink);background:var(--card2)}

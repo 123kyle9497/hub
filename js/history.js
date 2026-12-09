@@ -10,6 +10,7 @@ const base = '#workout/history';
 const num = v => (v === null || v === undefined || v === '' || isNaN(+v) ? null : +v);
 const max = a => (a.length ? Math.max(...a) : null);
 const sum = a => (a.length ? a.reduce((x, y) => x + y, 0) : null);
+const dur = s => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`; };
 const RES = { exceeded: ['Exceeded', '▲'], met: ['Met', '●'], below: ['Below', '▼'] };
 
 const doneRows = it => [...(it.actual?.sets || []), ...(it.actual?.segs || [])].filter(a => a.done);
@@ -145,6 +146,7 @@ function overview(el) {
 <div class="card">
 <div class="row"><span>Kept to plan</span><b>${past.length ? `${kept} of ${past.length} · ${Math.round(kept / past.length * 100)}%` : '—'}</b></div>
 ${skipped ? `<div class="row"><span>Skipped</span><b>${skipped}</b></div>` : ''}
+${(t => t.length ? `<div class="row"><span>Time trained</span><b>${dur(t.reduce((a, w) => a + w.duration_sec, 0))}</b></div><div class="row"><span>Average workout</span><b>${dur(t.reduce((a, w) => a + w.duration_sec, 0) / t.length)}</b></div>` : '')(done.filter(w => w.date >= from && w.duration_sec > 0))}
 ${CATS.filter(c => byCat[c]).map(c => `<div class="row catrow"><span>${catDot(c)}${c}</span><span class="cbar"><i style="width:${byCat[c] / catMax * 100}%;--c:${catColor(c)}"></i></span><b>${byCat[c]}</b></div>`).join('') || '<div class="row"><span class="mut">Nothing done in this range yet.</span></div>'}
 </div>
 <h2>Exercises</h2>
@@ -153,7 +155,7 @@ ${CATS.filter(c => byCat[c]).map(c => `<div class="row catrow"><span>${catDot(c)
 <div class="card hxlist">${(more || q ? rows : rows.slice(0, 12)).map(r => `<a class="hx" href="${base}/ex/${r.ex}">${catDot(r.e.category)}<span class="hxn"><b>${esc(r.e.name)}</b><small>${r.inR.length}× · last ${Dt.fmt(r.last.date, { month: 'short', day: 'numeric' })}</small></span>${tally(r.inR)}<span class="chev">›</span></a>`).join('') || `<p class="mut" style="padding:12px 0">${q ? 'No exercises match.' : 'Nothing logged in this range yet.'}</p>`}</div>
 ${!more && !q && rows.length > 12 ? `<button class="more" data-more>Show all ${rows.length} exercises</button>` : ''}
 <h2>Recent workouts</h2>
-<div class="card">${done.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8).map(w => `<a class="hx" href="#workout/today/${w.date}">${catDot(W.category(w))}<span class="hxn"><b>${esc(W.title(w))}</b><small>${Dt.fmt(w.date, { weekday: 'short', month: 'short', day: 'numeric' })} · ${w.items.length} exercise${w.items.length == 1 ? '' : 's'}</small></span><span class="chev">›</span></a>`).join('') || '<p class="mut" style="padding:12px 0">No workouts logged yet.</p>'}</div>`;
+<div class="card">${done.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8).map(w => `<a class="hx" href="#workout/today/${w.date}">${catDot(W.category(w))}<span class="hxn"><b>${esc(W.title(w))}</b><small>${Dt.fmt(w.date, { weekday: 'short', month: 'short', day: 'numeric' })} · ${w.items.length} exercise${w.items.length == 1 ? '' : 's'}${w.duration_sec ? ` · ⏱ ${dur(w.duration_sec)}` : ''}</small></span><span class="chev">›</span></a>`).join('') || '<p class="mut" style="padding:12px 0">No workouts logged yet.</p>'}</div>`;
     el.querySelector('[data-more]')?.addEventListener('click', () => { more = true; draw(); });
     el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { range = b.dataset.r; cache.set('hist-range', range); draw(); });
     const inp = el.querySelector('#hq');
