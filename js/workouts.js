@@ -107,6 +107,17 @@ export async function copyMany(ws, dayShift) {
   put(data); return data;
 }
 
+// Tag (or untag, with null) several workouts to an event at once.
+export async function tagMany(ids, eventId) {
+  need();
+  const rows = ids.map(byId).filter(Boolean).map(w => clean({ ...w, event_id: eventId || null }));
+  if (!rows.length) return [];
+  const { data, error } = await ctx.sb.from('workouts').upsert(rows).select();
+  if (error) throw new Error(`Could not tag: ${why(error)}`);
+  put(data); return data;
+}
+export const forEvent = id => list.filter(w => w.event_id == id).sort((a, b) => a.date.localeCompare(b.date) || bySort(a, b));
+
 // The most recent plan for an exercise, used to pre-fill it when you add it again.
 export function lastPlanFor(exId, before = '9999') {
   const ws = list.filter(w => w.date <= before).sort((a, b) => b.date.localeCompare(a.date) || bySort(b, a));

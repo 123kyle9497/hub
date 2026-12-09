@@ -1,5 +1,6 @@
 // Today: log what you actually did. Saves on the device first, syncs in the background.
 import * as W from './workouts.js';
+import * as E from './events.js';
 import * as X from './exercises.js';
 import * as Dt from './dates.js';
 import { picker } from './picker.js';
@@ -53,7 +54,7 @@ ${d == td ? `<h2>Plate calculator</h2><div class="card"><div class="row"><span>T
   const card = w => {
     const done = w.items.filter(it => itemStatus(it, w) == 'done').length;
     return `<section class="lw${w.completed ? ' completed' : ''}" data-w="${w.id}" style="--c:${catColor(W.category(w))}">
-<div class="lwh"><div><h2>${esc(W.title(w))}</h2><small class="mut">${w.is_circuit ? `Circuit${w.rounds ? ` · ${w.rounds} rounds` : ''} · ` : ''}${done} of ${w.items.length} done${w.completed ? ' · Completed ✓' : ''}</small></div><a class="btn sm" href="#workout/plan/w/${w.id}">Edit plan</a></div>
+<div class="lwh"><div><h2>${esc(W.title(w))}</h2><small class="mut">${w.is_circuit ? `Circuit${w.rounds ? ` · ${w.rounds} rounds` : ''} · ` : ''}${done} of ${w.items.length} done${w.completed ? ' · Completed ✓' : ''}</small>${(e => e ? `<a class="evtag" href="#workout/events/e/${e.id}">⚑ ${esc(e.name)} · ${E.countdown(e.date)}</a>` : '')(w.event_id && E.byId(w.event_id))}</div><a class="btn sm" href="#workout/plan/w/${w.id}">Edit plan</a></div>
 ${w.notes ? `<p class="mut plannote">${esc(w.notes)}</p>` : ''}
 ${w.is_circuit ? `<div class="rlog"><span>Rounds done</span><button data-rd="-1" aria-label="One fewer round">−</button><b>${w.rounds_done ?? 0}</b><button data-rd="1" aria-label="One more round">+</button>${w.rounds ? `<span class="mut">of ${w.rounds}</span>` : ''}</div>` : ''}
 ${w.items.map((it, i) => item(w, it, i)).join('')}
