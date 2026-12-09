@@ -19,12 +19,17 @@ export function search(q = '', cat = '') {
     .sort((a, b) => (q ? (b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q)) : 0) || byName(a, b));
 }
 
+let lastLoadError = '';
+export const loadError = () => lastLoadError;
+const why = err => err?.message || 'unknown error';
+
 const need = () => { if (!ctx.sb || !ctx.user) throw new Error('Not connected. Check your signal and try again.'); };
 
 export async function refresh() {
   if (!ctx.sb || !ctx.user) return false;
   const { data, error } = await ctx.sb.from('exercises').select('*');
-  if (error) return false;
+  if (error) { lastLoadError = why(error); emit(); return false; }
+  lastLoadError = '';
   list = data.sort(byName); emit(); return true;
 }
 
@@ -38,12 +43,11 @@ export async function save(e) {
     cues: e.cues || '',
     resources: (e.resources || []).filter(r => (r.url || '').trim()),
     images: e.images || [],
-    components: e.components || [],
     updated_at: new Date().toISOString(),
   };
   if (!row.name) throw new Error('Give the exercise a name.');
   const { data, error } = await ctx.sb.from('exercises').upsert(row).select().single();
-  if (error) throw new Error(error.code == '23505' ? `"${row.name}" is already in your library.` : 'Could not save. Check your connection and try again.');
+  if (error) throw new Error(error.code == '23505' ? `"${row.name}" is already in your library.` : `Could not save: ${why(error)}`);
   const i = list.findIndex(x => x.id == data.id);
   if (i < 0) list.push(data); else list[i] = data;
   list.sort(byName); emit();
@@ -54,7 +58,7 @@ export async function save(e) {
 export async function archive(id) {
   need();
   const { error } = await ctx.sb.from('exercises').update({ archived: true, updated_at: new Date().toISOString() }).eq('id', id);
-  if (error) throw new Error('Could not delete. Check your connection and try again.');
+  if (error) throw new Error(`Could not delete: ${why(error)}`);
   const e = byId(id); if (e) e.archived = true; emit();
 }
 
@@ -76,7 +80,7 @@ export async function uploadPhoto(exId, file) {
   const blob = await compress(file);
   const path = `${ctx.user.id}/${exId}/${crypto.randomUUID()}.jpg`;
   const { error } = await ctx.sb.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg' });
-  if (error) throw new Error('Photo upload failed. Check your connection and try again.');
+  if (error) throw new Error(`Photo upload failed: ${why(error)}`);
   return path;
 }
 

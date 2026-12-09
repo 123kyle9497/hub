@@ -5,12 +5,11 @@ create table if not exists public.exercises (
   id          uuid primary key default gen_random_uuid(),
   user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
   name        text not null,
-  category    text not null check (category in ('Lift','Run','Bike','Circuit','Rehab')),
+  category    text not null check (category in ('Lift','Run','Bike','Rehab')),
   description text not null default '',
   cues        text not null default '',           -- one cue per line
   resources   jsonb not null default '[]',        -- [{title, url}]
   images      jsonb not null default '[]',        -- storage paths in the exercise-images bucket
-  components  jsonb not null default '[]',        -- circuits only: [{id, target}]
   archived    boolean not null default false,     -- "deleted" but kept for workout history
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
@@ -46,5 +45,5 @@ from (select id from auth.users order by created_at limit 1) u,
              ('Snatch grip deficit deadlift','Lift'), ('Single leg RDL','Lift'), ('Split squat','Lift'),
              ('Leg curl','Lift'), ('Leg raise','Lift'), ('Push ups','Lift'), ('Pin bench','Lift'),
              ('Pull ups','Lift'), ('Incline DB press','Lift'), ('Barbell row','Lift'),
-             ('Run','Run'), ('Calisthenic circuit','Circuit'), ('Sandbag circuit','Circuit')) as x(name, category)
+             ('Run','Run')) as x(name, category)
 on conflict do nothing;

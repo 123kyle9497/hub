@@ -1,5 +1,5 @@
 // Exercise autocomplete: type a name, pick from the library, or create a new one.
-// Used by circuits now, and by the workout planner next.
+// Used by the workout planner.
 import * as X from './exercises.js';
 import { CATS, catDot, catColor, esc, toast } from './util.js';
 
