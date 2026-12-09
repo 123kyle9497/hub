@@ -14,6 +14,7 @@ let dirty = flag('dirty') == '1', ready = false, timer = null, statusText = '';
 export let onRemote = () => {};
 export const setOnRemote = f => (onRemote = f);
 
+export const isReady = () => ready;
 export const getStatus = () => statusText;
 export function status(t) { statusText = t; const x = document.getElementById('sync'); if (x) x.textContent = t; }
 const setDirty = v => { dirty = v; flag('dirty', v ? '1' : '0'); };
@@ -36,6 +37,7 @@ export async function pull() {
   if (R && (flag('pulled') != '1' || !dirty || (R._t || 0) > (S._t || 0))) {
     delete R.tab; S = R; store(); setDirty(false); onRemote();
   }
-  flag('pulled', '1'); ready = true;
+  flag('pulled', '1'); const first = !ready; ready = true;
   if (dirty) push(); else status('Synced');
+  if (first) onRemote();
 }

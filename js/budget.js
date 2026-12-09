@@ -1,49 +1,222 @@
-import { S, save, store } from './state.js';
-import { $, esc } from './util.js';
+// Budget: plan the month, record spending against the plan, and see what's left over.
+// Everything lives in the synced hub_state bundle as S.b (budget) and S.e (earmarks).
+import * as state from './state.js';
+import { ctx } from './db.js';
+import * as Dt from './dates.js';
+import { $, esc, money, num2, sheet, toast } from './util.js';
+import earmarks, { setupEarmarks } from './earmarks.js';
 
-const $f = n => (n < 0 ? '−$' : '$') + Math.abs(+n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
-const ML = k => new Date(k + '-01T12:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+const uid = () => crypto.randomUUID().slice(0, 8);
+const r2 = v => Math.round(v * 100) / 100;
+const sum = (l, f) => r2(l.reduce((a, x) => a + f(x), 0));
+const ML = k => Dt.fmt(k + '-01', { month: 'long', year: 'numeric' });
 
-export default function budget(el) {
+// ---------- data ----------
+// Build the new budget once, from the old one, after this device has synced (so stale data can't win).
+function setup() {
+  const S = state.S;
+  if (S.b) return true;
+  if (ctx.sb && !state.isReady()) return false;
+  const m = S.m || Dt.today().slice(0, 7), old = S.months?.[m] || { cash: 0, bills: [], alloc: [] };
+  const acc = (name, kind, bal = 0) => ({ id: uid(), name, kind, bal: +bal || 0 });
+  const accounts = [acc('Chase checking', 'checking'), acc('Amex checking', 'checking')], lines = [];
+  for (const [n, v] of old.bills || []) {
+    if (/^(amex|citi|amazon visa|chase)$/i.test(n.trim())) { if (+v || !/chase/i.test(n)) accounts.push(acc(n.trim(), 'card', v)); }
+    else lines.push({ id: uid(), name: n, plan: +v || 0, acct: null });
+  }
+  for (const n of ['Amex', 'Citi', 'Amazon Visa']) if (!accounts.some(a => a.name.toLowerCase() == n.toLowerCase())) accounts.push(acc(n, 'card'));
+  S.b = {
+    m, accounts, oldCash: +old.cash || 0,
+    months: { [m]: { pay: [{ id: uid(), name: 'Paycheck 1', amt: 3774 }, { id: uid(), name: 'Paycheck 2', amt: 3774 }], lines, plans: (old.alloc || []).map(([n, v]) => ({ id: uid(), name: n, plan: +v || 0, acct: null })), ev: [] } },
+  };
+  setupEarmarks(S);
+  state.save();
+  return true;
+}
+const B = () => state.S.b;
+const M = () => B().months[B().m];
+const acct = id => B().accounts.find(a => a.id == id);
+const checking = () => B().accounts.filter(a => a.kind == 'checking');
+const cards = () => B().accounts.filter(a => a.kind == 'card');
+const spent = (m, l) => sum(m.ev.filter(e => e.kind == 'spend' && e.line == l.id), e => e.amt);
+const deposit = (m, p) => m.ev.find(e => e.kind == 'deposit' && e.pay == p.id);
+
+// what an event does to account balances (sign -1 undoes it)
+function apply(e, sign = 1) {
+  const a = acct(e.acct), c = acct(e.card), amt = sign * e.amt;
+  if (e.kind == 'spend' && a) a.bal = r2(a.bal + (a.kind == 'card' ? amt : -amt));
+  if (e.kind == 'deposit' && a) a.bal = r2(a.bal + amt);
+  if (e.kind == 'cardpay') { if (c) c.bal = r2(c.bal - amt); if (a) a.bal = r2(a.bal - amt); }
+}
+const record = e => { e.id = uid(); e.d = Dt.today(); apply(e); M().ev.push(e); state.save(); };
+const undo = id => { const m = M(), i = m.ev.findIndex(e => e.id == id); if (i < 0) return; apply(m.ev[i], -1); m.ev.splice(i, 1); state.save(); };
+
+function totals() {
+  const m = M();
+  const cash = r2(sum(checking(), a => a.bal) + sum(m.pay.filter(p => !deposit(m, p)), p => +p.amt || 0));
+  const owed = sum(cards(), a => a.bal);
+  const left = l => Math.max(0, r2(l.plan - spent(m, l)));
+  const toPay = sum(m.lines, left), after = sum(m.plans, left);
+  const over = r2(cash - owed - toPay);
+  return { cash, owed, toPay, over, after, final: r2(over - after) };
+}
+
+// ---------- view ----------
+export default function budget(el, [sub]) {
+  el.innerHTML = `<div class="subnav"><a href="#budget" class="${sub != 'earmarks' ? 'on' : ''}">Month</a><a href="#budget/earmarks" class="${sub == 'earmarks' ? 'on' : ''}">Earmarks</a></div><div class="sec"></div>`;
+  const sec = $('.sec', el);
+  if (!setup()) { sec.innerHTML = `<h1>Budget</h1><p class="mut">${ctx.sb ? 'Syncing your budget…' : 'Connect once to set up the budget.'}</p>`; return; }
+  if (sub == 'earmarks') return earmarks(sec);
+  month(sec);
+}
+
+function month(el) {
+  const open = new Set();
   const draw = () => {
-    if (!S.months[S.m]) S.months[S.m] = { cash: 0, bills: [], alloc: [] };
-    const k = S.m, M = S.months[k], keys = Object.keys(S.months).sort().reverse();
-    const rows = l => M[l].map((r, i) => `<div class="row"><span>${esc(r[0])}</span><input type="number" inputmode="decimal" aria-label="${esc(r[0])}" data-l="${l}" data-i="${i}" value="${r[1]}"></div>`).join('');
-    const add = l => `<div class="bar"><input placeholder="Add item" id="n-${l}"><input class="n" type="number" inputmode="decimal" placeholder="$" id="a-${l}"><button data-act="add" data-l="${l}">Add</button></div>`;
-    el.innerHTML = `<h1>Budget</h1><div class="bar"><select id="mon">${keys.map(x => `<option value="${x}"${x == k ? ' selected' : ''}>${ML(x)}</option>`).join('')}</select><button data-act="next">Start next month</button></div>
-<div class="big"><span>Left this month</span><b id="left"></b></div>
-<h2>Cash available</h2><div class="card"><div class="row"><span>Cash</span><input type="number" inputmode="decimal" id="cash" value="${M.cash}"></div></div>
-<h2>Bills and spending</h2><div class="card">${rows('bills')}<div class="row tot"><span>After bills</span><span id="total"></span></div></div>${add('bills')}
-<h2>Set aside this month</h2>${M.alloc.length ? `<div class="card">${rows('alloc')}</div>` : ''}${add('alloc')}
-<h2>Earmarks</h2><div class="card"><div class="row"><span>Spendable cash</span><input type="number" inputmode="decimal" id="ecash" value="${S.ear.cash}"></div>${S.ear.items.map((r, i) => `<div class="row"><span>${esc(r[0])}</span><input type="number" inputmode="decimal" aria-label="${esc(r[0])}" data-e="${i}" value="${r[1]}"></div>`).join('')}<div class="row tot"><span>Not yet assigned</span><span id="eleft"></span></div></div>`;
-    tot();
+    const b = B(), m = M(), t = totals(), keys = Object.keys(b.months).sort();
+    const i = keys.indexOf(b.m), latest = i == keys.length - 1;
+    const line = (l, sec) => {
+      const s = spent(m, l), left = r2(l.plan - s), pct = l.plan > 0 ? Math.min(100, s / l.plan * 100) : s ? 100 : 0;
+      const status = left < 0 ? `<b class="neg">${money(-left)} over</b>` : l.plan > 0 && left == 0 ? '<b class="paid">✓ Paid</b>' : `<b>${money(left)}</b> <small>left</small>`;
+      const evs = m.ev.filter(e => e.kind == 'spend' && e.line == l.id);
+      return `<div class="bl${left < 0 ? ' over' : ''}" data-sec="${sec}" data-id="${l.id}">
+<div class="blh"><span class="bln">${esc(l.name)}</span><span class="bla">${status}</span></div>
+<div class="blbar"><i style="width:${pct}%"></i></div>
+<div class="blf"><small class="mut">${s ? `${money(s)} of ` : ''}${money(l.plan)} planned</small><button class="sm" data-more aria-label="Details for ${esc(l.name)}" aria-expanded="${open.has(l.id)}">${open.has(l.id) ? 'Close' : '⋯'}</button><button class="sm p" data-rec>${sec == 'plans' ? 'Move' : 'Record'}</button></div>
+${open.has(l.id) ? `<div class="bld">
+<div class="two"><label class="fl">Planned<input class="t" inputmode="decimal" data-plan value="${l.plan}"></label><label class="fl">Name<input class="t" data-name value="${esc(l.name)}"></label></div>
+${evs.length ? `<div class="evl">${evs.map(e => `<div class="evr"><span>${Dt.fmt(e.d, { month: 'short', day: 'numeric' })}</span><span>${money(e.amt)} · ${esc(acct(e.acct)?.name || 'removed account')}${e.note ? ` · ${esc(e.note)}` : ''}</span><button class="sm" data-undo="${e.id}" aria-label="Undo">Undo</button></div>`).join('')}</div>` : '<p class="mut small">Nothing recorded yet.</p>'}
+<button class="sm danger" data-delline>Remove line</button></div>` : ''}</div>`;
+    };
+    const accRow = a => `<div class="row"><span>${esc(a.name)}</span><span class="rr2"><input inputmode="decimal" data-bal="${a.id}" value="${a.bal}" aria-label="${esc(a.name)} balance">${a.kind == 'card' ? `<button class="sm" data-pay="${a.id}">Pay</button>` : ''}<button class="sm ghostb" data-acc="${a.id}" aria-label="Edit ${esc(a.name)}">⋯</button></span></div>`;
+    el.innerHTML = `<div class="calhead"><button class="btn icon" data-mon="-1" ${i > 0 ? '' : 'disabled'} aria-label="Previous month">‹</button><h1 style="margin:0">${ML(b.m)}</h1><button class="btn icon" data-mon="1" ${latest ? 'disabled' : ''} aria-label="Next month">›</button></div>
+${b.oldCash ? `<div class="notice"><span>Your old budget had <b>${money(b.oldCash)}</b> as Cash (paychecks plus checking). Check the paychecks and enter your Chase and Amex checking balances below.</span><button data-dismiss>Done</button></div>` : ''}
+<div class="tiles two-t"><div class="tile"><b data-t="over">${money(t.over)}</b><span>Left over</span></div><div class="tile hl"><b data-t="final">${money(t.final)}</b><span>After plans</span></div></div>
+
+<h2>Cash <small class="mut" data-t="cash">${money(t.cash)}</small></h2>
+<div class="card">${m.pay.map(p => { const d = deposit(m, p); return `<div class="row"><span>${esc(p.name)}</span><span class="rr2">${d ? `<span class="in">✓ In ${esc(acct(d.acct)?.name || '')} · ${money(d.amt)}</span><button class="sm" data-undo="${d.id}">Undo</button>` : `<input inputmode="decimal" data-payamt="${p.id}" value="${p.amt}" aria-label="${esc(p.name)} amount"><button class="sm" data-in="${p.id}">Came in</button>`}<button class="sm ghostb" data-payedit="${p.id}" aria-label="Edit ${esc(p.name)}">⋯</button></span></div>`; }).join('')}
+${checking().map(accRow).join('')}
+<div class="row addrow"><button class="sm" data-addpay>+ Paycheck</button><button class="sm" data-addacc="checking">+ Account</button></div></div>
+
+<h2>Cards <small class="mut" data-t="owed">${money(t.owed)}</small></h2>
+<div class="card">${cards().map(accRow).join('')}<div class="row addrow"><button class="sm" data-addacc="card">+ Card</button></div></div>
+
+<h2>Bills and spending <small class="mut"><span data-t="toPay">${money(t.toPay)}</span> still to pay</small></h2>
+<div class="bls">${m.lines.map(l => line(l, 'lines')).join('')}</div>
+<button class="more" data-addline="lines">+ Add a bill or category</button>
+
+<div class="card eq">
+<div class="row"><span>Cash</span><b data-t="cash">${money(t.cash)}</b></div>
+<div class="row"><span>− Card balances</span><b data-t="owed">${money(t.owed)}</b></div>
+<div class="row"><span>− Still to pay</span><b data-t="toPay">${money(t.toPay)}</b></div>
+<div class="row tot"><span>Left over</span><b data-t="over">${money(t.over)}</b></div></div>
+
+<h2>Plans for the left over <small class="mut"><span data-t="after">${money(t.after)}</span> to move</small></h2>
+<div class="bls">${m.plans.map(l => line(l, 'plans')).join('')}</div>
+<button class="more" data-addline="plans">+ Add a plan</button>
+<div class="card eq"><div class="row"><span>Left over</span><b data-t="over">${money(t.over)}</b></div><div class="row"><span>− Plans</span><b data-t="after">${money(t.after)}</b></div>
+<div class="row tot"><span>After plans</span><b data-t="final">${money(t.final)}</b></div></div>
+<p class="mut small" data-t="hint">${hint(t)}</p>
+${latest ? `<button class="more" data-nextmonth>Start ${ML(Dt.addMonths(b.m, 1))}</button>` : ''}`;
+    paint();
   };
-  const tot = () => {
-    const M = S.months[S.m], sum = l => M[l].reduce((a, r) => a + r[1], 0), t = M.cash - sum('bills'), l = t - sum('alloc'), e = S.ear.cash - S.ear.items.reduce((a, r) => a + r[1], 0);
-    for (const [id, v] of [['total', t], ['left', l], ['eleft', e]]) { const x = $('#' + id, el); if (x) { x.textContent = $f(v); x.classList.toggle('neg', v < 0); } }
+  const hint = t => t.final < 0 ? `You're ${money(-t.final)} short after plans: trim a plan or your end-of-month moves.` : t.final > 0 ? `${money(t.final)} not planned yet: room to add to investing or an earmark.` : 'Every dollar has a job.';
+  const paint = () => {
+    const t = totals();
+    el.querySelectorAll('[data-t]').forEach(x => { const k = x.dataset.t; if (k == 'hint') x.textContent = hint(t); else { x.textContent = money(t[k]); x.classList.toggle('neg', t[k] < 0 && (k == 'over' || k == 'final')); } });
   };
-  el.addEventListener('input', e => {
-    const t = e.target, M = S.months[S.m];
-    if (t.dataset.l) M[t.dataset.l][t.dataset.i][1] = +t.value || 0;
-    else if (t.id == 'cash') M.cash = +t.value || 0;
-    else if (t.id == 'ecash') S.ear.cash = +t.value || 0;
-    else if (t.dataset.e) S.ear.items[t.dataset.e][1] = +t.value || 0;
+  const lineOf = node => { const c = node.closest('[data-sec]'); return c && M()[c.dataset.sec].find(l => l.id == c.dataset.id); };
+
+  // typing updates numbers without redrawing the page
+  el.addEventListener('input', ev => {
+    const x = ev.target, D = x.dataset;
+    if (D.bal) acct(D.bal).bal = num2(x.value);
+    else if (D.payamt) M().pay.find(p => p.id == D.payamt).amt = num2(x.value);
+    else if ('plan' in D) lineOf(x).plan = num2(x.value);
+    else if ('name' in D) lineOf(x).name = x.value;
     else return;
-    save(); tot();
+    state.save(); paint();
   });
-  el.addEventListener('change', e => { if (e.target.id == 'mon') { S.m = e.target.value; store(); draw(); } });
-  el.addEventListener('click', e => {
-    const b = e.target.closest('[data-act]'); if (!b) return;
-    const D = b.dataset;
-    if (D.act == 'add') {
-      const n = $('#n-' + D.l, el).value.trim(); if (!n) return;
-      S.months[S.m][D.l].push([n, +$('#a-' + D.l, el).value || 0]);
-    } else if (D.act == 'next') {
-      const [y, m] = S.m.split('-').map(Number), d = new Date(y, m, 1), k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-      if (!S.months[k]) S.months[k] = { cash: 0, bills: S.months[S.m].bills.map(r => [r[0], r[1]]), alloc: S.months[S.m].alloc.map(r => [r[0], r[1]]) };
-      S.m = k;
+  el.addEventListener('change', ev => { if ('plan' in ev.target.dataset || 'name' in ev.target.dataset) draw(); });
+
+  el.addEventListener('click', ev => {
+    const btn = ev.target.closest('button'); if (!btn) return;
+    const D = btn.dataset, m = M();
+    if (D.mon) { const k = Object.keys(B().months).sort(), j = k.indexOf(B().m) + +D.mon; if (k[j]) { B().m = k[j]; state.save(); draw(); } }
+    else if ('dismiss' in D) { delete B().oldCash; state.save(); draw(); }
+    else if ('more' in D) { const l = lineOf(btn); open.has(l.id) ? open.delete(l.id) : open.add(l.id); draw(); }
+    else if (D.undo) { undo(D.undo); draw(); }
+    else if ('rec' in D) recordSheet(lineOf(btn), btn.closest('[data-sec]').dataset.sec, draw);
+    else if ('delline' in D) {
+      const sec = btn.closest('[data-sec]').dataset.sec, l = lineOf(btn);
+      const n = m.ev.filter(e => e.line == l.id).length;
+      if (!confirm(`Remove “${l.name}” from ${ML(B().m)}?${n ? `\n\nIts ${n} recorded payment${n == 1 ? ' is' : 's are'} undone too, and the account balances go back.` : ''}`)) return;
+      m.ev.filter(e => e.line == l.id).forEach(e => undo(e.id));
+      m[sec] = m[sec].filter(x => x.id != l.id); state.save(); draw();
     }
-    save(); draw();
+    else if (D.addline) sheet(D.addline == 'plans' ? 'Add a plan' : 'Add a bill or category', `<label class="fl">Name<input class="t" name="n" required placeholder="${D.addline == 'plans' ? 'Invest' : 'Gas'}" autocapitalize="words"></label><label class="fl">Planned<input class="t" name="a" inputmode="decimal" placeholder="$"></label>`, f => {
+      m[D.addline].push({ id: uid(), name: f.n.value.trim(), plan: num2(f.a.value), acct: null }); state.save(); draw();
+    }, 'Add');
+    else if (D.in) {
+      const p = m.pay.find(x => x.id == D.in);
+      sheet(`${p.name} came in`, `<label class="fl">Amount<input class="t" name="a" inputmode="decimal" value="${p.amt}"></label><div class="fl">Into${radios(checking(), 'acct', B().lastIn)}</div>`, f => {
+        const a = f.acct.value; if (!a) { toast('Pick an account.'); return false; }
+        B().lastIn = a; p.amt = num2(f.a.value); record({ kind: 'deposit', pay: p.id, acct: a, amt: p.amt }); draw();
+      }, 'Save');
+    }
+    else if (D.pay) {
+      const c = acct(D.pay);
+      sheet(`Pay ${c.name}`, `<label class="fl">Amount<input class="t" name="a" inputmode="decimal" value="${Math.max(0, c.bal)}"></label><div class="fl">From${radios(checking(), 'acct', B().lastPay)}</div><p class="mut small">The card goes down and so does checking, so your left over doesn't change.</p>`, f => {
+        const a = f.acct.value; if (!a) { toast('Pick an account.'); return false; }
+        B().lastPay = a; record({ kind: 'cardpay', card: c.id, acct: a, amt: num2(f.a.value) }); draw();
+      }, 'Pay');
+    }
+    else if ('addpay' in D) { m.pay.push({ id: uid(), name: `Paycheck ${m.pay.length + 1}`, amt: 0 }); state.save(); draw(); }
+    else if (D.payedit) {
+      const p = m.pay.find(x => x.id == D.payedit);
+      sheet('Edit paycheck', `<label class="fl">Name<input class="t" name="n" value="${esc(p.name)}"></label><label class="check"><input type="checkbox" name="del"> Remove this paycheck from ${ML(B().m)}</label>`, f => {
+        if (f.del.checked) { const d = deposit(m, p); if (d) undo(d.id); m.pay = m.pay.filter(x => x != p); } else p.name = f.n.value.trim() || p.name;
+        state.save(); draw();
+      });
+    }
+    else if (D.addacc) sheet(D.addacc == 'card' ? 'Add a card' : 'Add an account', `<label class="fl">Name<input class="t" name="n" required autocapitalize="words" placeholder="${D.addacc == 'card' ? 'Chase Sapphire' : 'Savings'}"></label><label class="fl">${D.addacc == 'card' ? 'Balance owed' : 'Balance'}<input class="t" name="a" inputmode="decimal" placeholder="$"></label>`, f => {
+      B().accounts.push({ id: uid(), name: f.n.value.trim(), kind: D.addacc, bal: num2(f.a.value) }); state.save(); draw();
+    }, 'Add');
+    else if (D.acc) {
+      const a = acct(D.acc);
+      sheet(`Edit ${a.name}`, `<label class="fl">Name<input class="t" name="n" value="${esc(a.name)}"></label><label class="check"><input type="checkbox" name="del"> Remove this ${a.kind == 'card' ? 'card' : 'account'}</label>`, f => {
+        if (f.del.checked) { if (!confirm(`Remove ${a.name}? Its balance stops counting. Recorded payments stay in their lines.`)) return false; B().accounts = B().accounts.filter(x => x != a); }
+        else a.name = f.n.value.trim() || a.name;
+        state.save(); draw();
+      });
+    }
+    else if ('nextmonth' in D) {
+      const k = Dt.addMonths(B().m, 1);
+      if (!confirm(`Start ${ML(k)}?\n\nYour plan, paychecks and plans for the left over are copied over with nothing spent yet. Card and checking balances carry over as they are.`)) return;
+      const copy = l => l.map(x => ({ ...x, id: uid() }));
+      B().months[k] = { pay: m.pay.map(p => ({ id: uid(), name: p.name, amt: p.amt })), lines: copy(m.lines), plans: copy(m.plans), ev: [] };
+      B().m = k; state.save(); draw(); scrollTo(0, 0);
+    }
   });
+
+  function recordSheet(l, sec, done) {
+    const s = spent(M(), l), left = Math.max(0, r2(l.plan - s));
+    const accs = sec == 'plans' ? checking() : [...cards(), ...checking()];
+    sheet(`${sec == 'plans' ? 'Move' : 'Record'} · ${l.name}`, `<label class="fl">Amount<input class="t" name="a" inputmode="decimal" value="${left || ''}" placeholder="$"></label>
+<div class="fl">${sec == 'plans' ? 'From' : 'Paid with'}${radios(accs, 'acct', l.acct)}</div>
+<label class="fl">Note <small>(optional)</small><input class="t" name="note" placeholder="${sec == 'plans' ? 'e.g. to Fidelity' : 'e.g. Costco'}"></label>`, f => {
+      const amt = num2(f.a.value), a = f.acct.value;
+      if (!amt) { toast('Enter an amount.'); return false; }
+      if (!a) { toast('Pick what paid it.'); return false; }
+      l.acct = a; record({ kind: 'spend', line: l.id, acct: a, amt, note: f.note.value.trim() }); done();
+    }, sec == 'plans' ? 'Move' : 'Record');
+  }
+
   draw();
+}
+
+export function radios(list, name, sel) {
+  if (!list.length) return '<p class="mut small">Add an account first.</p>';
+  const pick = list.some(a => a.id == sel) ? sel : list.length == 1 ? list[0].id : null;
+  return `<div class="radios">${list.map(a => `<label><input type="radio" name="${name}" value="${a.id}"${a.id == pick ? ' checked' : ''}><span>${esc(a.name)}</span></label>`).join('')}</div>`;
 }

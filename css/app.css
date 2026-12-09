@@ -347,3 +347,49 @@ button.more{width:100%;justify-content:center;margin-top:10px;padding:12px}
 @media(prefers-reduced-motion:reduce){.trest.pulse{animation:none}.timer .tv.trs b{transition:none}}
 @media(max-width:380px){.timer{gap:8px;padding-left:12px}.timer .tv b{font-size:22px}.timer .tv.trs b{font-size:28px}.timer .trest{padding:0 18px}}
 .lwh .dur{display:inline-flex;margin-top:4px;padding:2px 10px;font-size:13px;color:var(--ink);background:var(--card2)}
+
+/* budget */
+.tiles.two-t{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tile.hl{background:color-mix(in srgb,var(--acc) 12%,var(--card));border-color:color-mix(in srgb,var(--acc) 30%,var(--line))}
+.tile b.neg{color:var(--bad)}
+h2 small{font:400 14px/1 -apple-system,system-ui,sans-serif;margin-left:6px}
+.rr2{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.rr2 input{width:104px}
+.ghostb{background:none;border-color:transparent;color:var(--mut)}
+.in{color:var(--good);font-size:14px}
+.addrow{justify-content:flex-start;gap:8px}
+.bls{display:flex;flex-direction:column;gap:8px}
+.bl{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+.bl.over{border-color:color-mix(in srgb,var(--bad) 40%,var(--line))}
+.blh{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.bln{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bla{white-space:nowrap}.bla b{font-size:17px}.bla small{color:var(--mut)}.bla .paid{color:var(--good)}
+.blbar{height:6px;background:var(--card2);border-radius:3px;overflow:hidden;margin:8px 0}.blbar i{display:block;height:100%;background:var(--acc);border-radius:3px}
+.bl.over .blbar i{background:var(--bad)}
+.blf{display:flex;align-items:center;gap:8px}.blf small{flex:1;font-size:13px}
+.bld{border-top:1px solid var(--line);margin-top:10px;padding-top:4px}
+.evl{margin:8px 0}.evr{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}.evr:last-child{border-bottom:0}
+.evr>span:first-child{flex:0 0 50px;color:var(--mut)}.evr>span:nth-child(2){flex:1;min-width:0}
+.eq{margin-top:14px}.eq .row b{font-variant-numeric:tabular-nums}.eq .tot b{font-size:20px}
+.sheetbg{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;animation:fadein .15s}
+.sheet{width:100%;max-width:520px;background:var(--card);border:1px solid var(--line);border-bottom:0;border-radius:22px 22px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px));max-height:90vh;overflow:auto;animation:slideup .2s ease-out}
+.sheet h2{margin:0 0 6px}
+@media(min-width:700px){.sheetbg{align-items:center}.sheet{border-radius:22px;border-bottom:1px solid var(--line)}}
+@keyframes slideup{from{transform:translateY(30px);opacity:.6}}@keyframes fadein{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){.sheet,.sheetbg{animation:none}}
+.radios{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.radios label{position:relative}.radios input{position:absolute;opacity:0;width:1px;height:1px}
+.radios span{display:inline-block;padding:9px 14px;border:1px solid var(--line);border-radius:999px;background:var(--card2);font-size:15px;font-weight:500;cursor:pointer}
+.radios input:checked+span{background:var(--acc);border-color:var(--acc);color:var(--accink)}
+.radios input:focus-visible+span{outline:2px solid var(--acc);outline-offset:2px}
+.check{display:flex;align-items:center;gap:10px;margin:14px 0 4px;font-size:15px}.check input{width:20px;height:20px}
+.em{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;margin-top:10px}
+.emh{display:flex;justify-content:space-between;align-items:baseline}.emh h2{margin:0;font-size:20px}.emh b{font-size:19px}
+.emp{margin-top:6px}.emp .row{padding:8px 0}
+.emf{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.row>span:first-child{min-width:0}
+.rr2{flex-wrap:nowrap;flex:0 0 auto}
+.rr2 input{width:86px}
+.rr2 .sm{padding:5px 10px}
+.emh{gap:8px}.emh h2{flex:1;min-width:0}.emh .ghostb{padding:2px 8px}
+@media(max-width:380px){.rr2 input{width:72px}}
