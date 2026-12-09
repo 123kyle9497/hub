@@ -4,13 +4,21 @@ import { ctx, cache } from './db.js';
 
 export const BUCKET = 'exercise-images';
 let list = cache.get('ex', []);
+let groups = cache.get('exg', []);
 const subs = new Set();
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 
 export const all = () => list.filter(e => !e.archived);
 export const byId = id => list.find(e => e.id == id);
 export function onChange(f) { subs.add(f); return () => subs.delete(f); }
-const emit = () => { cache.set('ex', list); subs.forEach(f => f()); };
+const emit = () => { cache.set('ex', list); cache.set('exg', groups); subs.forEach(f => f()); };
+const bySort = (a, b) => (a.sort || 0) - (b.sort || 0) || byName(a, b);
+
+// ---- dividers (exercise groups) ----
+export const allGroups = () => [...groups].sort(bySort);
+export const groupById = id => groups.find(g => g.id == id);
+// exercises in a divider (null = not in any divider), in their dragged order
+export const inGroup = (gid, items = all()) => items.filter(e => (e.group_id || null) == (gid || null)).sort(bySort);
 
 export function search(q = '', cat = '') {
   q = q.trim().toLowerCase();
@@ -27,10 +35,11 @@ const need = () => { if (!ctx.sb || !ctx.user) throw new Error('Not connected. C
 
 export async function refresh() {
   if (!ctx.sb || !ctx.user) return false;
-  const { data, error } = await ctx.sb.from('exercises').select('*');
-  if (error) { lastLoadError = why(error); emit(); return false; }
-  lastLoadError = '';
-  list = data.sort(byName); emit(); return true;
+  const [r1, r2] = await Promise.all([ctx.sb.from('exercises').select('*'), ctx.sb.from('exercise_groups').select('*')]);
+  if (r1.error) { lastLoadError = why(r1.error); emit(); return false; }
+  lastLoadError = r2.error ? `dividers: ${why(r2.error)}` : '';
+  list = r1.data.sort(byName); if (!r2.error) groups = r2.data;
+  emit(); return true;
 }
 
 export async function save(e) {
@@ -43,6 +52,8 @@ export async function save(e) {
     cues: e.cues || '',
     resources: (e.resources || []).filter(r => (r.url || '').trim()),
     images: e.images || [],
+    group_id: e.group_id || null,
+    sort: e.sort || 0,
     updated_at: new Date().toISOString(),
   };
   if (!row.name) throw new Error('Give the exercise a name.');
@@ -98,4 +109,42 @@ export async function photoUrls(paths) {
     (data || []).forEach(d => d.signedUrl && urlCache.set(d.path, { u: d.signedUrl, exp: now + 3500e3 }));
   }
   return paths.map(p => urlCache.get(p)?.u || '');
+}
+
+export async function saveGroup(g) {
+  need();
+  const row = { id: g.id || crypto.randomUUID(), name: (g.name || '').trim(), sort: g.sort ?? (Math.max(0, ...groups.map(x => x.sort || 0)) + 1) };
+  if (!row.name) throw new Error('Give the divider a name.');
+  const { data, error } = await ctx.sb.from('exercise_groups').upsert(row).select().single();
+  if (error) throw new Error(`Could not save the divider: ${why(error)}`);
+  const i = groups.findIndex(x => x.id == data.id);
+  if (i < 0) groups.push(data); else groups[i] = data;
+  emit(); return data;
+}
+
+// Removing a divider keeps its exercises; they move back to "not in a divider".
+export async function deleteGroup(id) {
+  need();
+  const { error } = await ctx.sb.from('exercise_groups').delete().eq('id', id);
+  if (error) throw new Error(`Could not delete the divider: ${why(error)}`);
+  groups = groups.filter(g => g.id != id);
+  list.forEach(e => { if (e.group_id == id) e.group_id = null; });
+  emit();
+}
+
+// Put exercise `id` into divider `gid` at position `index`, renumbering that divider.
+export async function move(id, gid, index) {
+  need();
+  const e = byId(id); if (!e) return;
+  const others = inGroup(gid).filter(x => x.id != id);
+  others.splice(Math.max(0, Math.min(index, others.length)), 0, e);
+  const changes = [];
+  others.forEach((x, i) => {
+    const sort = (i + 1) * 10;
+    if (x.sort != sort || (x.group_id || null) != (gid || null)) { x.sort = sort; x.group_id = gid || null; changes.push(x); }
+  });
+  emit(); // show the new order straight away
+  const res = await Promise.all(changes.map(x => ctx.sb.from('exercises').update({ group_id: x.group_id, sort: x.sort }).eq('id', x.id)));
+  const bad = res.find(r => r.error);
+  if (bad) { await refresh(); throw new Error(`Could not move it: ${why(bad.error)}`); }
 }

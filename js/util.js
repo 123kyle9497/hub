@@ -2,7 +2,7 @@ export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export const CATS = ['Lift', 'Run', 'Bike', 'Rehab'];
+export const CATS = ['Lift', 'Run', 'Bike', 'Circuit', 'Rehab'];
 export const catColor = c => `var(--${String(c || 'lift').toLowerCase()})`;
 export const catDot = c => `<i class="cdot" style="--c:${catColor(c)}"></i>`;
 export const catBadge = c => `<span class="badge" style="--c:${catColor(c)}">${catDot(c)}${esc(c)}</span>`;

@@ -1,6 +1,7 @@
 import { ctx, cache, configured, loadClient } from './db.js';
 import * as state from './state.js';
 import * as X from './exercises.js';
+import * as W from './workouts.js';
 import { $, $$, esc } from './util.js';
 import budget from './budget.js';
 import workout from './workout.js';
@@ -53,7 +54,7 @@ $('#lform').addEventListener('submit', async e => {
   const { data, error } = await ctx.sb.auth.signInWithPassword({ email: $('#lemail').value.trim(), password: $('#lpass').value });
   if (error) { $('#lerr').textContent = error.message; return; }
   ctx.user = data.user; $('#login').style.display = 'none';
-  render(); await Promise.all([state.pull(), X.refresh()]);
+  render(); await Promise.all([state.pull(), X.refresh(), W.refresh()]);
 });
 
 async function boot() {
@@ -62,10 +63,10 @@ async function boot() {
   const { data: { session } } = await ctx.sb.auth.getSession();
   if (!session) { $('#login').style.display = 'flex'; return; }
   ctx.user = session.user; render();
-  await Promise.all([state.pull(), X.refresh()]);
+  await Promise.all([state.pull(), X.refresh(), W.refresh()]);
 }
 
-const resync = () => { if (ctx.user && document.visibilityState == 'visible') { state.pull(); X.refresh(); } };
+const resync = () => { if (ctx.user && document.visibilityState == 'visible') { state.pull(); X.refresh(); W.refresh(); } };
 document.addEventListener('visibilitychange', resync);
 addEventListener('online', resync);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
