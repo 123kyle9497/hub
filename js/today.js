@@ -4,6 +4,7 @@ import * as E from './events.js';
 import * as X from './exercises.js';
 import * as Dt from './dates.js';
 import { picker } from './picker.js';
+import * as T from './timer.js';
 import { isCardio } from './plan.js';
 import { $, esc, catDot, catColor, toast } from './util.js';
 
@@ -39,7 +40,7 @@ export default function today(el, [date]) {
 
   const draw = () => {
     const ws = W.onDate(d), td = Dt.today(), mon = Dt.mondayOf(d);
-    el.innerHTML = `<div class="eyebrow">${d == td ? 'Today' : d < td ? 'Logging a past day' : 'Upcoming'}</div>
+    el.innerHTML = `${d == td || T.running() ? T.html() : ''}<div class="eyebrow">${d == td ? 'Today' : d < td ? 'Logging a past day' : 'Upcoming'}</div>
 <div class="calhead"><a class="btn icon" href="${base}/${Dt.addDays(d, -1)}" aria-label="Previous day">‹</a><h1 style="margin:0">${Dt.fmt(d, { weekday: 'long' })}<small class="mut">${Dt.fmt(d, { month: 'long', day: 'numeric' })}</small></h1><a class="btn icon" href="${base}/${Dt.addDays(d, 1)}" aria-label="Next day">›</a></div>
 <div class="strip">${Array.from({ length: 7 }, (_, i) => Dt.addDays(mon, i)).map(x => {
       const xs = W.onDate(x);
@@ -124,6 +125,7 @@ ${st == 'skipped' ? '' : rows}
 
   el.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (T.handle(b, draw)) return;
     if ('newlog' in b.dataset) {
       W.saveSoon({ date: d, name: '', items: [], is_circuit: false });
       draw(); el.querySelector('[data-w]:last-of-type .picker input')?.focus(); return;

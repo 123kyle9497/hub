@@ -107,6 +107,17 @@ export async function copyMany(ws, dayShift) {
   put(data); return data;
 }
 
+// Switch every workout from one exercise to another, keeping plans and what was logged.
+export const usesExercise = exId => list.filter(w => (w.items || []).some(i => i.ex == exId));
+export async function replaceExercise(from, to) {
+  need();
+  const rows = usesExercise(from).map(w => clean({ ...w, items: w.items.map(i => (i.ex == from ? { ...i, ex: to } : i)) }));
+  if (!rows.length) return [];
+  const { data, error } = await ctx.sb.from('workouts').upsert(rows).select();
+  if (error) throw new Error(`Could not merge: ${why(error)}`);
+  put(data); return data;
+}
+
 // Tag (or untag, with null) several workouts to an event at once.
 export async function tagMany(ids, eventId) {
   need();

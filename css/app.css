@@ -330,3 +330,19 @@ button.more{width:100%;justify-content:center;margin-top:10px;padding:12px}
 .evban{display:block;background:color-mix(in srgb,var(--event) 13%,var(--card));border:1px solid color-mix(in srgb,var(--event) 30%,var(--line));color:var(--ink);text-decoration:none;border-radius:12px;padding:10px 14px;margin:6px 0;font-size:15px}.evban b{color:var(--event)}
 .evsel{width:100%;margin-top:7px;padding:11px 13px;font-size:16px}
 @media(max-width:520px){.evbig b{font-size:48px}}
+
+/* workout timer (Today) */
+.timer{position:sticky;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:4;display:flex;align-items:center;gap:12px;background:rgba(28,28,31,.92);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:18px;padding:10px 10px 10px 16px;margin:0 0 16px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.timer.idle{position:static;box-shadow:none;background:var(--card);padding:10px;justify-content:space-between}
+.timer.idle button{padding:11px 18px}
+.timer .tv{display:flex;flex-direction:column;line-height:1.1;min-width:0}
+.timer .tv small{color:var(--mut);font-size:12px}
+.timer .tv b{font:600 26px/1.1 var(--serif);font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+.timer .tv.trs{flex:1}.timer .tv.trs b{font-size:34px;transition:color .3s}
+.timer .tv b.r60{color:var(--acc)}.timer .tv b.r90{color:var(--good)}
+.timer .trest{padding:0 26px;height:56px;font-size:18px;font-weight:600;border-radius:14px;justify-content:center}
+.timer .tend{padding:0 12px;height:56px;border-radius:14px;color:var(--mut);font-size:14px}
+.trest.pulse{animation:tpulse .35s ease-out}
+@keyframes tpulse{0%{transform:scale(.93)}100%{transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.trest.pulse{animation:none}.timer .tv.trs b{transition:none}}
+@media(max-width:380px){.timer{gap:8px;padding-left:12px}.timer .tv b{font-size:22px}.timer .tv.trs b{font-size:28px}.timer .trest{padding:0 18px}}

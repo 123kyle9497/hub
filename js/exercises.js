@@ -10,6 +10,7 @@ const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 
 
 export const all = () => list.filter(e => !e.archived);
 export const byId = id => list.find(e => e.id == id);
+export const archivedList = () => list.filter(e => e.archived).sort(byName);
 export function onChange(f) { subs.add(f); return () => subs.delete(f); }
 const emit = () => { cache.set('ex', list); cache.set('exg', groups); subs.forEach(f => f()); };
 const bySort = (a, b) => (a.sort || 0) - (b.sort || 0) || byName(a, b);
@@ -54,6 +55,7 @@ export async function save(e) {
     images: e.images || [],
     group_id: e.group_id || null,
     sort: e.sort || 0,
+    archived: !!e.archived,
     updated_at: new Date().toISOString(),
   };
   if (!row.name) throw new Error('Give the exercise a name.');

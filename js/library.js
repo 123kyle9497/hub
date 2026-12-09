@@ -1,4 +1,6 @@
 import * as X from './exercises.js';
+import * as W from './workouts.js';
+import { picker } from './picker.js';
 import { cache } from './db.js';
 import { $, $$, esc, CATS, catDot, catBadge, catColor, safeUrl, toast, lightbox } from './util.js';
 
@@ -19,7 +21,7 @@ export default function library(el, [id, mode]) {
 }
 
 // Re-run draw when the library changes, for as long as this screen is showing.
-function live(el, draw) { const off = X.onChange(() => (el.isConnected ? draw() : off())); }
+function live(el, draw) { const offs = [X.onChange(go), W.onChange(go)]; function go() { if (el.isConnected) draw(); else offs.forEach(f => f()); } }
 
 async function fillPhotos(root) {
   const imgs = $$('img[data-path]', root);
@@ -56,6 +58,9 @@ function list(el) {
       html += `<div class="dv${shut ? ' shut' : ''}" data-gh="${g.id}"><button class="dvt" data-tog="${g.id}"><span class="caret">▾</span><span class="dvn">${esc(g.name)}</span><small>${ex.length}</small></button><button class="dvm" data-gmenu="${g.id}" aria-label="Divider options">⋯</button></div>`;
       html += `<div class="card dvb" data-gb="${g.id}"${shut ? ' hidden' : ''}>${ex.map(row).join('') || '<p class="mut dvempty">Drag exercises here</p>'}</div>`;
     }
+    const used = new Set(W.all().flatMap(w => (w.items || []).map(i => i.ex)));
+    const ghosts = filtering ? [] : X.archivedList().filter(e => used.has(e.id));
+    if (ghosts.length) html += `<div class="dv"><span class="dvn mut">Deleted, but still in workouts</span></div><div class="card">${ghosts.map(e => `<a class="lrow" href="${base}/${e.id}">${catDot(e.category)}<span><b>${esc(e.name)}</b><small>In ${W.usesExercise(e.id).length} workout${W.usesExercise(e.id).length == 1 ? '' : 's'} · tap to merge or restore</small></span></a>`).join('')}</div>`;
     $('.items', el).innerHTML = html || '<p class="mut">No matches.</p>';
     el.classList.toggle('nodrag', filtering);
     fillPhotos(el);
@@ -148,8 +153,33 @@ function dragToGroup(el) {
   el.addEventListener('pointercancel', end);
 }
 
+// ---------- merge ----------
+const cardio = c => c == 'Run' || c == 'Bike';
+async function merge(from, to) {
+  if (cardio(from.category) != cardio(to.category)) { toast('Run and Bike exercises log distance and the others log sets, so they cannot be merged.'); return; }
+  const n = W.usesExercise(from.id).length;
+  if (!confirm(`Merge “${from.name}” into “${to.name}”?\n\n${n ? `${n} workout${n == 1 ? '' : 's'} will switch to “${to.name}”, keeping everything you logged. ` : ''}“${from.name}” will be deleted.`)) return;
+  try {
+    await W.replaceExercise(from.id, to.id);
+    const t = X.byId(to.id) || to, urls = new Set(t.resources.map(r => r.url));
+    const kept = { ...t, description: t.description || from.description, cues: t.cues || from.cues,
+      resources: [...t.resources, ...from.resources.filter(r => !urls.has(r.url))], images: [...t.images, ...from.images.filter(p => !t.images.includes(p))] };
+    if (kept.description != t.description || kept.cues != t.cues || kept.resources.length != t.resources.length || kept.images.length != t.images.length) await X.save(kept);
+    if (!from.archived) await X.archive(from.id);
+    toast(`Merged into “${to.name}”`);
+    location.hash = `${base}/${to.id}`;
+  } catch (err) { toast(err.message); }
+}
+
 // ---------- detail ----------
 function detail(el, ex) {
+  let mergeOpen = false;
+  const cleanup = e => {
+    const n = W.usesExercise(e.id).length;
+    return `<h2>Clean up</h2><div class="card mcard">${e.archived ? `<p><b>Deleted from your library.</b> ${n ? `It's still in ${n} workout${n == 1 ? '' : 's'}; merge it into the right exercise, or restore it.` : ''}</p>` : `<p class="mut">${n ? `Used in ${n} workout${n == 1 ? '' : 's'}.` : 'Not used in any workout yet.'}</p>`}
+<div class="two"><button data-mergeopen class="${mergeOpen ? 'on' : ''}">Merge into…</button>${e.archived ? '<button data-restore>Restore</button>' : ''}</div>
+${mergeOpen ? `<p class="mut small">Pick the exercise to keep. ${n ? `All ${n} workout${n == 1 ? '' : 's'} using “${esc(e.name)}” switch to it, with everything you logged, and “${esc(e.name)}” is deleted.` : `“${esc(e.name)}” is deleted.`} Its description, cues, photos and links are added to the one you keep where that one has none.</p><div class="mpick"></div>` : ''}</div>`;
+  };
   const draw = () => {
     const e = X.byId(ex.id) || ex;
     const cues = e.cues.split('\n').map(s => s.trim()).filter(Boolean);
@@ -161,11 +191,26 @@ ${e.images.length ? `<div class="photos">${e.images.map(p => `<img data-path="${
 ${e.description ? `<h2>Description</h2><div class="card prose">${esc(e.description)}</div>` : ''}
 ${cues.length ? `<h2>Cues</h2><div class="card"><ul>${cues.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>` : ''}
 ${res.length ? `<h2>Resources</h2><div class="card">${res.map(r => `<a class="lrow" href="${esc(r.u)}" target="_blank" rel="noopener"><span><b>${esc(r.t)}</b><small>${esc(r.u.replace(/^https?:\/\//, '').slice(0, 60))}</small></span><span class="chev">↗</span></a>`).join('')}</div>` : ''}
-${!e.description && !cues.length && !res.length && !e.images.length ? '<p class="mut" style="margin-top:18px">No details yet. Tap Edit to add a description, cues, photos or links.</p>' : ''}`;
+${!e.description && !cues.length && !res.length && !e.images.length ? '<p class="mut" style="margin-top:18px">No details yet. Tap Edit to add a description, cues, photos or links.</p>' : ''}
+${cleanup(e)}`;
     fillPhotos(el);
+    const mp = $('.mpick', el);
+    if (mp) picker(mp, {
+      placeholder: 'Exercise to keep…',
+      filter: x => x.id != e.id && cardio(x.category) == cardio(e.category),
+      cats: CATS.filter(c => cardio(c) == cardio(e.category)),
+      onPick: to => merge(e, to),
+    });
   };
+  el.addEventListener('click', async ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    if ('mergeopen' in b.dataset) { mergeOpen = !mergeOpen; draw(); if (mergeOpen) $('.mpick input', el)?.focus(); }
+    else if ('restore' in b.dataset) {
+      try { await X.save({ ...X.byId(ex.id), archived: false }); toast('Restored to your library'); } catch (err) { toast(err.message); }
+    }
+  });
   el.addEventListener('click', e => { const img = e.target.closest('.photos img'); if (img?.src) lightbox(img.src); });
-  live(el, draw);
+  live(el, () => { if (!el.contains(document.activeElement) || document.activeElement.tagName == 'BUTTON') draw(); });
   draw();
 }
 
