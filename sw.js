@@ -1,9 +1,9 @@
 // Lets the app open without signal: network first, falling back to the last cached copy.
-const C = 'hub-v5';
+const C = 'hub-v6';
 const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest', './css/app.css',
   './js/main.js', './js/db.js', './js/state.js', './js/util.js', './js/budget.js', './js/workout.js',
   './js/exercises.js', './js/library.js', './js/picker.js',
-  './js/dates.js', './js/workouts.js', './js/plan.js', './js/import-old.js', './js/today.js'];
+  './js/dates.js', './js/workouts.js', './js/plan.js', './js/import-old.js', './js/today.js', './js/history.js'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)));
   self.skipWaiting();

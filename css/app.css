@@ -244,3 +244,52 @@ input[type=date].t{min-height:44px}
 @media(max-width:420px){.ls input{width:58px}.ls input.tm{width:58px}}
 .ls input[data-a=weight]{width:80px}
 @media(max-width:420px){.ls input[data-a=weight]{width:70px}}
+
+/* history */
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 12px 12px;display:flex;flex-direction:column;justify-content:space-between;gap:6px;min-height:84px}
+.tile b{font:600 32px/1 var(--serif);letter-spacing:-.5px}.tile b.sm{font-size:21px;line-height:1.15}
+.tile span{color:var(--mut);font-size:13px}
+.small{font-size:13px;margin:6px 2px 0}
+.wkchart{padding:14px 12px 4px}
+.wkbars{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px;height:150px;align-items:end}
+.wkcol{display:flex;flex-direction:column;align-items:stretch;height:100%;text-decoration:none;color:var(--mut);min-width:0}
+.wkcol .stack{flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:2px}
+.wkcol .stack i{display:block;background:var(--c);border-radius:4px;min-height:3px}
+.wkcol .stack i.open{background:none;border:1.5px dashed #4a4b55}
+.wkcol .wkn{font-size:12px;text-align:center;min-height:16px;color:var(--ink)}
+.wkcol small{font-size:10.5px;text-align:center;margin-top:5px;white-space:nowrap;overflow:hidden}
+.wkcol.now small{color:var(--acc);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--mut);margin:10px 2px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.cdot.hollow{background:none;border:1.5px dashed #6a6b75}
+.rng{margin-top:18px}
+.catrow>span:first-child{display:inline-flex;align-items:center;gap:8px;width:96px;flex:0 0 auto}
+.cbar{flex:1;height:8px;background:var(--card2);border-radius:4px;overflow:hidden}.cbar i{display:block;height:100%;background:var(--c);border-radius:4px}
+.hx{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none}
+.hx:last-child{border-bottom:0}
+.hxn{flex:1;min-width:0}.hxn b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hxn small{color:var(--mut);font-size:13px}
+.chev{color:var(--mut);font-size:20px}
+.tally{display:inline-flex;gap:8px;font-size:13px;white-space:nowrap}.tally b{font-weight:600}
+.tally.tbig{font-size:17px;gap:10px;flex-wrap:wrap}
+.r-exceeded{color:var(--good)}.r-met{color:var(--acc)}.r-below{color:var(--bad)}
+.cdot.r-exceeded{background:var(--good)}.cdot.r-met{background:var(--acc)}.cdot.r-below{background:var(--bad)}
+.hdl{display:flex;align-items:center;gap:10px;margin:-6px 0 16px}
+.mseg{margin:18px 0 10px}
+.chartcard{padding:10px 8px 2px}
+.fig{position:relative;height:240px}.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.fig text{fill:var(--mut);font-size:11px}.fig .tl{fill:var(--acc)}
+.fig .gl{stroke:var(--line)}.fig .today{stroke:var(--acc);stroke-dasharray:2 4;opacity:.6}
+.fig .pl{fill:none;stroke:#9a9ca6;stroke-width:1.6;stroke-dasharray:6 5}.fig .pld{fill:none;stroke:#9a9ca6;stroke-width:1.6}
+.fig .al{fill:none;stroke-width:2.4;stroke-linejoin:round}
+.fig circle[data-go]{cursor:pointer;stroke:var(--card);stroke-width:2}
+.fig .empty{padding:90px 0;text-align:center}
+.ln{display:inline-block;width:20px;height:0;border-top:2.4px solid var(--c)}.ln.dash{border-top:1.6px dashed #9a9ca6}
+.sess{display:block;padding:12px 0;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none;transition:background .4s}
+.sess:last-child{border-bottom:0}.sess.flash{background:var(--accbg)}
+.sh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.sh .mut{flex:1;font-size:14px;min-width:0}
+.sl{display:flex;gap:10px;font-size:14.5px;margin-top:3px}.sl>span{flex:0 0 38px;font-size:13px}
+.rbadge{font-size:13px;font-weight:600;white-space:nowrap}
+@media(max-width:520px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.wkbars{gap:3px;height:130px}.wkcol small{font-size:9.5px}}
+@media(prefers-reduced-motion:reduce){.sess{transition:none}}
+button.more{width:100%;justify-content:center;margin-top:10px;padding:12px}

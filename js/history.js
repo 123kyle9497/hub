@@ -1,0 +1,248 @@
+// History: how much you've trained, and how each exercise is moving against the plan.
+import * as W from './workouts.js';
+import * as X from './exercises.js';
+import * as Dt from './dates.js';
+import { cache } from './db.js';
+import { isCardio } from './plan.js';
+import { esc, catDot, catColor, catBadge, CATS } from './util.js';
+
+const base = '#workout/history';
+const num = v => (v === null || v === undefined || v === '' || isNaN(+v) ? null : +v);
+const max = a => (a.length ? Math.max(...a) : null);
+const sum = a => (a.length ? a.reduce((x, y) => x + y, 0) : null);
+const RES = { exceeded: ['Exceeded', '▲'], met: ['Met', '●'], below: ['Below', '▼'] };
+
+const doneRows = it => [...(it.actual?.sets || []), ...(it.actual?.segs || [])].filter(a => a.done);
+export const isDone = w => w.completed || w.items.some(it => it.status != 'skipped' && doneRows(it).length);
+
+// ---------- comparing what you did to the plan ----------
+// below: a planned set was missed or came in under (ranges count from their low end)
+// exceeded: everything met and at least one set beat the plan (above the top of a range), or extra sets
+// met: everything else
+function judge(plan, act, cardio) {
+  if (cardio) {
+    const pmin = sum(plan.map(s => num(s.dist)).filter(v => v != null));
+    const pmax = sum(plan.map(s => num(s.dmax) ?? num(s.dist)).filter(v => v != null));
+    if (act.filter(a => a.done).length < plan.length) return 'below';
+    const d = sum(act.filter(a => a.done).map(a => num(a.dist)).filter(v => v != null));
+    if (pmin == null || d == null) return 'met';
+    return d < pmin - 0.01 ? 'below' : d > pmax + 0.01 ? 'exceeded' : 'met';
+  }
+  let beat = false;
+  for (let j = 0; j < plan.length; j++) {
+    const p = plan[j], a = act[j];
+    if (!a || !a.done) return 'below';
+    for (const [k, km] of [['reps', 'rmax'], ['weight', 'wmax'], ['hold', null]]) {
+      const pv = num(p[k]); if (pv == null) continue;
+      const av = num(a[k]) ?? (k == 'weight' && p.bw ? 0 : null); if (av == null) continue;
+      if (av < pv) return 'below';
+      if (av > (num(km && p[km]) ?? pv)) beat = true;
+    }
+  }
+  if (act.filter(a => a.done).length > plan.length) beat = true;
+  return beat ? 'exceeded' : 'met';
+}
+
+// Every time each exercise shows up in a workout (several entries in one workout count once).
+function sessions() {
+  const td = Dt.today(), out = new Map();
+  for (const w of W.all()) {
+    const by = new Map();
+    for (const it of w.items || []) { if (!it.ex) continue; if (!by.has(it.ex)) by.set(it.ex, []); by.get(it.ex).push(it); }
+    for (const [ex, its] of by) {
+      const cardio = isCardio(X.byId(ex)), key = cardio ? 'segs' : 'sets';
+      const plan = [], act = [];
+      for (const it of its) {
+        if (it.status == 'skipped') continue;
+        const p = it[key] || [], a = it.actual?.[key] || [];
+        const per = !cardio && w.is_circuit ? 1 : Math.max(p.length, a.length);
+        plan.push(...p.slice(0, !cardio && w.is_circuit ? 1 : p.length));
+        for (let j = 0; j < per; j++) act.push(a[j] || { done: false });
+      }
+      const planned = its.filter(it => !it.unplanned);
+      const did = act.some(a => a.done);
+      const status = did ? 'done' : its.every(it => it.status == 'skipped') ? 'skipped' : w.date > td || (w.date == td && !w.completed) ? 'planned' : 'missed';
+      const result = status != 'done' ? null : !planned.length ? 'extra' : judge(plan, act, cardio);
+      const s = { w, date: w.date, ex, cardio, plan: planned.length ? plan : [], act, done: act.filter(a => a.done), status, result };
+      if (!out.has(ex)) out.set(ex, []);
+      out.get(ex).push(s);
+    }
+  }
+  for (const l of out.values()) l.sort((a, b) => a.date.localeCompare(b.date));
+  return out;
+}
+
+// ---------- numbers to chart ----------
+const paceMin = p => { const m = String(p || '').match(/(\d+)(?::(\d\d))?/); return m ? +m[1] + (m[2] ? +m[2] / 60 : 0) : null; };
+const mmss = v => `${Math.floor(v)}:${String(Math.round((v % 1) * 60)).padStart(2, '0')}`.replace(/:60$/, ':59');
+const wt = s => num(s.weight) ?? (s.bw ? 0 : null);
+const nz = v => (v ? v : null);
+const METRICS = {
+  top: { label: 'Top weight', unit: 'lb', f: s => nz(max(s.map(wt).filter(v => v != null))) },
+  reps: { label: 'Total reps', unit: 'reps', f: s => nz(sum(s.map(x => num(x.reps)).filter(v => v != null))) },
+  sets: { label: 'Sets', unit: 'sets', f: s => nz(s.length) },
+  vol: { label: 'Volume', unit: 'lb', f: s => nz(sum(s.map(x => (num(x.reps) || 0) * (wt(x) || 0)))) },
+  hold: { label: 'Hold', unit: 's', f: s => nz(max(s.map(x => num(x.hold)).filter(v => v != null))) },
+  dist: { label: 'Distance', unit: 'mi', f: s => nz(sum(s.map(x => num(x.dist)).filter(v => v != null))) },
+  pace: { label: 'Pace', unit: '/mi', f: s => paceMin(s.find(x => paceMin(x.pace))?.pace), fmt: mmss },
+};
+const fmtV = (m, v) => (METRICS[m].fmt ? METRICS[m].fmt(v) : `${+v.toFixed(1)}`);
+
+// ---------- views ----------
+export default function history(el, [view, id]) {
+  if (view == 'ex' && id) return detail(el, id);
+  overview(el);
+}
+
+const RANGES = [['4w', '4 weeks'], ['3m', '3 months'], ['1y', 'This year'], ['all', 'All']];
+const rangeStart = r => { const td = Dt.today(); return r == '4w' ? Dt.addDays(Dt.mondayOf(td), -21) : r == '3m' ? Dt.addMonths(td.slice(0, 7), -2) + '-01' : r == '1y' ? td.slice(0, 4) + '-01-01' : '0000'; };
+
+function tally(list) {
+  const n = { exceeded: 0, met: 0, below: 0 };
+  for (const s of list) if (n[s.result] != null) n[s.result]++;
+  return `<span class="tally">${Object.entries(RES).map(([k, [l, g]]) => n[k] ? `<b class="r-${k}" title="${l}">${g} ${n[k]}</b>` : '').join('')}</span>`;
+}
+
+function overview(el) {
+  const td = Dt.today(), mon = Dt.mondayOf(td);
+  let range = cache.get('hist-range', '3m'), q = '', more = false;
+  const draw = () => {
+    const ws = W.all().filter(w => w.date <= td);
+    const done = ws.filter(isDone);
+    const count = from => done.filter(w => w.date >= from).length;
+    const from = rangeStart(range);
+    const past = ws.filter(w => w.date >= from && w.date < td);
+    const kept = past.filter(isDone).length;
+    const skipped = past.filter(w => !isDone(w) && w.items.length && w.items.every(it => it.status == 'skipped')).length;
+
+    // last 12 weeks, stacked by category; hollow = planned but not done
+    const weeks = Array.from({ length: 12 }, (_, i) => Dt.addDays(mon, (i - 11) * 7));
+    const wk = weeks.map(m => {
+      const end = Dt.addDays(m, 7), inw = W.all().filter(w => w.date >= m && w.date < end);
+      const by = {}; for (const w of inw.filter(isDone)) { const c = W.category(w); by[c] = (by[c] || 0) + 1; }
+      return { m, by, open: inw.filter(w => !isDone(w)).length, n: inw.filter(isDone).length };
+    });
+    const top = Math.max(3, ...wk.map(x => x.n + x.open));
+
+    const byCat = {}; for (const w of done.filter(w => w.date >= from)) { const c = W.category(w); byCat[c] = (byCat[c] || 0) + 1; }
+    const catMax = Math.max(1, ...Object.values(byCat));
+
+    const S = sessions();
+    const rows = [...S.entries()].map(([ex, l]) => {
+      const e = X.byId(ex), inR = l.filter(s => s.status == 'done' && s.date >= from && s.date <= td);
+      const last = l.filter(s => s.status == 'done' && s.date <= td).at(-1);
+      return { ex, e, inR, last };
+    }).filter(r => r.e && r.inR.length && (!q || r.e.name.toLowerCase().includes(q)))
+      .sort((a, b) => b.inR.length - a.inR.length || b.last.date.localeCompare(a.last.date));
+
+    el.innerHTML = `<h1>History</h1>
+<div class="tiles">${[['This week', count(mon)], ['This month', count(td.slice(0, 7) + '-01')], ['This year', count(td.slice(0, 4) + '-01-01')], ['All time', done.length]].map(([l, n]) => `<div class="tile"><b>${n}</b><span>${l}</span></div>`).join('')}</div>
+<p class="mut small">Workouts done.</p>
+<h2>Last 12 weeks</h2>
+<div class="card wkchart"><div class="wkbars">${wk.map(x => `<a href="#workout/plan/week/${x.m}" class="wkcol${x.m == mon ? ' now' : ''}" title="Week of ${Dt.fmt(x.m, { month: 'short', day: 'numeric' })}: ${x.n} done${x.open ? `, ${x.open} not done` : ''}"><span class="wkn">${x.n || ''}</span><span class="stack">${x.open ? `<i class="open" style="height:${x.open / top * 100}%"></i>` : ''}${CATS.filter(c => x.by[c]).reverse().map(c => `<i style="height:${x.by[c] / top * 100}%;--c:${catColor(c)}"></i>`).join('')}</span><small>${Dt.fmt(x.m, { month: 'numeric', day: 'numeric' })}</small></a>`).join('')}</div>
+<p class="legend">${CATS.map(c => `<span>${catDot(c)}${c}</span>`).join('')}<span><i class="cdot hollow"></i>Planned, not done</span></p></div>
+<div class="chips rng">${RANGES.map(([k, l]) => `<button class="chip${k == range ? ' on' : ''}" data-r="${k}">${l}</button>`).join('')}</div>
+<div class="card">
+<div class="row"><span>Kept to plan</span><b>${past.length ? `${kept} of ${past.length} · ${Math.round(kept / past.length * 100)}%` : '—'}</b></div>
+${skipped ? `<div class="row"><span>Skipped</span><b>${skipped}</b></div>` : ''}
+${CATS.filter(c => byCat[c]).map(c => `<div class="row catrow"><span>${catDot(c)}${c}</span><span class="cbar"><i style="width:${byCat[c] / catMax * 100}%;--c:${catColor(c)}"></i></span><b>${byCat[c]}</b></div>`).join('') || '<div class="row"><span class="mut">Nothing done in this range yet.</span></div>'}
+</div>
+<h2>Exercises</h2>
+<div class="bar"><input type="search" id="hq" placeholder="Search exercises" value="${esc(q)}" autocomplete="off"></div>
+<p class="legend">${Object.entries(RES).map(([k, [l, g]]) => `<span class="r-${k}">${g} ${l}</span>`).join('')}<span class="mut">compared with the plan</span></p>
+<div class="card hxlist">${(more || q ? rows : rows.slice(0, 12)).map(r => `<a class="hx" href="${base}/ex/${r.ex}">${catDot(r.e.category)}<span class="hxn"><b>${esc(r.e.name)}</b><small>${r.inR.length}× · last ${Dt.fmt(r.last.date, { month: 'short', day: 'numeric' })}</small></span>${tally(r.inR)}<span class="chev">›</span></a>`).join('') || `<p class="mut" style="padding:12px 0">${q ? 'No exercises match.' : 'Nothing logged in this range yet.'}</p>`}</div>
+${!more && !q && rows.length > 12 ? `<button class="more" data-more>Show all ${rows.length} exercises</button>` : ''}
+<h2>Recent workouts</h2>
+<div class="card">${done.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8).map(w => `<a class="hx" href="#workout/today/${w.date}">${catDot(W.category(w))}<span class="hxn"><b>${esc(W.title(w))}</b><small>${Dt.fmt(w.date, { weekday: 'short', month: 'short', day: 'numeric' })} · ${w.items.length} exercise${w.items.length == 1 ? '' : 's'}</small></span><span class="chev">›</span></a>`).join('') || '<p class="mut" style="padding:12px 0">No workouts logged yet.</p>'}</div>`;
+    el.querySelector('[data-more]')?.addEventListener('click', () => { more = true; draw(); });
+    el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { range = b.dataset.r; cache.set('hist-range', range); draw(); });
+    const inp = el.querySelector('#hq');
+    inp.oninput = () => { q = inp.value.trim().toLowerCase(); const pos = inp.selectionStart; draw(); const n = el.querySelector('#hq'); n.focus(); n.setSelectionRange(pos, pos); };
+  };
+  draw();
+  const off = [W.onChange(redraw), X.onChange(redraw)];
+  function redraw() { if (!el.isConnected) return off.forEach(f => f()); if (!el.contains(document.activeElement)) draw(); }
+}
+
+function detail(el, id) {
+  let metric = null;
+  const draw = () => {
+    const e = X.byId(id), td = Dt.today();
+    if (!e) { el.innerHTML = `<a class="back" href="${base}">‹ History</a><h1>Exercise not found</h1><p class="mut">It may still be loading, or it was removed.</p>`; return; }
+    const all = sessions().get(id) || [], done = all.filter(s => s.status == 'done' && s.date <= td);
+    const cardio = isCardio(e);
+    const keys = (cardio ? ['dist', 'pace'] : ['top', 'reps', 'sets', 'vol', 'hold'])
+      .filter(k => all.some(s => METRICS[k].f(s.done) != null || METRICS[k].f(s.plan) != null));
+    if (!keys.includes(metric)) metric = keys[0] || null;
+    const best = !done.length ? '—' : cardio ? (v => v ? `${v} mi` : '—')(max(done.map(s => METRICS.dist.f(s.done)).filter(Boolean)))
+      : (() => { const t = max(done.map(s => METRICS.top.f(s.done)).filter(Boolean)); if (t) return `${t} lb${done.some(s => s.done.some(x => x.bw)) ? ' added' : ''}`; const r = max(done.flatMap(s => s.done.map(x => num(x.reps))).filter(Boolean)); if (r) return `${r} reps`; const h = max(done.flatMap(s => s.done.map(x => num(x.hold))).filter(Boolean)); return h ? `${h}s` : '—'; })();
+    const skipped = all.filter(s => s.status == 'skipped' || s.status == 'missed').length;
+    el.innerHTML = `<a class="back" href="${base}">‹ History</a>
+<h1>${esc(e.name)}</h1>
+<div class="hdl">${catBadge(e.category)}<a class="btn sm" href="#workout/library/ex/${e.id}">Library page</a></div>
+<div class="tiles">
+<div class="tile"><b>${done.length}</b><span>Times done</span></div>
+<div class="tile"><b class="sm">${done.length ? Dt.fmt(done.at(-1).date, { month: 'short', day: 'numeric' }) : '—'}</b><span>Last done</span></div>
+<div class="tile"><b class="sm">${esc(best)}</b><span>${cardio ? 'Longest' : 'Best'}</span></div>
+<div class="tile">${tally(done).replace('tally', 'tally tbig') || ''}<span>vs plan${skipped ? ` · ${skipped} skipped` : ''}</span></div>
+</div>
+${keys.length ? `<div class="seg mseg">${keys.map(k => `<button data-m="${k}" class="${k == metric ? 'on' : ''}">${METRICS[k].label}</button>`).join('')}</div>
+<div class="card chartcard"><div class="fig" id="fig"></div>
+<p class="legend"><span><i class="ln" style="--c:${catColor(e.category)}"></i>What you did</span><span><i class="ln dash"></i>Plan</span>${Object.entries(RES).map(([k, [l]]) => `<span><i class="cdot r-${k}"></i>${l}</span>`).join('')}</p></div>` : ''}
+<h2>Every time</h2>
+<div class="card">${[...all].reverse().map(s => sessRow(s, e)).join('') || '<p class="mut" style="padding:12px 0">Not in any workout yet.</p>'}</div>`;
+    el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { metric = b.dataset.m; draw(); });
+    if (metric) chart(el.querySelector('#fig'), all, metric, catColor(e.category), el);
+  };
+  draw();
+  const off = [W.onChange(redraw), X.onChange(redraw)];
+  function redraw() { if (!el.isConnected) return off.forEach(f => f()); draw(); }
+}
+
+function sessRow(s, e) {
+  const fmtSets = l => (s.cardio ? W.segsText(l) : W.setsText(l, false));
+  const pl = fmtSets(s.plan), did = fmtSets(s.done);
+  const badge = s.result && RES[s.result] ? `<span class="rbadge r-${s.result}">${RES[s.result][1]} ${RES[s.result][0]}</span>`
+    : s.result == 'extra' ? '<span class="rbadge">Added</span>'
+    : s.status == 'skipped' ? '<span class="rbadge mut">Skipped</span>' : s.status == 'missed' ? '<span class="rbadge mut">Not done</span>' : '<span class="rbadge mut">Planned</span>';
+  const note = s.w.items.filter(it => it.ex == e.id).map(it => it.lognote).filter(Boolean).join(' · ');
+  return `<a class="sess" id="s-${s.date}-${s.w.id}" href="#workout/today/${s.date}"><div class="sh"><b>${Dt.fmt(s.date, { weekday: 'short', month: 'short', day: 'numeric', year: s.date.slice(0, 4) == Dt.today().slice(0, 4) ? undefined : 'numeric' })}</b><span class="mut">${esc(W.title(s.w))}</span>${badge}</div>
+${pl ? `<div class="sl"><span class="mut">Plan</span>${esc(pl)}</div>` : ''}${s.done.length ? `<div class="sl"><span class="mut">Did</span>${esc(did || 'Done')}</div>` : ''}${note ? `<div class="sl"><span class="mut">Note</span>${esc(note)}</div>` : ''}</a>`;
+}
+
+const RCOL = { exceeded: 'var(--good)', met: 'var(--acc)', below: 'var(--bad)', extra: 'var(--mut)' };
+function chart(fig, all, m, color, root) {
+  const M = METRICS[m], t = d => Dt.parse(d).getTime();
+  const act = all.filter(s => s.status == 'done').map(s => ({ s, t: t(s.date), v: M.f(s.done) })).filter(p => p.v != null);
+  const plan = all.map(s => ({ s, t: t(s.date), v: M.f(s.plan) })).filter(p => p.v != null);
+  const draw = () => {
+    const Wd = fig.clientWidth, H = fig.clientHeight;
+    if (!Wd) return;
+    const pts = [...act, ...plan];
+    if (!pts.length) { fig.innerHTML = '<p class="mut empty">No numbers to chart yet.</p>'; return; }
+    let x0 = Math.min(...pts.map(p => p.t)), x1 = Math.max(...pts.map(p => p.t));
+    if (x1 - x0 < 864e5 * 14) { x0 -= 864e5 * 7; x1 += 864e5 * 7; }
+    let y0 = Math.min(...pts.map(p => p.v)), y1 = Math.max(...pts.map(p => p.v));
+    const pad = (y1 - y0) * 0.15 || Math.max(1, y1 * 0.1);
+    y0 = Math.max(0, y0 - pad); y1 += pad;
+    const L = 46, R = 14, T = 12, B = 26;
+    const X_ = v => L + (v - x0) / (x1 - x0) * (Wd - L - R), Y = v => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+    const raw = (y1 - y0) / 4, e10 = 10 ** Math.floor(Math.log10(raw)), f = raw / e10;
+    const step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * e10;
+    let g = '';
+    for (let v = Math.ceil(y0 / step) * step; v <= y1; v += step) g += `<line x1="${L}" x2="${Wd - R}" y1="${Y(v)}" y2="${Y(v)}" class="gl"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${fmtV(m, v)}</text>`;
+    const months = []; { const d = new Date(x0); d.setDate(1); d.setHours(12); if (d.getTime() < x0) d.setMonth(d.getMonth() + 1); for (; d.getTime() <= x1; d.setMonth(d.getMonth() + 1)) months.push(d.getTime()); }
+    const every = Math.ceil(months.length / Math.max(1, Math.floor((Wd - L - R) / 46)));
+    months.forEach((v, i) => { if (i % every == 0) g += `<text x="${X_(v)}" y="${H - 6}" text-anchor="middle">${new Date(v).toLocaleDateString('en-US', { month: 'short' })}</text>`; });
+    const now = t(Dt.today());
+    if (now > x0 && now < x1) g += `<line x1="${X_(now)}" x2="${X_(now)}" y1="${T}" y2="${H - B}" class="today"/><text x="${X_(now) + 4}" y="${T + 10}" class="tl">Today</text>`;
+    const line = l => l.length > 1 ? 'M' + l.map(p => `${X_(p.t).toFixed(1)},${Y(p.v).toFixed(1)}`).join('L') : '';
+    const unit = v => `${fmtV(m, v)} ${M.unit}`;
+    fig.innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="${esc(M.label)} over time">${g}
+<path d="${line(act)}" class="al" style="stroke:${color}"/>
+<path d="${line(plan)}" class="pl"/>${plan.length == 1 ? `<circle cx="${X_(plan[0].t)}" cy="${Y(plan[0].v)}" r="4" class="pld"/>` : ''}
+${act.map(p => `<circle cx="${X_(p.t)}" cy="${Y(p.v)}" r="5.5" fill="${RCOL[p.s.result] || color}" data-go="s-${p.s.date}-${p.s.w.id}"><title>${Dt.fmt(p.s.date, { month: 'short', day: 'numeric' })}: ${unit(p.v)}${(q => q ? ` (plan ${unit(q)})` : '')(M.f(p.s.plan))}</title></circle>`).join('')}</svg>`;
+    fig.querySelectorAll('[data-go]').forEach(c => c.onclick = () => { const r = root.querySelector('#' + CSS.escape(c.dataset.go)); if (r) { r.scrollIntoView({ behavior: 'smooth', block: 'center' }); r.classList.add('flash'); setTimeout(() => r.classList.remove('flash'), 1200); } });
+  };
+  const ro = new ResizeObserver(draw); ro.observe(fig);
+}
