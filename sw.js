@@ -1,10 +1,14 @@
 // Lets the app open without signal: network first, falling back to the last cached copy.
-const C = 'hub-v1';
+const C = 'hub-v2';
+const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest', './css/app.css',
+  './js/main.js', './js/db.js', './js/state.js', './js/util.js', './js/budget.js', './js/workout.js',
+  './js/oldweek.js', './js/exercises.js', './js/library.js', './js/picker.js'];
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(C).then(c => c.addAll(['./', './index.html', './config.js', './manifest.webmanifest'])));
+  e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)));
   self.skipWaiting();
 });
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', e => e.waitUntil(
+  caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   const r = e.request;
   if (r.method !== 'GET') return;
