@@ -4,6 +4,9 @@ import * as X from './exercises.js';
 import { esc } from './util.js';
 
 let list = cache.get('wo', []);
+// ids of workouts changed on this device and not yet saved to the server
+const outbox = new Set(cache.get('wo-outbox', []));
+const keepOutbox = () => cache.set('wo-outbox', [...outbox]);
 const subs = new Set();
 const bySort = (a, b) => (a.sort || 0) - (b.sort || 0) || String(a.created_at).localeCompare(String(b.created_at));
 const why = err => err?.message || 'unknown error';
@@ -21,7 +24,12 @@ export async function refresh() {
   if (!ctx.sb || !ctx.user) return false;
   const { data, error } = await ctx.sb.from('workouts').select('*');
   if (error) { lastLoadError = why(error); emit(); return false; }
-  lastLoadError = ''; list = data; emit(); return true;
+  lastLoadError = '';
+  // keep local changes that haven't reached the server yet
+  const local = new Map(list.filter(w => outbox.has(w.id)).map(w => [w.id, w]));
+  list = data.map(r => local.get(r.id) || r);
+  for (const [id, w] of local) if (!data.some(r => r.id == id)) list.push(w);
+  emit(); flush(); return true;
 }
 
 const clean = w => ({
@@ -34,6 +42,11 @@ const clean = w => ({
   items: (w.items || []).filter(i => i.ex),
   sort: w.sort ?? (Math.max(0, ...onDate(w.date).filter(x => x.id != w.id).map(x => x.sort || 0)) + 1),
   event_id: w.event_id || null,
+  completed: !!w.completed,
+  completed_at: w.completed ? (w.completed_at || new Date().toISOString()) : null,
+  log_notes: w.log_notes || '',
+  rounds_done: w.is_circuit && w.rounds_done != null && w.rounds_done !== '' ? +w.rounds_done : null,
+  source: w.source || null,
   updated_at: new Date().toISOString(),
 });
 const put = rows => { for (const r of rows) { const i = list.findIndex(x => x.id == r.id); if (i < 0) list.push(r); else list[i] = r; } emit(); };
@@ -45,6 +58,31 @@ export async function save(w) {
   const { data, error } = await ctx.sb.from('workouts').upsert(row).select().single();
   if (error) throw new Error(`Could not save: ${why(error)}`);
   put([data]); return data;
+}
+
+// Logging saves to the device first and syncs in the background, so it works with no signal.
+let flushTimer = null, flushing = false;
+export const unsynced = () => outbox.size;
+export function saveSoon(w) {
+  const row = clean(w), cur = byId(row.id);
+  if (cur) Object.assign(cur, row); else list.push(row);
+  cache.set('wo', list);
+  outbox.add(row.id); keepOutbox();
+  clearTimeout(flushTimer); flushTimer = setTimeout(flush, 700);
+  return cur || row;
+}
+export async function flush() {
+  if (flushing || !ctx.sb || !ctx.user || !outbox.size) return;
+  flushing = true;
+  try {
+    for (const id of [...outbox]) {
+      const w = byId(id);
+      if (!w) { outbox.delete(id); continue; }
+      const { error } = await ctx.sb.from('workouts').upsert(clean(w));
+      if (error) break;
+      outbox.delete(id);
+    }
+  } finally { flushing = false; keepOutbox(); }
 }
 
 export async function remove(id) {
@@ -86,30 +124,32 @@ export function category(w) {
 export const title = w => w.name || (w.items.length ? w.items.slice(0, 2).map(i => X.byId(i.ex)?.name || '').filter(Boolean).join(' + ') : 'Workout');
 
 const num = v => (v === null || v === undefined || v === '' ? null : +v);
+export const rng = (a, b) => (a == null || a === '' ? '' : b != null && b !== '' && +b != +a ? `${+a}–${+b}` : `${+a}`);
 function load(s) {
-  const w = num(s.weight);
-  if (s.bw) return w ? `BW+${w}` : 'BW';
-  return w ? `${w}` : '';
+  const w = rng(num(s.weight), num(s.wmax));
+  if (s.bw) return w && w != '0' ? `BW+${w}` : 'BW';
+  return w;
 }
 export function setsText(sets = [], perRound = false) {
   if (perRound) sets = sets.slice(0, 1);
   const groups = [];
   for (const s of sets) {
-    const key = [num(s.reps), load(s), num(s.hold)].join('|'), g = groups.at(-1);
+    const key = [rng(num(s.reps), num(s.rmax)), load(s), num(s.hold)].join('|'), g = groups.at(-1);
     if (g && g.key == key) g.n++; else groups.push({ key, n: 1, s });
   }
+  const hold = h => (h >= 60 ? `${Math.floor(h / 60)}:${String(h % 60).padStart(2, '0')}` : `${h}s`);
   const one = g => {
-    const r = num(g.s.reps), l = load(g.s), h = num(g.s.hold);
+    const r = rng(num(g.s.reps), num(g.s.rmax)), l = load(g.s), h = num(g.s.hold);
     let t = perRound ? (r ? `${r}` : '') : (r ? `${g.n}×${r}` : `${g.n} set${g.n > 1 ? 's' : ''}`);
-    if (h) t += ` · ${h}s hold`;
+    if (h) t += `${r ? ' · ' : ''}${hold(h)}`;
     if (l) t += ` @ ${l}`;
     return t.trim();
   };
-  if (groups.length == 1 && !perRound) { const g = groups[0], r = num(g.s.reps); if (r) return `${g.n} × ${r}${num(g.s.hold) ? ` · ${num(g.s.hold)}s hold` : ''}${load(g.s) ? ` @ ${load(g.s)}` : ''}`; }
+  if (groups.length == 1 && !perRound) { const g = groups[0], r = rng(num(g.s.reps), num(g.s.rmax)), h = num(g.s.hold); if (r || h) return `${g.n} × ${r || hold(h)}${r && h ? ` · ${hold(h)}` : ''}${load(g.s) ? ` @ ${load(g.s)}` : ''}`; }
   return groups.map(one).filter(Boolean).join(', ');
 }
 export function segsText(segs = []) {
-  return segs.map(s => [num(s.dist) ? `${num(s.dist)} mi` : '', s.time ? s.time : '', s.pace ? `@ ${s.pace}` : '', s.zone ? `Z${s.zone}` : ''].filter(Boolean).join(' ')).filter(Boolean).join(' · ');
+  return segs.map(s => [num(s.dist) ? `${rng(num(s.dist), num(s.dmax))} mi` : '', s.time ? s.time : '', s.pace ? `@ ${s.pace}` : '', s.zone ? `Z${s.zone}` : ''].filter(Boolean).join(' ')).filter(Boolean).join(' · ');
 }
 export function itemText(it, w) {
   const ex = X.byId(it.ex);

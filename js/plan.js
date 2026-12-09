@@ -7,7 +7,12 @@ import { importOldPlan, hasOldPlan } from './import-old.js';
 import { $, $$, esc, catDot, catColor, toast } from './util.js';
 
 const base = '#workout/plan';
-const isCardio = ex => ex && (ex.category == 'Run' || ex.category == 'Bike');
+// '8' -> [8, null];  '5-8' or '5 to 8' -> [5, 8]
+export function parseRange(v) {
+  const n = String(v).replace(/,/g, '.').match(/\d+(\.\d+)?/g)?.map(Number) || [];
+  return [n[0] ?? null, n[1] != null && n[1] != n[0] ? n[1] : null];
+}
+export const isCardio = ex => !!ex && (ex.category == 'Run' || ex.category == 'Bike');
 
 export default function plan(el, [mode, arg]) {
   if (mode == 'w') return edit(el, W.byId(arg), arg);
@@ -26,7 +31,7 @@ function live(el, draw) {
 const viewToggle = (on, date) => `<div class="seg vt"><a class="btn${on == 'month' ? ' on' : ''}" href="${base}/month/${date.slice(0, 7)}">Month</a><a class="btn${on == 'week' ? ' on' : ''}" href="${base}/week/${date}">Week</a></div>`;
 const wcard = w => {
   const c = W.category(w);
-  return `<a class="wcard" href="${base}/w/${w.id}" style="--c:${catColor(c)}"><div class="wct"><b>${esc(W.title(w))}</b>${w.is_circuit ? `<span class="badge" style="--c:var(--circuit)">Circuit${w.rounds ? ` · ${w.rounds} rounds` : ''}</span>` : ''}</div>${w.items.length ? `<div class="wci">${w.items.map(i => `<div>${catDot(X.byId(i.ex)?.category)}${W.itemLine(i, w)}</div>`).join('')}</div>` : '<div class="wci mut">No exercises yet</div>'}</a>`;
+  return `<a class="wcard" href="${base}/w/${w.id}" style="--c:${catColor(c)}"><div class="wct"><b>${w.completed ? '<span class="ok">✓</span> ' : ''}${esc(W.title(w))}</b>${w.is_circuit ? `<span class="badge" style="--c:var(--circuit)">Circuit${w.rounds ? ` · ${w.rounds} rounds` : ''}</span>` : ''}</div>${w.items.length ? `<div class="wci">${w.items.map(i => `<div>${catDot(X.byId(i.ex)?.category)}${W.itemLine(i, w)}</div>`).join('')}</div>` : '<div class="wci mut">No exercises yet</div>'}</a>`;
 };
 const loadWarn = () => W.loadError() ? `<div class="warn">Couldn't load workouts from the database: ${esc(W.loadError())}</div>` : '';
 
@@ -85,7 +90,7 @@ function day(el, d) {
 <div class="calhead"><a class="btn icon" href="${base}/day/${Dt.addDays(d, -1)}" aria-label="Previous day">‹</a><h1 style="margin:0">${Dt.fmt(d, { weekday: 'long' })}<small class="mut">${Dt.fmt(d, { month: 'long', day: 'numeric', year: 'numeric' })}</small></h1><a class="btn icon" href="${base}/day/${Dt.addDays(d, 1)}" aria-label="Next day">›</a></div>
 <div class="strip">${Array.from({ length: 7 }, (_, i) => Dt.addDays(mon, i)).map(x => `<a href="${base}/day/${x}" class="${x == d ? 'on' : ''}${x == Dt.today() ? ' today' : ''}"><small>${Dt.fmt(x, { weekday: 'narrow' })}</small>${+x.slice(8)}<i>${W.onDate(x).map(w => `<b style="--c:${catColor(W.category(w))}"></b>`).join('')}</i></a>`).join('')}</div>
 ${loadWarn()}${ws.map(wcard).join('') || '<p class="mut">Nothing planned. Rest day, or add a workout.</p>'}
-<a class="btn p wide" href="${base}/new/${d}">+ Add workout</a>`;
+<div class="two" style="margin-top:16px"><a class="btn p wide" style="margin:0" href="${base}/new/${d}">+ Add workout</a>${ws.length ? `<a class="btn wide" style="margin:0" href="#workout/today/${d}">Log this day</a>` : ''}</div>`;
   };
   live(el, draw); draw();
 }
@@ -117,15 +122,15 @@ function edit(el, orig, id, date) {
 <div class="copyto" hidden><label class="fl">Copy this workout to<input class="t" type="date" data-copydate></label></div>`;
 
   const setRow = (it, ex, s, j) => {
-    const rehab = ex?.category == 'Rehab';
+    const rehab = ex?.category == 'Rehab' || (it.sets || []).some(x => x.hold);
     return `<div class="setrow" data-s="${j}">${w.is_circuit ? '<span class="sn wide">Per round</span>' : `<span class="sn">${j + 1}</span>`}
-<input data-k="reps" inputmode="numeric" placeholder="reps" value="${s.reps ?? ''}"><span class="x">×</span>
-<input data-k="weight" inputmode="decimal" placeholder="lb" value="${s.weight ?? ''}">
+<input data-k="reps" placeholder="reps" value="${W.rng(s.reps, s.rmax)}" title="A number, or a range like 5-8"><span class="x">×</span>
+<input data-k="weight" placeholder="lb" value="${W.rng(s.weight, s.wmax)}" title="A number, or a range like 255-275">
 <label class="bw"><input type="checkbox" data-k="bw" ${s.bw ? 'checked' : ''}>BW</label>
-${rehab ? `<input data-k="hold" inputmode="numeric" placeholder="hold s" value="${s.hold ?? ''}">` : ''}
+${rehab ? `<input data-k="hold" inputmode="numeric" inputmode="numeric" placeholder="hold s" value="${s.hold ?? ''}">` : ''}
 ${w.is_circuit ? '' : `<button type="button" data-rmset aria-label="Remove set">✕</button>`}</div>`;
   };
-  const segRow = (s, j) => `<div class="setrow seg2" data-s="${j}"><input data-k="dist" inputmode="decimal" placeholder="mi" value="${s.dist ?? ''}"><span class="x">mi</span>
+  const segRow = (s, j) => `<div class="setrow seg2" data-s="${j}"><input data-k="dist" placeholder="mi" value="${W.rng(s.dist, s.dmax)}"><span class="x">mi</span>
 <input data-k="pace" placeholder="pace e.g. 7:30–8:30" value="${esc(s.pace || '')}" class="pace">
 <select data-k="zone"><option value="">Zone</option>${[1, 2, 3, 4, 5].map(z => `<option${s.zone == z ? ' selected' : ''}>${z}</option>`).join('')}</select>
 <input data-k="time" placeholder="time" value="${esc(s.time || '')}" class="tm">
@@ -163,7 +168,8 @@ ${rows}${w.is_circuit && !cardio ? '' : `<button type="button" class="sm addset"
       const ex = X.byId(it.ex), arr = isCardio(ex) ? it.segs : it.sets, s = arr[+t.closest('[data-s]').dataset.s];
       if (!s) return;
       if (D.k == 'bw') s.bw = t.checked;
-      else if (['reps', 'weight', 'hold', 'dist'].includes(D.k)) s[D.k] = t.value === '' ? null : +t.value.replace(',', '.') || null;
+      else if (['reps', 'weight', 'dist'].includes(D.k)) { const [a, b] = parseRange(t.value); s[D.k] = a; s[{ reps: 'rmax', weight: 'wmax', dist: 'dmax' }[D.k]] = b; }
+      else if (D.k == 'hold') s.hold = t.value === '' ? null : +t.value.replace(',', '.') || null;
       else s[D.k] = t.value;
     }
   });
