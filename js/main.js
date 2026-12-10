@@ -6,17 +6,18 @@ import * as E from './events.js';
 import { $, $$, esc } from './util.js';
 import budget from './budget.js';
 import workout from './workout.js';
+import worship from './worship.js';
 
 const app = $('#app');
 
 // Screens are addressed by the URL hash, e.g. #budget, #workout/library/<id>/edit
 function render() {
   const [top, ...rest] = location.hash.slice(1).split('/').filter(Boolean);
-  const page = top == 'workout' ? 'workout' : 'budget';
+  const page = ['workout', 'worship'].includes(top) ? top : 'budget';
   $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.go == page));
   const el = document.createElement('div');
   app.replaceChildren(el);
-  (page == 'workout' ? workout : budget)(el, rest);
+  ({ workout, worship, budget })[page](el, rest);
   const f = document.createElement('div');
   f.id = 'foot';
   f.innerHTML = `<span id="sync">${esc(state.getStatus())}</span>${ctx.user ? '<button data-out>Sign out</button>' : ''}`;
@@ -34,7 +35,7 @@ addEventListener('hashchange', () => {
 
 $('nav').addEventListener('click', e => {
   const b = e.target.closest('[data-go]'); if (!b) return;
-  location.hash = b.dataset.go == 'workout' ? 'workout/' + cache.get('wsub', 'today') : 'budget';
+  location.hash = b.dataset.go == 'workout' ? 'workout/' + cache.get('wsub', 'today') : b.dataset.go;
 });
 
 document.addEventListener('click', async e => {
