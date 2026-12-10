@@ -410,3 +410,10 @@ details.more2{margin-top:14px}details.more2 summary{color:var(--mut);cursor:poin
 .lt .lth{display:flex;justify-content:space-between;gap:8px;color:var(--mut)}.lt .ltn{color:var(--ink);font-style:italic}
 .lt .lts{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-top:4px}.lt .lts b{color:var(--good)}
 a.row{color:inherit;text-decoration:none}
+.three{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:8px}.three .fl{margin:0}.bodyform button{margin-top:10px}
+.bchart{width:100%;height:auto;display:block}.bchart text{fill:var(--mut);font-size:10px}.bchart .gl{stroke:var(--line)}.bchart .gl.goal{stroke:var(--good);stroke-dasharray:4 3;opacity:.6}
+.bchart .wd{fill:var(--mut);opacity:.7}.bchart .wl{fill:none;stroke:var(--acc);stroke-width:2.5;stroke-linejoin:round}
+.bchart .sh{fill:var(--good)}.bchart .sl{fill:#4a4a52}
+ol.steps{padding-left:20px;margin:0}ol.steps li{margin-bottom:10px;line-height:1.45}
+.cfield{margin:6px 0}.cf{display:flex;gap:6px;align-items:center}.cf code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--card2);padding:6px 8px;border-radius:8px;font-size:12px}
+.bodyform{margin-top:12px}
