@@ -549,3 +549,34 @@ a.w:hover,.wkw:hover{border-color:#454b5c}
 @media(min-width:1100px){.cols .c1 .bls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}}
 @media(min-width:1100px){.cols>.c1{grid-column:1;grid-row:1}.cols>.c2{grid-column:2;grid-row:1}}
 @media(min-width:1100px){.c1 .bchart text{font-size:7px}}
+
+/* ===== 2026-12 palette: lighter slate with a teal accent (no purple/navy) ===== */
+:root{--bg:#1d2025;--card:#272b32;--card2:#31363e;--line:#3b414b;--ink:#f4f6f8;--mut:#b6bcc5;
+--acc:#5ccbb9;--accink:#08231f;--accbg:rgba(92,203,185,.15);--good:#93d98f;--bad:#ff9c86;--side:#171a1e}
+body{background:radial-gradient(1100px 520px at 80% -10%,rgba(92,203,185,.08),transparent 60%),var(--bg);background-attachment:fixed}
+.card,.tile,.bl,.em,.lw,.evc,.item,.wcard,.w{background:linear-gradient(180deg,#2b3037,#262a31);border-color:var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 10px 26px -14px rgba(0,0,0,.5)}
+.tile.hl,.w.hl{background:linear-gradient(160deg,rgba(92,203,185,.22),rgba(92,203,185,.06) 70%),#272b32;border-color:rgba(92,203,185,.4)}
+.row{border-bottom-color:#353a43}
+button,.btn{background:#353a43;border-color:#444a55}
+button:hover,.btn:hover{background:#3c424c;border-color:#56606d}
+button.p:hover,.btn.p:hover{background:#79d8c8}
+.subnav{background:#22262c}.subnav a.on,.vt .btn.on{background:#3e444e;color:#fff}
+.chip{background:#2a2e35}
+input:focus,select:focus,textarea:focus{background:#30353d}
+.pdrop{background:#30353d;border-color:#48505c}.pdrop>button:hover{background:#3a4049}
+.wkw li{border-top-color:#353a43}
+.spark i{background:#4a515c}
+.trchart .tp,.legend .tp{fill:#58606b;background:#58606b}.bchart .sl{fill:#58606b}
+.timer{background:rgba(39,43,50,.94)}
+nav{background:rgba(23,26,30,.92);border-top-color:#2c3138}
+nav .nt{color:#9aa2ad}
+nav .ns.on .nt svg{stroke:var(--acc)}
+@media(min-width:860px){
+nav{background:#181b1f;border-right:1px solid #2c3138}
+nav .nt{color:#d3d8de}
+nav .nt:hover,nav .nsub a:hover{background:rgba(255,255,255,.06)}
+nav .ns.on .nt{background:rgba(92,203,185,.14)}
+nav .nsub{border-left-color:#343a42}
+nav .nsub a{color:#a8b0ba}
+nav .nsub a.on{background:rgba(255,255,255,.1);color:#fff}
+}
