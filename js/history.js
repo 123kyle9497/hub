@@ -7,71 +7,11 @@ import { isCardio } from './plan.js';
 import { esc, catDot, catColor, catBadge, CATS } from './util.js';
 
 const base = '#workout/history';
-const num = v => (v === null || v === undefined || v === '' || isNaN(+v) ? null : +v);
-const max = a => (a.length ? Math.max(...a) : null);
-const sum = a => (a.length ? a.reduce((x, y) => x + y, 0) : null);
 const dur = s => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`; };
 const RES = { exceeded: ['Exceeded', '▲'], met: ['Met', '●'], below: ['Below', '▼'] };
 
-const doneRows = it => [...(it.actual?.sets || []), ...(it.actual?.segs || [])].filter(a => a.done);
-export const isDone = w => w.completed || w.items.some(it => it.status != 'skipped' && doneRows(it).length);
-
-// ---------- comparing what you did to the plan ----------
-// below: a planned set was missed or came in under (ranges count from their low end)
-// exceeded: everything met and at least one set beat the plan (above the top of a range), or extra sets
-// met: everything else
-function judge(plan, act, cardio) {
-  if (cardio) {
-    const pmin = sum(plan.map(s => num(s.dist)).filter(v => v != null));
-    const pmax = sum(plan.map(s => num(s.dmax) ?? num(s.dist)).filter(v => v != null));
-    if (act.filter(a => a.done).length < plan.length) return 'below';
-    const d = sum(act.filter(a => a.done).map(a => num(a.dist)).filter(v => v != null));
-    if (pmin == null || d == null) return 'met';
-    return d < pmin - 0.01 ? 'below' : d > pmax + 0.01 ? 'exceeded' : 'met';
-  }
-  let beat = false;
-  for (let j = 0; j < plan.length; j++) {
-    const p = plan[j], a = act[j];
-    if (!a || !a.done) return 'below';
-    for (const [k, km] of [['reps', 'rmax'], ['weight', 'wmax'], ['hold', null]]) {
-      const pv = num(p[k]); if (pv == null) continue;
-      const av = num(a[k]) ?? (k == 'weight' && p.bw ? 0 : null); if (av == null) continue;
-      if (av < pv) return 'below';
-      if (av > (num(km && p[km]) ?? pv)) beat = true;
-    }
-  }
-  if (act.filter(a => a.done).length > plan.length) beat = true;
-  return beat ? 'exceeded' : 'met';
-}
-
-// Every time each exercise shows up in a workout (several entries in one workout count once).
-function sessions() {
-  const td = Dt.today(), out = new Map();
-  for (const w of W.all()) {
-    const by = new Map();
-    for (const it of w.items || []) { if (!it.ex) continue; if (!by.has(it.ex)) by.set(it.ex, []); by.get(it.ex).push(it); }
-    for (const [ex, its] of by) {
-      const cardio = isCardio(X.byId(ex)), key = cardio ? 'segs' : 'sets';
-      const plan = [], act = [];
-      for (const it of its) {
-        if (it.status == 'skipped') continue;
-        const p = it[key] || [], a = it.actual?.[key] || [];
-        const per = !cardio && w.is_circuit ? 1 : Math.max(p.length, a.length);
-        plan.push(...p.slice(0, !cardio && w.is_circuit ? 1 : p.length));
-        for (let j = 0; j < per; j++) act.push(a[j] || { done: false });
-      }
-      const planned = its.filter(it => !it.unplanned);
-      const did = act.some(a => a.done);
-      const status = did ? 'done' : its.every(it => it.status == 'skipped') ? 'skipped' : w.date > td || (w.date == td && !w.completed) ? 'planned' : 'missed';
-      const result = status != 'done' ? null : !planned.length ? 'extra' : judge(plan, act, cardio);
-      const s = { w, date: w.date, ex, cardio, plan: planned.length ? plan : [], act, done: act.filter(a => a.done), status, result };
-      if (!out.has(ex)) out.set(ex, []);
-      out.get(ex).push(s);
-    }
-  }
-  for (const l of out.values()) l.sort((a, b) => a.date.localeCompare(b.date));
-  return out;
-}
+import { sessions, isDone, records, num, max, sum, e1rm, PR, prText } from './progress.js';
+export { isDone };
 
 // ---------- numbers to chart ----------
 const paceMin = p => { const m = String(p || '').match(/(\d+)(?::(\d\d))?/); return m ? +m[1] + (m[2] ? +m[2] / 60 : 0) : null; };
@@ -80,6 +20,7 @@ const wt = s => num(s.weight) ?? (s.bw ? 0 : null);
 const nz = v => (v ? v : null);
 const METRICS = {
   top: { label: 'Top weight', unit: 'lb', f: s => nz(max(s.map(wt).filter(v => v != null))) },
+  e1rm: { label: 'Est. 1RM', unit: 'lb', f: s => max(s.map(e1rm).filter(Boolean)) },
   reps: { label: 'Total reps', unit: 'reps', f: s => nz(sum(s.map(x => num(x.reps)).filter(v => v != null))) },
   sets: { label: 'Sets', unit: 'sets', f: s => nz(s.length) },
   vol: { label: 'Volume', unit: 'lb', f: s => nz(sum(s.map(x => (num(x.reps) || 0) * (wt(x) || 0)))) },
@@ -173,35 +114,36 @@ function detail(el, id) {
     if (!e) { el.innerHTML = `<a class="back" href="${base}">‹ History</a><h1>Exercise not found</h1><p class="mut">It may still be loading, or it was removed.</p>`; return; }
     const all = sessions().get(id) || [], done = all.filter(s => s.status == 'done' && s.date <= td);
     const cardio = isCardio(e);
-    const keys = (cardio ? ['dist', 'pace'] : ['top', 'reps', 'sets', 'vol', 'hold'])
+    const keys = (cardio ? ['dist', 'pace'] : ['top', 'e1rm', 'reps', 'sets', 'vol', 'hold'])
       .filter(k => all.some(s => METRICS[k].f(s.done) != null || METRICS[k].f(s.plan) != null));
     if (!keys.includes(metric)) metric = keys[0] || null;
-    const best = !done.length ? '—' : cardio ? (v => v ? `${v} mi` : '—')(max(done.map(s => METRICS.dist.f(s.done)).filter(Boolean)))
-      : (() => { const t = max(done.map(s => METRICS.top.f(s.done)).filter(Boolean)); if (t) return `${t} lb${done.some(s => s.done.some(x => x.bw)) ? ' added' : ''}`; const r = max(done.flatMap(s => s.done.map(x => num(x.reps))).filter(Boolean)); if (r) return `${r} reps`; const h = max(done.flatMap(s => s.done.map(x => num(x.hold))).filter(Boolean)); return h ? `${h}s` : '—'; })();
     const skipped = all.filter(s => s.status == 'skipped' || s.status == 'missed').length;
+    const rec = records(all), recRows = Object.entries(rec.best).filter(([k]) => cardio ? ['dist', 'pace'].includes(k) : !['dist', 'pace'].includes(k));
     el.innerHTML = `<a class="back" href="${base}">‹ History</a>
 <h1>${esc(e.name)}</h1>
 <div class="hdl">${catBadge(e.category)}<a class="btn sm" href="#workout/library/ex/${e.id}">Library page</a></div>
 <div class="tiles">
 <div class="tile"><b>${done.length}</b><span>Times done</span></div>
 <div class="tile"><b class="sm">${done.length ? Dt.fmt(done.at(-1).date, { month: 'short', day: 'numeric' }) : '—'}</b><span>Last done</span></div>
-<div class="tile"><b class="sm">${esc(best)}</b><span>${cardio ? 'Longest' : 'Best'}</span></div>
+<div class="tile"><b class="sm">${rec.prs.size}</b><span>Record days</span></div>
 <div class="tile">${tally(done).replace('tally', 'tally tbig') || ''}<span>vs plan${skipped ? ` · ${skipped} skipped` : ''}</span></div>
 </div>
+${recRows.length ? `<h2>Personal records</h2><div class="card">${recRows.map(([k, b]) => `<a class="row" href="#s-${b.date}" data-jump="${b.date}"><span>🏆 ${PR[k].label}</span><span><b>${PR[k].fmt(b.v)}</b> <small class="mut">${Dt.fmt(b.date, { month: 'short', day: 'numeric', year: 'numeric' })}</small></span></a>`).join('')}${!cardio && rec.best.e1rm ? '<p class="mut small" style="margin:8px 0 0">Est. 1-rep max is worked out from your sets of 12 reps or fewer (Epley).</p>' : ''}</div>` : ''}
 ${keys.length ? `<div class="seg mseg">${keys.map(k => `<button data-m="${k}" class="${k == metric ? 'on' : ''}">${METRICS[k].label}</button>`).join('')}</div>
 <div class="card chartcard"><div class="fig" id="fig"></div>
 <p class="legend"><span><i class="ln" style="--c:${catColor(e.category)}"></i>What you did</span><span><i class="ln dash"></i>Plan</span>${Object.entries(RES).map(([k, [l]]) => `<span><i class="cdot r-${k}"></i>${l}</span>`).join('')}</p></div>` : ''}
 <h2>Every time</h2>
-<div class="card">${[...all].reverse().map(s => sessRow(s, e)).join('') || '<p class="mut" style="padding:12px 0">Not in any workout yet.</p>'}</div>`;
+<div class="card">${[...all].reverse().map(s => sessRow(s, e, rec.prs.get(s.w.id))).join('') || '<p class="mut" style="padding:12px 0">Not in any workout yet.</p>'}</div>`;
     el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { metric = b.dataset.m; draw(); });
-    if (metric) chart(el.querySelector('#fig'), all, metric, catColor(e.category), el);
+    el.querySelectorAll('[data-jump]').forEach(a => a.onclick = ev => { ev.preventDefault(); const r = el.querySelector(`[id^="s-${a.dataset.jump}-"]`); if (r) { r.scrollIntoView({ behavior: 'smooth', block: 'center' }); r.classList.add('flash'); setTimeout(() => r.classList.remove('flash'), 1200); } });
+    if (metric) chart(el.querySelector('#fig'), all, metric, catColor(e.category), el, rec.prs);
   };
   draw();
   const off = [W.onChange(redraw), X.onChange(redraw)];
   function redraw() { if (!el.isConnected) return off.forEach(f => f()); draw(); }
 }
 
-function sessRow(s, e) {
+function sessRow(s, e, pr) {
   const fmtSets = l => (s.cardio ? W.segsText(l) : W.setsText(l, false));
   const pl = fmtSets(s.plan), did = fmtSets(s.done);
   const badge = s.result && RES[s.result] ? `<span class="rbadge r-${s.result}">${RES[s.result][1]} ${RES[s.result][0]}</span>`
@@ -209,11 +151,11 @@ function sessRow(s, e) {
     : s.status == 'skipped' ? '<span class="rbadge mut">Skipped</span>' : s.status == 'missed' ? '<span class="rbadge mut">Not done</span>' : '<span class="rbadge mut">Planned</span>';
   const note = s.w.items.filter(it => it.ex == e.id).map(it => it.lognote).filter(Boolean).join(' · ');
   return `<a class="sess" id="s-${s.date}-${s.w.id}" href="#workout/today/${s.date}"><div class="sh"><b>${Dt.fmt(s.date, { weekday: 'short', month: 'short', day: 'numeric', year: s.date.slice(0, 4) == Dt.today().slice(0, 4) ? undefined : 'numeric' })}</b><span class="mut">${esc(W.title(s.w))}</span>${badge}</div>
-${pl ? `<div class="sl"><span class="mut">Plan</span>${esc(pl)}</div>` : ''}${s.done.length ? `<div class="sl"><span class="mut">Did</span>${esc(did || 'Done')}</div>` : ''}${note ? `<div class="sl"><span class="mut">Note</span>${esc(note)}</div>` : ''}</a>`;
+${pl ? `<div class="sl"><span class="mut">Plan</span>${esc(pl)}</div>` : ''}${s.done.length ? `<div class="sl"><span class="mut">Did</span>${esc(did || 'Done')}</div>` : ''}${note ? `<div class="sl"><span class="mut">Note</span>${esc(note)}</div>` : ''}${pr ? `<div class="prb">🏆 ${esc(prText(pr))}</div>` : ''}</a>`;
 }
 
 const RCOL = { exceeded: 'var(--good)', met: 'var(--acc)', below: 'var(--bad)', extra: 'var(--mut)' };
-function chart(fig, all, m, color, root) {
+function chart(fig, all, m, color, root, prs = new Map()) {
   const M = METRICS[m], t = d => Dt.parse(d).getTime();
   const act = all.filter(s => s.status == 'done').map(s => ({ s, t: t(s.date), v: M.f(s.done) })).filter(p => p.v != null);
   const plan = all.map(s => ({ s, t: t(s.date), v: M.f(s.plan) })).filter(p => p.v != null);
@@ -243,6 +185,7 @@ function chart(fig, all, m, color, root) {
     fig.innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="${esc(M.label)} over time">${g}
 <path d="${line(act)}" class="al" style="stroke:${color}"/>
 <path d="${line(plan)}" class="pl"/>${plan.length == 1 ? `<circle cx="${X_(plan[0].t)}" cy="${Y(plan[0].v)}" r="4" class="pld"/>` : ''}
+${act.filter(p => prs.get(p.s.w.id)?.some(x => x.k == m)).map(p => `<circle cx="${X_(p.t)}" cy="${Y(p.v)}" r="9" class="prring"/>`).join('')}
 ${act.map(p => `<circle cx="${X_(p.t)}" cy="${Y(p.v)}" r="5.5" fill="${RCOL[p.s.result] || color}" data-go="s-${p.s.date}-${p.s.w.id}"><title>${Dt.fmt(p.s.date, { month: 'short', day: 'numeric' })}: ${unit(p.v)}${(q => q ? ` (plan ${unit(q)})` : '')(M.f(p.s.plan))}</title></circle>`).join('')}</svg>`;
     fig.querySelectorAll('[data-go]').forEach(c => c.onclick = () => { const r = root.querySelector('#' + CSS.escape(c.dataset.go)); if (r) { r.scrollIntoView({ behavior: 'smooth', block: 'center' }); r.classList.add('flash'); setTimeout(() => r.classList.remove('flash'), 1200); } });
   };

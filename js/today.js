@@ -6,6 +6,7 @@ import * as Dt from './dates.js';
 import { picker } from './picker.js';
 import * as T from './timer.js';
 import { isCardio } from './plan.js';
+import * as P from './progress.js';
 import { $, esc, catDot, catColor, toast } from './util.js';
 
 const base = '#workout/today';
@@ -75,9 +76,12 @@ ${w.completed ? `<div class="donebar"><span>✓ Completed</span><button class="s
       const hold = ex?.category == 'Rehab' || p.hold || a.hold;
       return `<div class="ls${a.done ? ' on' : ''}" data-s="${j}"><span class="sn">${w.is_circuit ? 'Each' : j + 1}</span><input data-a="reps" inputmode="numeric" placeholder="${W.rng(p.reps, p.rmax) || 'reps'}" value="${a.reps ?? ''}"><span class="x">×</span><input data-a="weight" inputmode="decimal" placeholder="${p.bw ? 'BW' + (p.weight ? '+' + W.rng(p.weight, p.wmax) : '') : W.rng(p.weight, p.wmax) || 'lb'}" value="${a.weight ?? ''}">${hold ? `<input data-a="hold" inputmode="numeric" placeholder="${p.hold ? p.hold + 's' : 'sec'}" value="${a.hold ?? ''}">` : ''}<button class="chk" data-chk aria-label="Set done">✓</button></div>`;
     }).join('');
+    const pr = P.records(P.sessions().get(it.ex) || []).prs.get(w.id);
     return `<div class="li ${st}" data-i="${i}">
 <div class="lih">${catDot(ex?.category)}<b>${esc(ex?.name || 'Removed exercise')}</b>${it.unplanned ? '<small class="tag">added</small>' : ''}<span class="mut pt">${esc(planText)}</span></div>
+${pr ? `<div class="prb">🏆 New record! ${esc(P.prText(pr))}</div>` : ''}
 ${it.note ? `<p class="mut plannote">${esc(it.note)}</p>` : ''}
+${st == 'skipped' || w.completed ? '' : P.lastBox(P.lastTime(it.ex, d, w.id))}
 ${st == 'skipped' ? '' : rows}
 <div class="liact">${st == 'skipped' ? '' : `<button class="sm" data-all>✓ All as planned</button>`}<button class="sm" data-skip>${st == 'skipped' ? 'Undo skip' : 'Skip'}</button>${st == 'skipped' || w.is_circuit ? '' : `<button class="sm" data-addset>+ ${cardio ? 'Segment' : 'Set'}</button>`}</div>
 <input class="t lnote" data-inote placeholder="Note" value="${esc(it.lognote || '')}">
@@ -90,7 +94,8 @@ ${st == 'skipped' ? '' : rows}
       placeholder: '+ Add an exercise you did',
       onPick: ex => {
         const x = W.byId(w.id);
-        x.items.push({ id: crypto.randomUUID(), ex: ex.id, sets: [], segs: [], note: '', unplanned: true, actual: isCardio(ex) ? { segs: [blankSeg()] } : { sets: [blankSet()] } });
+        const lt = P.lastTime(ex.id, d, x.id), prev = lt?.did.map(v => ({ ...v, done: false }));
+        x.items.push({ id: crypto.randomUUID(), ex: ex.id, sets: [], segs: [], note: '', unplanned: true, actual: isCardio(ex) ? { segs: prev?.length ? prev : [blankSeg()] } : { sets: prev?.length ? prev : [blankSet()] } });
         save(x); redrawCard(x);
       },
     });

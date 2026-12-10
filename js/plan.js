@@ -4,6 +4,7 @@ import * as X from './exercises.js';
 import * as Dt from './dates.js';
 import { cache } from './db.js';
 import { picker } from './picker.js';
+import * as P from './progress.js';
 import { importOldPlan, hasOldPlan } from './import-old.js';
 import { $, $$, esc, catDot, catColor, toast } from './util.js';
 
@@ -145,7 +146,7 @@ ${w.is_circuit ? '' : `<button type="button" data-rmset aria-label="Remove set">
       const ex = X.byId(it.ex), cardio = isCardio(ex);
       const rows = cardio ? (it.segs || []).map(segRow).join('') : (w.is_circuit ? [it.sets?.[0] || blankSet()] : it.sets || []).map((s, j) => setRow(it, ex, s, j)).join('');
       return `<div class="item" data-i="${i}" style="--c:${catColor(ex?.category)}"><div class="ihead">${catDot(ex?.category)}<b>${esc(ex?.name || 'Removed exercise')}</b><button type="button" data-mv="-1" aria-label="Move up"${i ? '' : ' disabled'}>↑</button><button type="button" data-mv="1" aria-label="Move down"${i < w.items.length - 1 ? '' : ' disabled'}>↓</button><button type="button" data-rmit aria-label="Remove exercise">✕</button></div>
-${rows}${w.is_circuit && !cardio ? '' : `<button type="button" class="sm addset" data-addset>${cardio ? '+ Segment' : '+ Set'}</button>`}
+${P.lastBox(P.lastTime(it.ex, w.date || Dt.today(), w.id), true)}${rows}${w.is_circuit && !cardio ? '' : `<button type="button" class="sm addset" data-addset>${cardio ? '+ Segment' : '+ Set'}</button>`}
 <input class="t note" data-note placeholder="Note (optional)" value="${esc(it.note || '')}"></div>`;
     }).join('') : '<p class="mut" style="margin:8px 0 0;font-weight:400">Add exercises from your library below.</p>';
   };
@@ -154,10 +155,11 @@ ${rows}${w.is_circuit && !cardio ? '' : `<button type="button" class="sm addset"
   picker($('.pick', el), {
     placeholder: 'Add exercise…',
     onPick: ex => {
-      const last = W.lastPlanFor(ex.id, w.date);
+      // start from what you actually did last time; fall back to the last plan
+      const lt = P.lastTime(ex.id, w.date, w.id), last = lt ? { sets: lt.did, segs: lt.did } : W.lastPlanFor(ex.id, w.date);
       const it = { id: crypto.randomUUID(), ex: ex.id, sets: [], segs: [], note: '' };
-      if (isCardio(ex)) it.segs = last?.segs?.length ? last.segs : [blankSeg()];
-      else it.sets = last?.sets?.length ? last.sets : (w.is_circuit ? [blankSet()] : [blankSet(), blankSet(), blankSet()]);
+      if (isCardio(ex)) it.segs = last?.segs?.length ? structuredClone(last.segs) : [blankSeg()];
+      else it.sets = last?.sets?.length ? structuredClone(last.sets) : (w.is_circuit ? [blankSet()] : [blankSet(), blankSet(), blankSet()]);
       w.items.push(it); drawItems();
     },
   });
@@ -203,6 +205,7 @@ ${rows}${w.is_circuit && !cardio ? '' : `<button type="button" class="sm addset"
       const cardio = isCardio(X.byId(it.ex)), arr = cardio ? it.segs : it.sets;
       arr.push(arr.length ? structuredClone(arr.at(-1)) : cardio ? blankSeg() : blankSet()); drawItems();
     }
+    else if ('usesug' in D) { const lt = P.lastTime(it.ex, w.date || Dt.today(), w.id); if (lt) { if (isCardio(X.byId(it.ex))) it.segs = structuredClone(lt.segs); else it.sets = structuredClone(lt.sets); } drawItems(); }
     else if ('rmset' in D) { const arr = isCardio(X.byId(it.ex)) ? it.segs : it.sets; arr.splice(+b.closest('[data-s]').dataset.s, 1); drawItems(); }
     else if ('copy' in D) { $('.copyto', el).hidden = false; $('[data-copydate]', el).focus(); }
     else if ('save' in D) {
