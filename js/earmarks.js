@@ -12,6 +12,15 @@ export function setupEarmarks(S) {
   S.e = { bal: +S.ear?.cash || 0, items: (S.ear?.items || []).map(([n, v]) => ({ id: uid(), name: n, parts: [], log: +v ? [{ id: uid(), d: Dt.today(), amt: +v, part: null, note: 'Starting amount', moved: false }] : [] })) };
 }
 const E = () => state.S.e;
+export const earBal = it => bal(it);
+// what to put in each month (this one included) to reach the goal by its due month
+const monthsBetween = (a, b) => { const [y1, m1] = a.split('-').map(Number), [y2, m2] = b.split('-').map(Number); return (y2 - y1) * 12 + (m2 - m1); };
+export function monthlyFor(it, monthKey) {
+  if (!it.goal) return 0;
+  const n = Math.max(1, monthsBetween(monthKey, it.goal.due) + 1), need = Math.max(0, it.goal.amt - bal(it));
+  return Math.ceil(need / n);
+}
+const ML = k => Dt.fmt(k + '-01', { month: 'short', year: 'numeric' });
 const bal = (it, part) => r2(it.log.filter(l => part === undefined || (l.part || null) == part).reduce((a, l) => a + l.amt, 0));
 
 export default function earmarks(el) {
@@ -26,6 +35,11 @@ ${e.items.map(it => {
       const t = bal(it), gen = bal(it, null), hist = open.has(it.id);
       return `<section class="em" data-id="${it.id}">
 <div class="emh"><h2>${esc(it.name)}</h2><b class="${t < 0 ? 'neg' : ''}">${money(t)}</b><button class="sm ghostb" data-emedit aria-label="Edit ${esc(it.name)}">⋯</button></div>
+${it.goal ? (() => { const g = it.goal, pct = Math.min(100, Math.max(0, t / g.amt * 100)), cur = state.S.b?.m || Dt.today().slice(0, 7), linked = state.S.b?.months[cur]?.plans.find(l => l.ear == it.id),
+    movedNow = linked ? state.S.b.months[cur].ev.some(e => e.kind == 'spend' && e.line == linked.id) : false,
+    mo = monthlyFor(it, movedNow && cur < g.due ? Dt.addMonths(cur, 1) : cur);
+  return `<div class="goal"><div class="blbar"><i style="width:${pct}%"></i></div><small class="mut">${t >= g.amt ? `✓ Reached ${money(g.amt)} goal` : `${money(g.amt - t)} to go for ${money(g.amt)} by ${ML(g.due)} · <b>${money(mo)}</b> a month`}</small>
+${t < g.amt ? (linked ? (moved => moved ? `<small class="mut">Moved ${money(moved)} of ${money(linked.plan)} planned this month</small>` : `<small class="mut">In this month's plans: ${money(linked.plan)}${linked.plan != mo ? ` <button class="sm" data-syncplan>Set to ${money(mo)}</button>` : ''}</small>`)(state.S.b.months[cur].ev.filter(e => e.kind == 'spend' && e.line == linked.id).reduce((s, e) => s + e.amt, 0)) : `<button class="sm" data-toplan>Add ${money(mo)} to this month's plans</button>`) : ''}</div>`; })() : ''}
 ${it.parts.length ? `<div class="emp">${it.parts.map(p => `<div class="row"><span>${esc(p.name)}</span><span class="rr2"><b>${money(bal(it, p.id))}</b><button class="sm ghostb" data-part="${p.id}" aria-label="Edit ${esc(p.name)}">⋯</button></span></div>`).join('')}${gen ? `<div class="row"><span class="mut">Not in a part</span><b>${money(gen)}</b></div>` : ''}</div>` : ''}
 <div class="emf"><button class="sm p" data-add>+ Add</button><button class="sm" data-take>− Take</button><button class="sm" data-newpart>+ Part</button><button class="sm ghostb" data-hist aria-expanded="${hist}">${hist ? 'Hide history' : 'History'}</button></div>
 ${hist ? `<div class="evl">${it.log.length ? [...it.log].reverse().map(l => `<div class="evr"><span>${Dt.fmt(l.d, { month: 'short', day: 'numeric' })}</span><span class="${l.amt < 0 ? 'neg' : ''}">${l.amt < 0 ? '−' : '+'}${money(Math.abs(l.amt))}${l.part ? ` · ${esc(it.parts.find(p => p.id == l.part)?.name || '')}` : ''}${l.note ? ` · ${esc(l.note)}` : ''}</span><button class="sm" data-undo="${l.id}">Undo</button></div>`).join('') : '<p class="mut small">No history yet.</p>'}</div>` : ''}
@@ -63,6 +77,12 @@ ${partRadios(it)}
       if (l.moved) E().bal = r2(E().bal - l.amt);
       it.log.splice(i, 1); state.save(); draw();
     }
+    else if ('toplan' in D || 'syncplan' in D) {
+      const b = state.S.b; if (!b) return;
+      const m = b.months[b.m], mo = monthlyFor(it, b.m), l = m.plans.find(x => x.ear == it.id);
+      if (l) l.plan = mo; else m.plans.push({ id: uid(), name: it.name, plan: mo, acct: null, ear: it.id });
+      state.save(); draw(); toast(`${it.name}: ${money(mo)} in this month's plans`);
+    }
     else if ('hist' in D) { open.has(it.id) ? open.delete(it.id) : open.add(it.id); draw(); }
     else if ('newpart' in D) sheet(`New part of ${it.name}`, `<label class="fl">Name<input class="t" name="n" required autocapitalize="sentences" placeholder="e.g. Lift tickets"></label>
 ${bal(it, null) > 0 ? `<label class="fl">Move into it from “Not in a part” <small>(optional, up to ${money(bal(it, null))})</small><input class="t" name="a" inputmode="decimal" placeholder="$"></label>` : ''}`, f => {
@@ -81,9 +101,18 @@ ${bal(it, null) > 0 ? `<label class="fl">Move into it from “Not in a part” <
     }
     else if ('emedit' in D) {
       const t = bal(it);
-      sheet(`Edit ${it.name}`, `<label class="fl">Name<input class="t" name="n" value="${esc(it.name)}"></label><label class="check"><input type="checkbox" name="del"> Remove this earmark${t ? ` (its ${money(t)} goes back to “Not earmarked”)` : ''}</label>`, f => {
+      sheet(`Edit ${it.name}`, `<label class="fl">Name<input class="t" name="n" value="${esc(it.name)}"></label>
+<div class="two"><label class="fl">Saving toward <small>(optional)</small><input class="t" name="ga" inputmode="decimal" placeholder="$" value="${it.goal?.amt ?? ''}"></label><label class="fl">Needed by<input class="t" type="month" name="gd" value="${it.goal?.due ?? ''}"></label></div>
+<p class="mut small">For a big bill like car insurance or Christmas: Hub works out how much to set aside each month.</p>
+<label class="check"><input type="checkbox" name="del"> Remove this earmark${t ? ` (its ${money(t)} goes back to “Not earmarked”)` : ''}</label>`, f => {
         if (f.del.checked) { if (!confirm(`Remove ${it.name}?`)) return false; E().items = E().items.filter(x => x != it); }
-        else it.name = f.n.value.trim() || it.name;
+        else {
+          it.name = f.n.value.trim() || it.name;
+          const ga = num2(f.ga.value), gd = f.gd.value;
+          if (ga > 0 && /^\d{4}-\d{2}$/.test(gd)) it.goal = { amt: ga, due: gd };
+          else if (!f.ga.value.trim()) delete it.goal;
+          else { toast('Add the month it is needed by.'); return false; }
+        }
         state.save(); draw();
       });
     }

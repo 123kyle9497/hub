@@ -4,7 +4,8 @@ import * as state from './state.js';
 import { ctx } from './db.js';
 import * as Dt from './dates.js';
 import { $, esc, money, num2, sheet, toast } from './util.js';
-import earmarks, { setupEarmarks } from './earmarks.js';
+import earmarks, { setupEarmarks, earBal, monthlyFor } from './earmarks.js';
+import trends from './trends.js';
 
 const uid = () => crypto.randomUUID().slice(0, 8);
 const r2 = v => Math.round(v * 100) / 100;
@@ -49,7 +50,19 @@ function apply(e, sign = 1) {
   if (e.kind == 'cardpay') { if (c) c.bal = r2(c.bal - amt); if (a) a.bal = r2(a.bal - amt); }
 }
 const record = e => { e.id = uid(); e.d = Dt.today(); apply(e); M().ev.push(e); state.save(); };
-const undo = id => { const m = M(), i = m.ev.findIndex(e => e.id == id); if (i < 0) return; apply(m.ev[i], -1); m.ev.splice(i, 1); state.save(); };
+const undo = id => {
+  const m = M(), i = m.ev.findIndex(e => e.id == id); if (i < 0) return;
+  const e = m.ev[i]; apply(e, -1); m.ev.splice(i, 1);
+  if (e.ear) { const it = state.S.e?.items.find(x => x.id == e.ear.item), j = it ? it.log.findIndex(l => l.id == e.ear.entry) : -1; if (j >= 0) { state.S.e.bal = r2(state.S.e.bal - it.log[j].amt); it.log.splice(j, 1); } }
+  state.save();
+};
+// a plan that feeds an earmark: moving money adds it to the earmark too
+function toEarmark(e, l) {
+  const it = state.S.e?.items.find(x => x.id == l.ear); if (!it) return;
+  const entry = { id: uid(), d: e.d, amt: e.amt, part: null, note: `${ML(B().m)} plan`, moved: true };
+  it.log.push(entry); state.S.e.bal = r2(state.S.e.bal + e.amt); e.ear = { item: it.id, entry: entry.id }; state.save();
+}
+const earmarkList = () => state.S.e?.items || [];
 
 function totals() {
   const m = M();
@@ -63,10 +76,16 @@ function totals() {
 
 // ---------- view ----------
 export default function budget(el, [sub]) {
-  el.innerHTML = `<div class="subnav"><a href="#budget" class="${sub != 'earmarks' ? 'on' : ''}">Month</a><a href="#budget/earmarks" class="${sub == 'earmarks' ? 'on' : ''}">Earmarks</a></div><div class="sec"></div>`;
+  sub = ['earmarks', 'trends'].includes(sub) ? sub : 'month';
+  el.innerHTML = `<div class="subnav">${[['month', 'Month', '#budget'], ['earmarks', 'Earmarks', '#budget/earmarks'], ['trends', 'Trends', '#budget/trends']].map(([k, n, h]) => `<a href="${h}" class="${k == sub ? 'on' : ''}">${n}</a>`).join('')}</div><div class="sec"></div>`;
   const sec = $('.sec', el);
   if (!setup()) { sec.innerHTML = `<h1>Budget</h1><p class="mut">${ctx.sb ? 'Syncing your budget…' : 'Connect once to set up the budget.'}</p>`; return; }
+  if (!B().linked) {   // once: plans named like an earmark (e.g. Singing) feed that earmark
+    for (const m of Object.values(B().months)) for (const l of m.plans) if (l.ear === undefined) l.ear = earmarkList().find(it => it.name.trim().toLowerCase() == l.name.trim().toLowerCase())?.id || null;
+    B().linked = true; state.save();
+  }
   if (sub == 'earmarks') return earmarks(sec);
+  if (sub == 'trends') return trends(sec, B());
   month(sec);
 }
 
@@ -82,13 +101,14 @@ function month(el) {
       return `<div class="bl${left < 0 ? ' over' : ''}" data-sec="${sec}" data-id="${l.id}">
 <div class="blh"><span class="bln">${esc(l.name)}</span><span class="bla">${status}</span></div>
 <div class="blbar"><i style="width:${pct}%"></i></div>
-<div class="blf"><small class="mut">${s ? `${money(s)} of ` : ''}${money(l.plan)} planned</small><button class="sm" data-more aria-label="Details for ${esc(l.name)}" aria-expanded="${open.has(l.id)}">${open.has(l.id) ? 'Close' : '⋯'}</button><button class="sm p" data-rec>${sec == 'plans' ? 'Move' : 'Record'}</button></div>
+<div class="blf"><small class="mut">${s ? `${money(s)} of ` : ''}${money(l.plan)} planned${sec == 'plans' && earmarkList().find(x => x.id == l.ear) ? ` · into ${esc(earmarkList().find(x => x.id == l.ear).name)}` : ''}</small><button class="sm" data-more aria-label="Details for ${esc(l.name)}" aria-expanded="${open.has(l.id)}">${open.has(l.id) ? 'Close' : '⋯'}</button><button class="sm p" data-rec>${sec == 'plans' ? 'Move' : 'Record'}</button></div>
 ${open.has(l.id) ? `<div class="bld">
 <div class="two"><label class="fl">Planned<input class="t" inputmode="decimal" data-plan value="${l.plan}"></label><label class="fl">Name<input class="t" data-name value="${esc(l.name)}"></label></div>
-${evs.length ? `<div class="evl">${evs.map(e => `<div class="evr"><span>${Dt.fmt(e.d, { month: 'short', day: 'numeric' })}</span><span>${money(e.amt)} · ${esc(acct(e.acct)?.name || 'removed account')}${e.note ? ` · ${esc(e.note)}` : ''}</span><button class="sm" data-undo="${e.id}" aria-label="Undo">Undo</button></div>`).join('')}</div>` : '<p class="mut small">Nothing recorded yet.</p>'}
+${sec == 'plans' ? `<label class="fl">Goes into earmark<select class="evsel" data-ear><option value="">None</option>${earmarkList().map(it => `<option value="${it.id}"${it.id == l.ear ? ' selected' : ''}>${esc(it.name)}</option>`).join('')}</select></label>${(it => it && it.goal ? `<p class="mut small">${esc(it.name)} needs ${money(monthlyFor(it, B().m))} a month to reach ${money(it.goal.amt)} by ${ML(it.goal.due)}.</p>` : '')(earmarkList().find(x => x.id == l.ear))}` : ''}
+${evs.length ? `<div class="evl">${evs.map(e => `<div class="evr"><span>${Dt.fmt(e.d, { month: 'short', day: 'numeric' })}</span><span>${money(e.amt)} · ${esc(acct(e.acct)?.name || 'removed account')}${e.note ? ` · ${esc(e.note)}` : ''}${e.ear ? ' · to earmark' : ''}</span><button class="sm" data-undo="${e.id}" aria-label="Undo">Undo</button></div>`).join('')}</div>` : '<p class="mut small">Nothing recorded yet.</p>'}
 <button class="sm danger" data-delline>Remove line</button></div>` : ''}</div>`;
     };
-    const accRow = a => `<div class="row"><span>${esc(a.name)}</span><span class="rr2"><input inputmode="decimal" data-bal="${a.id}" value="${a.bal}" aria-label="${esc(a.name)} balance">${a.kind == 'card' ? `<button class="sm" data-pay="${a.id}">Pay</button>` : ''}<button class="sm ghostb" data-acc="${a.id}" aria-label="Edit ${esc(a.name)}">⋯</button></span></div>`;
+    const accRow = a => `<div class="row"><span>${esc(a.name)}</span><span class="rr2"><input inputmode="decimal" data-bal="${a.id}" value="${a.bal}" aria-label="${esc(a.name)} balance">${a.kind == 'card' ? `<button class="sm" data-pay="${a.id}">Pay</button>` : ''}<button class="sm" data-acc="${a.id}" aria-label="Check or edit ${esc(a.name)}">Check</button></span></div>`;
     el.innerHTML = `<div class="calhead"><button class="btn icon" data-mon="-1" ${i > 0 ? '' : 'disabled'} aria-label="Previous month">‹</button><h1 style="margin:0">${ML(b.m)}</h1><button class="btn icon" data-mon="1" ${latest ? 'disabled' : ''} aria-label="Next month">›</button></div>
 ${b.oldCash ? `<div class="notice"><span>Your old budget had <b>${money(b.oldCash)}</b> as Cash (paychecks plus checking). Check the paychecks and enter your Chase and Amex checking balances below.</span><button data-dismiss>Done</button></div>` : ''}
 <div class="tiles two-t"><div class="tile"><b data-t="over">${money(t.over)}</b><span>Left over</span></div><div class="tile hl"><b data-t="final">${money(t.final)}</b><span>After plans</span></div></div>
@@ -137,7 +157,11 @@ ${latest ? `<button class="more" data-nextmonth>Start ${ML(Dt.addMonths(b.m, 1))
     else return;
     state.save(); paint();
   });
-  el.addEventListener('change', ev => { if ('plan' in ev.target.dataset || 'name' in ev.target.dataset) draw(); });
+  el.addEventListener('change', ev => {
+    const x = ev.target;
+    if ('ear' in x.dataset) { lineOf(x).ear = x.value || null; state.save(); draw(); }
+    else if ('plan' in x.dataset || 'name' in x.dataset) draw();
+  });
 
   el.addEventListener('click', ev => {
     const btn = ev.target.closest('button'); if (!btn) return;
@@ -182,33 +206,56 @@ ${latest ? `<button class="more" data-nextmonth>Start ${ML(Dt.addMonths(b.m, 1))
     else if (D.addacc) sheet(D.addacc == 'card' ? 'Add a card' : 'Add an account', `<label class="fl">Name<input class="t" name="n" required autocapitalize="words" placeholder="${D.addacc == 'card' ? 'Chase Sapphire' : 'Savings'}"></label><label class="fl">${D.addacc == 'card' ? 'Balance owed' : 'Balance'}<input class="t" name="a" inputmode="decimal" placeholder="$"></label>`, f => {
       B().accounts.push({ id: uid(), name: f.n.value.trim(), kind: D.addacc, bal: num2(f.a.value) }); state.save(); draw();
     }, 'Add');
-    else if (D.acc) {
-      const a = acct(D.acc);
-      sheet(`Edit ${a.name}`, `<label class="fl">Name<input class="t" name="n" value="${esc(a.name)}"></label><label class="check"><input type="checkbox" name="del"> Remove this ${a.kind == 'card' ? 'card' : 'account'}</label>`, f => {
-        if (f.del.checked) { if (!confirm(`Remove ${a.name}? Its balance stops counting. Recorded payments stay in their lines.`)) return false; B().accounts = B().accounts.filter(x => x != a); }
-        else a.name = f.n.value.trim() || a.name;
-        state.save(); draw();
-      });
-    }
+    else if (D.acc) checkSheet(acct(D.acc));
     else if ('nextmonth' in D) {
       const k = Dt.addMonths(B().m, 1);
       if (!confirm(`Start ${ML(k)}?\n\nYour plan, paychecks and plans for the left over are copied over with nothing spent yet. Card and checking balances carry over as they are.`)) return;
       const copy = l => l.map(x => ({ ...x, id: uid() }));
-      B().months[k] = { pay: m.pay.map(p => ({ id: uid(), name: p.name, amt: p.amt })), lines: copy(m.lines), plans: copy(m.plans), ev: [] };
+      const plans = copy(m.plans).map(x => { const it = earmarkList().find(e => e.id == x.ear); return it?.goal ? { ...x, plan: monthlyFor(it, k) } : x; });
+      B().months[k] = { pay: m.pay.map(p => ({ id: uid(), name: p.name, amt: p.amt })), lines: copy(m.lines), plans, ev: [] };
       B().m = k; state.save(); draw(); scrollTo(0, 0);
     }
   });
+
+  // Compare with what the bank or card app shows; anything unrecorded goes on a line (or just fixes the balance).
+  function checkSheet(a) {
+    const card = a.kind == 'card';
+    sheet(`Check ${a.name}`, `<p>Hub shows <b>${money(a.bal)}</b>${card ? ' owed' : ''}.</p>
+<label class="fl">What does your ${card ? 'card' : 'bank'} app show?<input class="t" name="actual" inputmode="decimal" placeholder="$"></label>
+<details class="more2"><summary>Rename or remove</summary><label class="fl">Name<input class="t" name="n" value="${esc(a.name)}"></label><label class="check"><input type="checkbox" name="del"> Remove this ${card ? 'card' : 'account'}</label></details>`, f => {
+      if (f.del.checked) { if (!confirm(`Remove ${a.name}? Its balance stops counting. Recorded payments stay in their lines.`)) return false; B().accounts = B().accounts.filter(x => x != a); state.save(); draw(); return; }
+      a.name = f.n.value.trim() || a.name;
+      if (f.actual.value.trim() === '') { state.save(); draw(); return; }
+      const actual = num2(f.actual.value), diff = r2(card ? actual - a.bal : a.bal - actual);   // diff > 0: spending not recorded
+      if (Math.abs(diff) < 0.01) { state.save(); draw(); toast(`✓ ${a.name} matches`); return; }
+      setTimeout(() => fixSheet(a, actual, diff), 0);
+    }, 'Check');
+  }
+  function fixSheet(a, actual, diff) {
+    const m = M(), lines = [...m.lines, ...m.plans];
+    sheet(diff > 0 ? `${money(diff)} not recorded` : `${money(-diff)} less than recorded`, `<p class="mut">${diff > 0 ? `${a.name} shows ${money(diff)} more spending than you've recorded. What was it?` : `${a.name} shows ${money(-diff)} less spending than recorded, maybe a refund or a deposit. Where should it go?`}</p>
+<div class="fl">Line<div class="radios"><label><input type="radio" name="line" value=""><span>None, just fix the balance</span></label>${lines.map(l => `<label><input type="radio" name="line" value="${l.id}"><span>${esc(l.name)}</span></label>`).join('')}</div></div>
+<label class="fl">Note <small>(optional)</small><input class="t" name="note" placeholder="e.g. Target"></label>`, f => {
+      const line = f.line.value;
+      if (!line) a.bal = actual;
+      else record({ kind: 'spend', line, acct: a.id, amt: diff, note: f.note.value.trim() || 'Found when checking' });
+      state.save(); draw(); toast(`${a.name} now matches`);
+    }, 'Save');
+  }
 
   function recordSheet(l, sec, done) {
     const s = spent(M(), l), left = Math.max(0, r2(l.plan - s));
     const accs = sec == 'plans' ? checking() : [...cards(), ...checking()];
     sheet(`${sec == 'plans' ? 'Move' : 'Record'} · ${l.name}`, `<label class="fl">Amount<input class="t" name="a" inputmode="decimal" value="${left || ''}" placeholder="$"></label>
 <div class="fl">${sec == 'plans' ? 'From' : 'Paid with'}${radios(accs, 'acct', l.acct)}</div>
-<label class="fl">Note <small>(optional)</small><input class="t" name="note" placeholder="${sec == 'plans' ? 'e.g. to Fidelity' : 'e.g. Costco'}"></label>`, f => {
+<label class="fl">Note <small>(optional)</small><input class="t" name="note" placeholder="${sec == 'plans' ? 'e.g. to Fidelity' : 'e.g. Costco'}"></label>
+${sec == 'plans' && earmarkList().find(x => x.id == l.ear) ? `<p class="mut small">Also adds it to your ${esc(earmarkList().find(x => x.id == l.ear).name)} earmark and savings balance.</p>` : ''}`, f => {
       const amt = num2(f.a.value), a = f.acct.value;
       if (!amt) { toast('Enter an amount.'); return false; }
       if (!a) { toast('Pick what paid it.'); return false; }
-      l.acct = a; record({ kind: 'spend', line: l.id, acct: a, amt, note: f.note.value.trim() }); done();
+      l.acct = a; const e = { kind: 'spend', line: l.id, acct: a, amt, note: f.note.value.trim() }; record(e);
+      if (sec == 'plans' && l.ear) toEarmark(e, l);
+      done();
     }, sec == 'plans' ? 'Move' : 'Record');
   }
 
