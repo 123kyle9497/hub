@@ -14,31 +14,37 @@ const doneRows = it => [...(it.actual?.sets || []), ...(it.actual?.segs || [])].
 export const isDone = w => w.completed || w.items.some(it => it.status != 'skipped' && doneRows(it).length);
 
 // ---------- comparing what you did to the plan ----------
-// below: a planned set was missed or came in under (ranges count from their low end)
-// exceeded: everything met and at least one set beat the plan (above the top of a range), or extra sets
+// Lifts are judged on total work, weight × reps added up over all sets (reps alone for
+// bodyweight), so fewer sets, a lighter dumbbell with more reps, etc. still count if the work is there.
+// below: less total work than the plan (ranges count from their low end)
+// exceeded: more work than the top of the plan
 // met: everything else
+// Holds are judged on total seconds the same way; runs and rides on total distance.
+const work = (r, w) => (r || 0) * (w > 0 ? w : 1);
 export function judge(plan, act, cardio) {
+  const did = act.filter(a => a.done);
   if (cardio) {
     const pmin = sum(plan.map(s => num(s.dist)).filter(v => v != null));
     const pmax = sum(plan.map(s => num(s.dmax) ?? num(s.dist)).filter(v => v != null));
-    if (act.filter(a => a.done).length < plan.length) return 'below';
-    const d = sum(act.filter(a => a.done).map(a => num(a.dist)).filter(v => v != null));
-    if (pmin == null || d == null) return 'met';
+    const d = sum(did.map(a => num(a.dist)).filter(v => v != null));
+    if (pmin == null || d == null) return did.length < plan.length ? 'below' : 'met';
     return d < pmin - 0.01 ? 'below' : d > pmax + 0.01 ? 'exceeded' : 'met';
   }
-  let beat = false;
-  for (let j = 0; j < plan.length; j++) {
-    const p = plan[j], a = act[j];
-    if (!a || !a.done) return 'below';
-    for (const [k, km] of [['reps', 'rmax'], ['weight', 'wmax'], ['hold', null]]) {
-      const pv = num(p[k]); if (pv == null) continue;
-      const av = num(a[k]) ?? (k == 'weight' && p.bw ? 0 : null); if (av == null) continue;
-      if (av < pv) return 'below';
-      if (av > (num(km && p[km]) ?? pv)) beat = true;
-    }
+  let lo = 0, hi = 0, got = 0, pH = 0, aH = 0, reps = false;
+  for (const p of plan) {
+    const r = num(p.reps), h = num(p.hold);
+    if (r != null) { reps = true; lo += work(r, num(p.weight)); hi += work(num(p.rmax) ?? r, num(p.wmax) ?? num(p.weight)); }
+    if (h) pH += h;
   }
-  if (act.filter(a => a.done).length > plan.length) beat = true;
-  return beat ? 'exceeded' : 'met';
+  did.forEach((a, j) => {
+    const p = plan[j] || plan.at(-1) || {};   // a number left blank counts as the planned one
+    const r = num(a.reps) ?? num(p.reps), w = num(a.weight) ?? num(p.weight), h = num(a.hold) ?? num(p.hold);
+    if (r != null) got += work(r, w);
+    if (h) aH += h;
+  });
+  if (reps) return got < lo - 0.01 || (pH && aH < pH) ? 'below' : got > hi + 0.01 ? 'exceeded' : 'met';
+  if (pH) return aH < pH ? 'below' : aH > pH ? 'exceeded' : 'met';
+  return did.length < plan.length ? 'below' : did.length > plan.length ? 'exceeded' : 'met';
 }
 
 // Every time each exercise shows up in a workout (several entries in one workout count once).

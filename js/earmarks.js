@@ -31,7 +31,7 @@ export default function earmarks(el) {
 <div class="tiles two-t"><div class="tile"><b data-t="total">${money(total)}</b><span>Earmarked</span></div><div class="tile hl"><b data-t="free" class="${free < 0 ? 'neg' : ''}">${money(free)}</b><span>Not earmarked</span></div></div>
 <div class="card" style="margin-top:8px"><div class="row"><span>Savings balance</span><input inputmode="decimal" data-sbal value="${e.bal}" aria-label="Savings balance"></div></div>
 <p class="mut small">The money in the account your earmarks live in. “Not earmarked” is what's in it that isn't set aside for anything yet.</p>
-${e.items.map(it => {
+<div class="emgrid">${e.items.map(it => {
       const t = bal(it), gen = bal(it, null), hist = open.has(it.id);
       return `<section class="em" data-id="${it.id}">
 <div class="emh"><h2>${esc(it.name)}</h2><b class="${t < 0 ? 'neg' : ''}">${money(t)}</b><button class="sm ghostb" data-emedit aria-label="Edit ${esc(it.name)}">⋯</button></div>
@@ -44,7 +44,7 @@ ${it.parts.length ? `<div class="emp">${it.parts.map(p => `<div class="row"><spa
 <div class="emf"><button class="sm p" data-add>+ Add</button><button class="sm" data-take>− Take</button><button class="sm" data-newpart>+ Part</button><button class="sm ghostb" data-hist aria-expanded="${hist}">${hist ? 'Hide history' : 'History'}</button></div>
 ${hist ? `<div class="evl">${it.log.length ? [...it.log].reverse().map(l => `<div class="evr"><span>${Dt.fmt(l.d, { month: 'short', day: 'numeric' })}</span><span class="${l.amt < 0 ? 'neg' : ''}">${l.amt < 0 ? '−' : '+'}${money(Math.abs(l.amt))}${l.part ? ` · ${esc(it.parts.find(p => p.id == l.part)?.name || '')}` : ''}${l.note ? ` · ${esc(l.note)}` : ''}</span><button class="sm" data-undo="${l.id}">Undo</button></div>`).join('') : '<p class="mut small">No history yet.</p>'}</div>` : ''}
 </section>`;
-    }).join('') || '<p class="mut">No earmarks yet.</p>'}
+    }).join('') || '<p class="mut">No earmarks yet.</p>'}</div>
 <button class="more" data-newem>+ New earmark</button>`;
   };
   const paint = () => {

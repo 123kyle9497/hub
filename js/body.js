@@ -12,6 +12,7 @@ export const onChange = f => { subs.add(f); return () => subs.delete(f); };
 const why = e => e?.message || 'unknown error';
 const missing = e => /daily_log|ingest_tokens|schema cache|does not exist/i.test(why(e));
 
+export const days = () => list;
 export async function refresh() {
   if (!ctx.sb || !ctx.user) return;
   const { data, error } = await ctx.sb.from('daily_log').select('date,steps,weight').order('date');
@@ -62,22 +63,21 @@ export default function body(el) {
     const tdRow = list.find(x => x.date == td), last7 = list.filter(x => x.date > Dt.addDays(td, -7) && x.steps != null);
     const lastW = wts.at(-1), monthAgo = [...wts].reverse().find(x => x.date <= Dt.addDays(td, -30));
     const hit = steps.filter(x => x.steps >= GOAL).length;
-    el.innerHTML = `<h1>Body</h1>
-<div class="tiles">
+    el.innerHTML = `<h1>Body</h1><div class="cols"><div class="c2"><section style="order:1"><div class="tiles">
 <div class="tile"><b>${tdRow?.steps != null ? tdRow.steps.toLocaleString() : '—'}</b><span>Steps today</span></div>
 <div class="tile"><b>${last7.length ? Math.round(avg(last7.map(x => x.steps))).toLocaleString() : '—'}</b><span>Avg steps, 7 days</span></div>
 <div class="tile"><b>${lastW ? lastW.weight : '—'}</b><span>${lastW ? `lb · ${Dt.fmt(lastW.date, { month: 'short', day: 'numeric' })}` : 'Weight'}</span></div>
 <div class="tile"><b>${lastW && monthAgo ? `${lastW.weight - monthAgo.weight > 0 ? '+' : ''}${+(lastW.weight - monthAgo.weight).toFixed(1)}` : '—'}</b><span>lb vs a month ago</span></div>
 </div>
 <form class="card bodyform"><div class="three"><label class="fl">Day<input class="t" type="date" name="d" value="${td}" max="${td}"></label><label class="fl">Weight<input class="t" name="w" inputmode="decimal" placeholder="lb" value="${tdRow?.weight ?? ''}"></label><label class="fl">Steps<input class="t" name="s" inputmode="numeric" placeholder="steps" value="${tdRow?.steps ?? ''}"></label></div><button class="p wide">Save</button></form>
-<div class="chips rng">${[[30, '1 month'], [90, '3 months'], [365, '1 year']].map(([n, l]) => `<button class="chip${n == range ? ' on' : ''}" data-r="${n}">${l}</button>`).join('')}</div>
-<h2>Weight</h2><div class="card">${wchart(wts.filter(x => x.date >= from), from, td)}</div>
-<h2>Steps</h2><div class="card">${schart(steps, from, td)}<p class="mut small" style="margin:8px 0 0">${steps.length ? `${hit} of ${steps.length} days at ${k(GOAL)}+ · average ${Math.round(avg(steps.map(x => x.steps))).toLocaleString()}` : 'No steps yet. Set up the iPhone Shortcut below, or type them in above.'}</p></div>
-<h2>iPhone steps</h2>
+</section><section style="order:4"><h2>iPhone steps</h2>
 <div class="card">${showSetup ? setup() : `<p class="mut" style="margin-top:0">Your iPhone counts steps in the Health app. A Shortcut can send each day's total here automatically.</p><button data-setup>${token ? 'Show setup' : 'Set it up'}</button>`}</div>
 <h2>Recent days</h2>
 <div class="card">${[...list].reverse().slice(0, 14).map(x => `<div class="row"><span>${Dt.fmt(x.date, { weekday: 'short', month: 'short', day: 'numeric' })}</span><span class="rr2">${x.steps != null ? `<span>${x.steps.toLocaleString()} steps</span>` : ''}${x.weight != null ? `<b>${x.weight} lb</b>` : ''}<button class="sm ghostb" data-edit="${x.date}" aria-label="Edit">⋯</button></span></div>`).join('') || '<p class="mut">Nothing logged yet.</p>'}</div>
-${loadErr ? `<p class="mut small">Couldn't load: ${esc(loadErr)}</p>` : ''}`;
+${loadErr ? `<p class="mut small">Couldn't load: ${esc(loadErr)}</p>` : ''}</section></div><div class="c1"><section style="order:3"><div class="chips rng">${[[30, '1 month'], [90, '3 months'], [365, '1 year']].map(([n, l]) => `<button class="chip${n == range ? ' on' : ''}" data-r="${n}">${l}</button>`).join('')}</div>
+<h2>Weight</h2><div class="card">${wchart(wts.filter(x => x.date >= from), from, td)}</div>
+<h2>Steps</h2><div class="card">${schart(steps, from, td)}<p class="mut small" style="margin:8px 0 0">${steps.length ? `${hit} of ${steps.length} days at ${k(GOAL)}+ · average ${Math.round(avg(steps.map(x => x.steps))).toLocaleString()}` : 'No steps yet. Set up the iPhone Shortcut below, or type them in above.'}</p></div>
+</section></div></div>`;
   };
   const field = (label, v) => `<div class="cfield"><span class="mut small">${label}</span><div class="cf"><code>${esc(v)}</code><button type="button" class="sm" data-copy="${esc(v)}">Copy</button></div></div>`;
   const setup = () => token ? `<ol class="steps">

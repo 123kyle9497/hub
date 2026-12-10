@@ -1,9 +1,9 @@
 // Lets the app open without signal: network first, falling back to the last cached copy.
-const C = 'hub-v14';
+const C = 'hub-v15';
 const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest', './css/app.css',
   './js/main.js', './js/db.js', './js/state.js', './js/util.js', './js/budget.js', './js/workout.js',
   './js/exercises.js', './js/library.js', './js/picker.js',
-  './js/dates.js', './js/workouts.js', './js/plan.js', './js/import-old.js', './js/today.js', './js/history.js', './js/events.js', './js/eventsview.js', './js/timer.js', './js/earmarks.js', './js/trends.js', './js/progress.js', './js/body.js', './js/worship.js', './data/wsc.json', './data/wcf.json'];
+  './js/dates.js', './js/workouts.js', './js/plan.js', './js/import-old.js', './js/today.js', './js/history.js', './js/events.js', './js/eventsview.js', './js/timer.js', './js/earmarks.js', './js/trends.js', './js/progress.js', './js/body.js', './js/worship.js', './js/home.js', './data/wsc.json', './data/wcf.json'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)));
   self.skipWaiting();

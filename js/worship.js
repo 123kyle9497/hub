@@ -16,13 +16,13 @@ const base = '#worship';
 const proof = r => { const [a, b] = r.split('-'), [bk, c, v] = a.split('.'); let t = v ? `${bk} ${c}:${v}` : `${bk} ${c}`; if (b) { const [, c2, v2] = b.split('.'); t += c2 == c ? `-${v2}` : `-${c2}${v2 ? ':' + v2 : ''}`; } return t; };
 
 let WSC = null, WCF = null;
-const load = async () => {
+export const load = async () => {
   if (WSC) return;
   const [a, b] = await Promise.all(['data/wsc.json', 'data/wcf.json'].map(u => fetch(u).then(r => r.json())));
   WSC = a; WCF = b.flatMap(ch => ch.s.map(s => ({ ...s, c: ch.c, t: ch.t, ref: `${ch.c}.${s.n}` })));
 };
 
-function setup() {
+export function setup() {
   const S = state.S;
   if (S.w) return true;
   if (ctx.sb && !state.isReady()) return false;
@@ -34,7 +34,7 @@ const day = d => (Wd().log[d] ||= []);
 const doneToday = (d, k) => (Wd().log[d] || []).find(e => e.k == k);
 
 // The three readings for today: what's next, or what you already checked off today
-function readings(d) {
+export function readings(d) {
   const w = Wd(), out = [];
   for (const [k, label] of [['b', 'Book'], ['ps', 'Psalm'], ['pr', 'Proverbs']]) {
     const done = doneToday(d, k);
@@ -43,7 +43,7 @@ function readings(d) {
   }
   return out;
 }
-function advance(d, k) {
+export function advance(d, k) {
   const w = Wd(), prev = k == 'b' ? { book: w.book, ch: w.ch } : { [k]: w[k] }, r = readings(d).find(x => x.k == k);
   let msg = '';
   if (k == 'b') { if (w.ch >= chapters(w.book)) { msg = `Finished ${w.book}! Next up: ${nextBook(w.book)}. Change it under “Change where I am”.`; w.book = nextBook(w.book); w.ch = 1; } else w.ch++; }
@@ -52,7 +52,7 @@ function advance(d, k) {
   day(d).push({ k, ref: r.ref, prev });
   return msg;
 }
-function undo(d, k) {
+export function undo(d, k) {
   const l = Wd().log[d] || [], i = l.findIndex(e => e.k == k); if (i < 0) return;
   const e = l[i];
   if (e.prev) Object.assign(Wd(), e.prev);
@@ -65,6 +65,8 @@ export function streak(td = Dt.today()) {
   return n;
 }
 // catechism: which question is "this week's", by pace (days per new question) from a start date
+export const wscQuestion = () => WSC?.[wscDue() - 1];
+export const wcfNext = () => WCF?.[Wd().wcf];
 const wscDue = () => { const w = Wd(); return Math.min(107, Math.max(w.wsc, 1)); };
 const known = () => Object.keys(Wd().known).length;
 
@@ -86,7 +88,7 @@ function today(el) {
   const draw = () => {
     const d = Dt.today(), w = Wd(), rs = readings(d), n = streak(d), q = WSC[wscDue() - 1];
     const wcfDone = doneToday(d, 'wcf'), secs = WCF.slice(wcfDone ? wcfDone.from : w.wcf, wcfDone ? wcfDone.to : w.wcf + w.wcfPace);
-    el.innerHTML = `<div class="eyebrow">${Dt.fmt(d, { weekday: 'long', month: 'long', day: 'numeric' })}</div><h1>Worship</h1>
+    el.innerHTML = `<div class="cols"><div class="c1"><section style="order:1"><div class="eyebrow">${Dt.fmt(d, { weekday: 'long', month: 'long', day: 'numeric' })}</div><h1>Worship</h1>
 ${n ? `<p class="streak">🔥 ${n} day${n == 1 ? '' : 's'} in a row</p>` : ''}
 <h2>Read</h2>
 <div class="card">${rs.map(r => `<div class="rd${r.done ? ' on' : ''}"><span class="rdl"><small class="mut">${r.label}</small><a href="${link(r.ref)}" target="_blank" rel="noopener"><b>${esc(r.ref)}</b> ↗</a></span><button class="chk" data-read="${r.k}" aria-label="${r.done ? 'Undo' : 'Mark read'}: ${esc(r.ref)}">✓</button></div>`).join('')}</div>
@@ -95,10 +97,10 @@ ${w.wscNext > d && !w.known[q.n] ? `<div class="card wq"><p style="margin-top:0"
   : known() == 107 ? `<div class="card wq"><p style="margin-top:0">🎉 You've learned all 107. Keep them fresh with a review.</p><a class="btn" href="${base}/catechism">Review</a></div>`
   : `<div class="card wq"><small class="mut">Question ${q.n} of 107 · ${known()} learned</small><p class="q">${esc(q.q)}</p>
 ${reveal ? `<p class="a">${esc(q.a)}</p><div class="two"><button data-know="${q.n}" class="p">I know it</button><button data-hide>Not yet</button></div>` : `<button data-show>Show answer</button>`}</div>`}
-<h2>Confession</h2>
+</section></div><div class="c2"><section style="order:2"><h2 class="first">Confession</h2>
 <div class="card wcf">${secs.length ? secs.map(s => `<div class="wcs"><small class="mut">Chapter ${s.c} · ${esc(s.t)} · ${s.n}</small><p>${esc(s.x)}</p></div>`).join('') : '<p>You finished the Confession. 🎉 Start again under the Confession tab.</p>'}
 ${secs.length ? `<button class="${wcfDone ? '' : 'p'} wide" data-wcf>${wcfDone ? '✓ Read · Undo' : 'Mark read'}</button>` : ''}
-<p class="mut small" style="margin:8px 0 0">${Math.min(w.wcf, 172)} of 172 sections read</p></div>`;
+<p class="mut small" style="margin:8px 0 0">${Math.min(w.wcf, 172)} of 172 sections read</p></div></section></div></div>`;
   };
   el.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;

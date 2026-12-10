@@ -74,6 +74,13 @@ function totals() {
   return { cash, owed, toPay, over, after, final: r2(over - after) };
 }
 
+// for the Home dashboard
+export function summary() {
+  if (!setup()) return null;
+  const m = M();
+  return { ...totals(), month: ML(B().m), lines: m.lines.map(l => ({ name: l.name, plan: +l.plan || 0, spent: spent(m, l) })) };
+}
+
 // ---------- view ----------
 export default function budget(el, [sub]) {
   sub = ['earmarks', 'trends'].includes(sub) ? sub : 'month';
@@ -111,33 +118,28 @@ ${evs.length ? `<div class="evl">${evs.map(e => `<div class="evr"><span>${Dt.fmt
     const accRow = a => `<div class="row"><span>${esc(a.name)}</span><span class="rr2"><input inputmode="decimal" data-bal="${a.id}" value="${a.bal}" aria-label="${esc(a.name)} balance">${a.kind == 'card' ? `<button class="sm" data-pay="${a.id}">Pay</button>` : ''}<button class="sm" data-acc="${a.id}" aria-label="Check or edit ${esc(a.name)}">Check</button></span></div>`;
     el.innerHTML = `<div class="calhead"><button class="btn icon" data-mon="-1" ${i > 0 ? '' : 'disabled'} aria-label="Previous month">‹</button><h1 style="margin:0">${ML(b.m)}</h1><button class="btn icon" data-mon="1" ${latest ? 'disabled' : ''} aria-label="Next month">›</button></div>
 ${b.oldCash ? `<div class="notice"><span>Your old budget had <b>${money(b.oldCash)}</b> as Cash (paychecks plus checking). Check the paychecks and enter your Chase and Amex checking balances below.</span><button data-dismiss>Done</button></div>` : ''}
-<div class="tiles two-t"><div class="tile"><b data-t="over">${money(t.over)}</b><span>Left over</span></div><div class="tile hl"><b data-t="final">${money(t.final)}</b><span>After plans</span></div></div>
-
-<h2>Cash <small class="mut" data-t="cash">${money(t.cash)}</small></h2>
+<div class="cols"><div class="c1"><section style="order:1"><div class="tiles two-t"><div class="tile"><b data-t="over">${money(t.over)}</b><span>Left over</span></div><div class="tile hl"><b data-t="final">${money(t.final)}</b><span>After plans</span></div></div></section>
+<section style="order:4"><h2>Bills and spending <small class="mut"><span data-t="toPay">${money(t.toPay)}</span> still to pay</small></h2>
+<div class="bls">${m.lines.map(l => line(l, 'lines')).join('')}</div>
+<button class="more" data-addline="lines">+ Add a bill or category</button></section>
+<section style="order:6"><h2>Plans for the left over <small class="mut"><span data-t="after">${money(t.after)}</span> to move</small></h2>
+<div class="bls">${m.plans.map(l => line(l, 'plans')).join('')}</div>
+<button class="more" data-addline="plans">+ Add a plan</button></section></div>
+<div class="c2"><section style="order:2"><h2 class="first">Cash <small class="mut" data-t="cash">${money(t.cash)}</small></h2>
 <div class="card">${m.pay.map(p => { const d = deposit(m, p); return `<div class="row"><span>${esc(p.name)}</span><span class="rr2">${d ? `<span class="in">✓ In ${esc(acct(d.acct)?.name || '')} · ${money(d.amt)}</span><button class="sm" data-undo="${d.id}">Undo</button>` : `<input inputmode="decimal" data-payamt="${p.id}" value="${p.amt}" aria-label="${esc(p.name)} amount"><button class="sm" data-in="${p.id}">Came in</button>`}<button class="sm ghostb" data-payedit="${p.id}" aria-label="Edit ${esc(p.name)}">⋯</button></span></div>`; }).join('')}
 ${checking().map(accRow).join('')}
-<div class="row addrow"><button class="sm" data-addpay>+ Paycheck</button><button class="sm" data-addacc="checking">+ Account</button></div></div>
-
-<h2>Cards <small class="mut" data-t="owed">${money(t.owed)}</small></h2>
-<div class="card">${cards().map(accRow).join('')}<div class="row addrow"><button class="sm" data-addacc="card">+ Card</button></div></div>
-
-<h2>Bills and spending <small class="mut"><span data-t="toPay">${money(t.toPay)}</span> still to pay</small></h2>
-<div class="bls">${m.lines.map(l => line(l, 'lines')).join('')}</div>
-<button class="more" data-addline="lines">+ Add a bill or category</button>
-
-<div class="card eq">
+<div class="row addrow"><button class="sm" data-addpay>+ Paycheck</button><button class="sm" data-addacc="checking">+ Account</button></div></div></section>
+<section style="order:3"><h2>Cards <small class="mut" data-t="owed">${money(t.owed)}</small></h2>
+<div class="card">${cards().map(accRow).join('')}<div class="row addrow"><button class="sm" data-addacc="card">+ Card</button></div></div></section>
+<section style="order:5"><div class="card eq">
 <div class="row"><span>Cash</span><b data-t="cash">${money(t.cash)}</b></div>
 <div class="row"><span>− Card balances</span><b data-t="owed">${money(t.owed)}</b></div>
 <div class="row"><span>− Still to pay</span><b data-t="toPay">${money(t.toPay)}</b></div>
-<div class="row tot"><span>Left over</span><b data-t="over">${money(t.over)}</b></div></div>
-
-<h2>Plans for the left over <small class="mut"><span data-t="after">${money(t.after)}</span> to move</small></h2>
-<div class="bls">${m.plans.map(l => line(l, 'plans')).join('')}</div>
-<button class="more" data-addline="plans">+ Add a plan</button>
-<div class="card eq"><div class="row"><span>Left over</span><b data-t="over">${money(t.over)}</b></div><div class="row"><span>− Plans</span><b data-t="after">${money(t.after)}</b></div>
+<div class="row tot"><span>Left over</span><b data-t="over">${money(t.over)}</b></div></div></section>
+<section style="order:7"><div class="card eq"><div class="row"><span>Left over</span><b data-t="over">${money(t.over)}</b></div><div class="row"><span>− Plans</span><b data-t="after">${money(t.after)}</b></div>
 <div class="row tot"><span>After plans</span><b data-t="final">${money(t.final)}</b></div></div>
 <p class="mut small" data-t="hint">${hint(t)}</p>
-${latest ? `<button class="more" data-nextmonth>Start ${ML(Dt.addMonths(b.m, 1))}</button>` : ''}`;
+${latest ? `<button class="more" data-nextmonth>Start ${ML(Dt.addMonths(b.m, 1))}</button>` : ''}</section></div></div>`;
     paint();
   };
   const hint = t => t.final < 0 ? `You're ${money(-t.final)} short after plans: trim a plan or your end-of-month moves.` : t.final > 0 ? `${money(t.final)} not planned yet: room to add to investing or an earmark.` : 'Every dollar has a job.';

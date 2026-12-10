@@ -77,26 +77,25 @@ function overview(el) {
     }).filter(r => r.e && r.inR.length && (!q || r.e.name.toLowerCase().includes(q)))
       .sort((a, b) => b.inR.length - a.inR.length || b.last.date.localeCompare(a.last.date));
 
-    el.innerHTML = `<h1>History</h1>
-<div class="tiles">${[['This week', count(mon)], ['This month', count(td.slice(0, 7) + '-01')], ['This year', count(td.slice(0, 4) + '-01-01')], ['All time', done.length]].map(([l, n]) => `<div class="tile"><b>${n}</b><span>${l}</span></div>`).join('')}</div>
+    el.innerHTML = `<h1>History</h1><div class="cols"><div class="c1"><section style="order:1"><div class="tiles">${[['This week', count(mon)], ['This month', count(td.slice(0, 7) + '-01')], ['This year', count(td.slice(0, 4) + '-01-01')], ['All time', done.length]].map(([l, n]) => `<div class="tile"><b>${n}</b><span>${l}</span></div>`).join('')}</div>
 <p class="mut small">Workouts done.</p>
 <h2>Last 12 weeks</h2>
 <div class="card wkchart"><div class="wkbars">${wk.map(x => `<a href="#workout/plan/week/${x.m}" class="wkcol${x.m == mon ? ' now' : ''}" title="Week of ${Dt.fmt(x.m, { month: 'short', day: 'numeric' })}: ${x.n} done${x.open ? `, ${x.open} not done` : ''}"><span class="wkn">${x.n || ''}</span><span class="stack">${x.open ? `<i class="open" style="height:${x.open / top * 100}%"></i>` : ''}${CATS.filter(c => x.by[c]).reverse().map(c => `<i style="height:${x.by[c] / top * 100}%;--c:${catColor(c)}"></i>`).join('')}</span><small>${Dt.fmt(x.m, { month: 'numeric', day: 'numeric' })}</small></a>`).join('')}</div>
 <p class="legend">${CATS.map(c => `<span>${catDot(c)}${c}</span>`).join('')}<span><i class="cdot hollow"></i>Planned, not done</span></p></div>
-<div class="chips rng">${RANGES.map(([k, l]) => `<button class="chip${k == range ? ' on' : ''}" data-r="${k}">${l}</button>`).join('')}</div>
+</section><section style="order:4"><h2>Exercises</h2>
+<div class="bar"><input type="search" id="hq" placeholder="Search exercises" value="${esc(q)}" autocomplete="off"></div>
+<p class="legend">${Object.entries(RES).map(([k, [l, g]]) => `<span class="r-${k}">${g} ${l}</span>`).join('')}<span class="mut">compared with the plan</span></p>
+<div class="card hxlist">${(more || q ? rows : rows.slice(0, 12)).map(r => `<a class="hx" href="${base}/ex/${r.ex}">${catDot(r.e.category)}<span class="hxn"><b>${esc(r.e.name)}</b><small>${r.inR.length}× · last ${Dt.fmt(r.last.date, { month: 'short', day: 'numeric' })}</small></span>${tally(r.inR)}<span class="chev">›</span></a>`).join('') || `<p class="mut" style="padding:12px 0">${q ? 'No exercises match.' : 'Nothing logged in this range yet.'}</p>`}</div>
+${!more && !q && rows.length > 12 ? `<button class="more" data-more>Show all ${rows.length} exercises</button>` : ''}</section></div>
+<div class="c2"><section style="order:3"><div class="chips rng first">${RANGES.map(([k, l]) => `<button class="chip${k == range ? ' on' : ''}" data-r="${k}">${l}</button>`).join('')}</div>
 <div class="card">
 <div class="row"><span>Kept to plan</span><b>${past.length ? `${kept} of ${past.length} · ${Math.round(kept / past.length * 100)}%` : '—'}</b></div>
 ${skipped ? `<div class="row"><span>Skipped</span><b>${skipped}</b></div>` : ''}
 ${(t => t.length ? `<div class="row"><span>Time trained</span><b>${dur(t.reduce((a, w) => a + w.duration_sec, 0))}</b></div><div class="row"><span>Average workout</span><b>${dur(t.reduce((a, w) => a + w.duration_sec, 0) / t.length)}</b></div>` : '')(done.filter(w => w.date >= from && w.duration_sec > 0))}
 ${CATS.filter(c => byCat[c]).map(c => `<div class="row catrow"><span>${catDot(c)}${c}</span><span class="cbar"><i style="width:${byCat[c] / catMax * 100}%;--c:${catColor(c)}"></i></span><b>${byCat[c]}</b></div>`).join('') || '<div class="row"><span class="mut">Nothing done in this range yet.</span></div>'}
-</div>
-<h2>Exercises</h2>
-<div class="bar"><input type="search" id="hq" placeholder="Search exercises" value="${esc(q)}" autocomplete="off"></div>
-<p class="legend">${Object.entries(RES).map(([k, [l, g]]) => `<span class="r-${k}">${g} ${l}</span>`).join('')}<span class="mut">compared with the plan</span></p>
-<div class="card hxlist">${(more || q ? rows : rows.slice(0, 12)).map(r => `<a class="hx" href="${base}/ex/${r.ex}">${catDot(r.e.category)}<span class="hxn"><b>${esc(r.e.name)}</b><small>${r.inR.length}× · last ${Dt.fmt(r.last.date, { month: 'short', day: 'numeric' })}</small></span>${tally(r.inR)}<span class="chev">›</span></a>`).join('') || `<p class="mut" style="padding:12px 0">${q ? 'No exercises match.' : 'Nothing logged in this range yet.'}</p>`}</div>
-${!more && !q && rows.length > 12 ? `<button class="more" data-more>Show all ${rows.length} exercises</button>` : ''}
-<h2>Recent workouts</h2>
-<div class="card">${done.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8).map(w => `<a class="hx" href="#workout/today/${w.date}">${catDot(W.category(w))}<span class="hxn"><b>${esc(W.title(w))}</b><small>${Dt.fmt(w.date, { weekday: 'short', month: 'short', day: 'numeric' })} · ${w.items.length} exercise${w.items.length == 1 ? '' : 's'}${w.duration_sec ? ` · ⏱ ${dur(w.duration_sec)}` : ''}</small></span><span class="chev">›</span></a>`).join('') || '<p class="mut" style="padding:12px 0">No workouts logged yet.</p>'}</div>`;
+</div></section>
+<section style="order:5"><h2>Recent workouts</h2>
+<div class="card">${done.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8).map(w => `<a class="hx" href="#workout/today/${w.date}">${catDot(W.category(w))}<span class="hxn"><b>${esc(W.title(w))}</b><small>${Dt.fmt(w.date, { weekday: 'short', month: 'short', day: 'numeric' })} · ${w.items.length} exercise${w.items.length == 1 ? '' : 's'}${w.duration_sec ? ` · ⏱ ${dur(w.duration_sec)}` : ''}</small></span><span class="chev">›</span></a>`).join('') || '<p class="mut" style="padding:12px 0">No workouts logged yet.</p>'}</div></section></div></div>`;
     el.querySelector('[data-more]')?.addEventListener('click', () => { more = true; draw(); });
     el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { range = b.dataset.r; cache.set('hist-range', range); draw(); });
     const inp = el.querySelector('#hq');

@@ -42,15 +42,16 @@ export default function today(el, [date]) {
   const draw = () => {
     T.attach();
     const ws = W.onDate(d), td = Dt.today(), mon = Dt.mondayOf(d);
-    el.innerHTML = `${d == td || T.running() ? T.html() : ''}${(p => p && p.date == d && !W.onDate(d).length ? `<p class="mut small">⏱ ${T.fmt(p.sec * 1000)} timed. It'll be saved to the first workout you log for this day.</p>` : '')(T.pending())}<div class="eyebrow">${d == td ? 'Today' : d < td ? 'Logging a past day' : 'Upcoming'}</div>
+    el.innerHTML = `<div class="cols"><div class="c2"><section style="order:1">${d == td || T.running() ? T.html() : ''}${(p => p && p.date == d && !W.onDate(d).length ? `<p class="mut small">⏱ ${T.fmt(p.sec * 1000)} timed. It'll be saved to the first workout you log for this day.</p>` : '')(T.pending())}</section>
+${d == td ? `<section style="order:9"><h2>Plate calculator</h2><div class="card"><div class="row"><span>Total weight (lb)</span><input type="number" inputmode="numeric" id="pw" value="225"></div><div class="row"><span id="pr">${plates(225)}</span></div></div></section>` : ''}</div>
+<div class="c1"><section style="order:2"><div class="eyebrow">${d == td ? 'Today' : d < td ? 'Logging a past day' : 'Upcoming'}</div>
 <div class="calhead"><a class="btn icon" href="${base}/${Dt.addDays(d, -1)}" aria-label="Previous day">‹</a><h1 style="margin:0">${Dt.fmt(d, { weekday: 'long' })}<small class="mut">${Dt.fmt(d, { month: 'long', day: 'numeric' })}</small></h1><a class="btn icon" href="${base}/${Dt.addDays(d, 1)}" aria-label="Next day">›</a></div>
 <div class="strip">${Array.from({ length: 7 }, (_, i) => Dt.addDays(mon, i)).map(x => {
       const xs = W.onDate(x);
       return `<a href="${base}/${x}" class="${x == d ? 'on' : ''}${x == td ? ' today' : ''}"><small>${Dt.fmt(x, { weekday: 'narrow' })}</small>${+x.slice(8)}<i>${xs.map(w => w.completed ? `<b class="ok" style="--c:${catColor(W.category(w))}">✓</b>` : `<b style="--c:${catColor(W.category(w))}"></b>`).join('')}</i></a>`;
     }).join('')}</div>
 ${ws.map(card).join('') || `<div class="card restday"><p><b>Nothing planned${d == td ? ' today' : ''}.</b><br><span class="mut">Rest, or log something you did.</span></p></div>`}
-<div class="two" style="margin-top:14px"><button class="wide" data-newlog>+ Log ${ws.length ? 'another' : 'a'} workout</button><a class="btn wide" style="margin:0" href="#workout/plan/day/${d}">Plan this day</a></div>
-${d == td ? `<h2>Plate calculator</h2><div class="card"><div class="row"><span>Total weight (lb)</span><input type="number" inputmode="numeric" id="pw" value="225"></div><div class="row"><span id="pr">${plates(225)}</span></div></div>` : ''}`;
+<div class="two" style="margin-top:14px"><button class="wide" data-newlog>+ Log ${ws.length ? 'another' : 'a'} workout</button><a class="btn wide" style="margin:0" href="#workout/plan/day/${d}">Plan this day</a></div></section></div></div>`;
     for (const w of ws) mountPicker(w);
   };
 
