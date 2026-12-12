@@ -580,3 +580,9 @@ nav .nsub{border-left-color:#343a42}
 nav .nsub a{color:#a8b0ba}
 nav .nsub a.on{background:rgba(255,255,255,.1);color:#fff}
 }
+
+.fbtns{display:flex;gap:8px}
+.bkl{display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto;margin:8px 0}
+.bk{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card2);cursor:pointer}
+.bk input{width:18px;height:18px;margin-top:2px;flex:0 0 auto}.bk b{display:block;font-weight:600}.bk small{color:var(--mut);font-size:13px}
+.bk:has(input:checked){border-color:var(--acc)}

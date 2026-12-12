@@ -1,7 +1,7 @@
 // Budget: plan the month, record spending against the plan, and see what's left over.
 // Everything lives in the synced hub_state bundle as S.b (budget) and S.e (earmarks).
 import * as state from './state.js';
-import { ctx } from './db.js';
+import { ctx, configured } from './db.js';
 import * as Dt from './dates.js';
 import { $, esc, money, num2, sheet, toast } from './util.js';
 import earmarks, { setupEarmarks, earBal, monthlyFor } from './earmarks.js';
@@ -17,7 +17,7 @@ const ML = k => Dt.fmt(k + '-01', { month: 'long', year: 'numeric' });
 function setup() {
   const S = state.S;
   if (S.b) return true;
-  if (ctx.sb && !state.isReady()) return false;
+  if (configured() && !state.isReady()) return false;   // wait for the first download
   const m = S.m || Dt.today().slice(0, 7), old = S.months?.[m] || { cash: 0, bills: [], alloc: [] };
   const acc = (name, kind, bal = 0) => ({ id: uid(), name, kind, bal: +bal || 0 });
   const accounts = [acc('Chase checking', 'checking'), acc('Amex checking', 'checking')], lines = [];

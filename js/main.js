@@ -1,10 +1,11 @@
 import { ctx, cache, configured, loadClient } from './db.js';
+import * as Dt from './dates.js';
 import * as state from './state.js';
 import * as X from './exercises.js';
 import * as W from './workouts.js';
 import * as E from './events.js';
 import * as Body from './body.js';
-import { $, $$, esc } from './util.js';
+import { $, $$, esc, money, sheet, toast } from './util.js';
 import budget from './budget.js';
 import workout from './workout.js';
 import worship from './worship.js';
@@ -22,7 +23,7 @@ function render() {
   ({ home, workout, worship, budget })[page](el, rest);
   const f = document.createElement('div');
   f.id = 'foot';
-  f.innerHTML = `<span id="sync">${esc(state.getStatus())}</span>${ctx.user ? '<button data-out>Sign out</button>' : ''}`;
+  f.innerHTML = `<span id="sync">${esc(state.getStatus())}</span>${ctx.user ? '<span class="fbtns"><button data-backups>Backups</button><button data-out>Sign out</button></span>' : ''}`;
   app.append(f);
 }
 
@@ -79,6 +80,31 @@ async function boot() {
 
 const resync = () => { if (ctx.user && document.visibilityState == 'visible') { state.pull(); X.refresh(); W.refresh(); E.refresh(); Body.refresh(); } };
 document.addEventListener('visibilitychange', resync);
+addEventListener('focus', resync);
+setInterval(() => { if (ctx.user && document.visibilityState == 'visible') state.pull(); }, 120000);
+
+// Backups: earlier versions of the budget / earmarks / worship bundle, kept by the server
+const bsum = d => {
+  const b = d?.b, m = b?.months?.[b.m];
+  if (!m) return 'Older budget format';
+  const pays = (m.pay || []).map(p => money(p.amt)).join(' + ');
+  const owed = (b.accounts || []).filter(a => a.kind == 'card').reduce((x, a) => x + (+a.bal || 0), 0);
+  return `${Dt.monthName(b.m)} · paychecks ${pays || 'none'} · cards ${money(owed)} · ${(m.ev || []).length} recorded`;
+};
+document.addEventListener('click', async e => {
+  if (!e.target.closest('[data-backups]')) return;
+  let list;
+  try { list = await state.backups(); } catch (err) { toast(err.message); return; }
+  if (!list.length) { toast('No backups yet. One is kept each time the budget changes (at most every 15 minutes).'); return; }
+  sheet('Restore a backup', `<p class="mut small" style="margin-top:0">Budget, earmarks and worship progress as they were before each change. Workouts and steps aren't affected. Restoring keeps today's copy as a backup too, so you can undo it.</p>
+<div class="bkl">${list.map(v => `<label class="bk"><input type="radio" name="v" value="${v.id}"><span><b>${new Date(v.saved_at).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</b><small>${esc(bsum(v.data))}</small></span></label>`).join('')}</div>
+<p class="mut small">Now: ${esc(bsum(state.S))}</p>`, f => {
+    const v = list.find(x => String(x.id) == f.v.value);
+    if (!v) { toast('Pick a backup.'); return false; }
+    if (!confirm('Replace your current budget, earmarks and worship progress with this backup?')) return false;
+    state.restore(v.data).then(() => { render(); toast('Restored'); }).catch(err => toast(err.message));
+  }, 'Restore');
+});
 addEventListener('online', resync);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 

@@ -2,7 +2,7 @@
 // the Westminster Shorter Catechism, and a reading plan through the Westminster Confession.
 // Progress lives in the synced blob as S.w.
 import * as state from './state.js';
-import { ctx } from './db.js';
+import { ctx, configured } from './db.js';
 import * as Dt from './dates.js';
 import { esc, toast, sheet } from './util.js';
 
@@ -25,7 +25,7 @@ export const load = async () => {
 export function setup() {
   const S = state.S;
   if (S.w) return true;
-  if (ctx.sb && !state.isReady()) return false;
+  if (configured() && !state.isReady()) return false;   // wait for the first download
   S.w = { book: 'Genesis', ch: 1, ps: 1, pr: 1, wsc: 1, wscPace: 7, known: {}, wcf: 0, wcfPace: 1, log: {} };
   state.save(); return true;
 }
