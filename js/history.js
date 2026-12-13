@@ -154,7 +154,7 @@ function sessRow(s, e, pr) {
 ${pl ? `<div class="sl"><span class="mut">Plan</span>${esc(pl)}</div>` : ''}${s.done.length ? `<div class="sl"><span class="mut">Did</span>${esc(did || 'Done')}</div>` : ''}${note ? `<div class="sl"><span class="mut">Note</span>${esc(note)}</div>` : ''}${pr ? `<div class="prb">🏆 ${esc(prText(pr))}</div>` : ''}</a>`;
 }
 
-const RCOL = { exceeded: 'var(--good)', met: 'var(--acc)', below: 'var(--bad)', extra: 'var(--mut)' };
+const RCOL = { exceeded: 'var(--good)', met: '#8fb3ff', below: 'var(--bad)', extra: 'var(--mut)' };
 function chart(fig, all, m, color, root, prs = new Map()) {
   const M = METRICS[m], t = d => Dt.parse(d).getTime();
   const act = all.filter(s => s.status == 'done').map(s => ({ s, t: t(s.date), v: M.f(s.done) })).filter(p => p.v != null);

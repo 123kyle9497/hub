@@ -183,7 +183,7 @@ function courses(sec, l) {
     sec.innerHTML = `${loadHead(l, 'courses')}<div class="stgrid">${l.courses.map(c => {
       const ks = l.tasks.filter(k => k.course == c.id), open = ks.filter(k => !k.done).sort((a, b) => a.date.localeCompare(b.date)), next = open.find(k => k.date >= td) || open[0];
       return `<a class="card stcard" href="${lbase(l)}/c/${c.id}" style="--c:${c.color}"><b>${esc(c.name)}</b>${c.desc ? `<p class="mut">${esc(c.desc)}</p>` : ''}
-<small>${open.length} to do · ${ks.length - open.length} done${(c.links || []).length ? ` · ${c.links.length} link${c.links.length == 1 ? '' : 's'}` : ''}</small>${next ? `<span class="stnext">Next: ${esc(next.title)} · ${day(next.date)}</span>` : ''}</a>`;
+${ks.length ? `<span class="stprog" title="${ks.length - open.length} of ${ks.length} done"><i style="width:${(ks.length - open.length) / ks.length * 100}%"></i></span>` : ''}<small>${open.length} to do · ${ks.length - open.length} done${(c.links || []).length ? ` · ${c.links.length} link${c.links.length == 1 ? '' : 's'}` : ''}</small>${next ? `<span class="stnext">Next: ${esc(next.title)} · ${day(next.date)}</span>` : ''}</a>`;
     }).join('')}<button class="card stcard stadd" data-newcourse>+ Add a course</button></div>`;
   };
   loadClicks(sec, l, draw);
