@@ -44,7 +44,7 @@ export default function home(el) {
 function workoutW(td) {
   const ws = W.onDate(td);
   if (!ws.length) {
-    const next = W.all().filter(w => w.date > td && !isDone(w)).sort((a, b) => a.date.localeCompare(b.date))[0];
+    const next = W.shown().filter(w => w.date > td && !isDone(w)).sort((a, b) => a.date.localeCompare(b.date))[0];
     return `<a class="w l wk rest" href="#workout/today">${head('lift', 'Today’s workout')}
 <p class="wbig">Rest day</p><p class="mut">${next ? `Next: <b class="ink">${esc(W.title(next))}</b> · ${Dt.fmt(next.date, { weekday: 'long' })}` : 'Nothing planned yet.'}</p>
 <span class="btn">Log something you did</span></a>`;
@@ -53,7 +53,7 @@ function workoutW(td) {
 ${T.running() ? `<a class="wtimer" href="#workout/today">⏱ Timer running</a>` : ''}
 ${ws.map(w => {
     const n = w.items.length, done = w.items.filter(it => ['done', 'skipped'].includes(itemStatus(it, w))).length;
-    return `<a class="wkw" href="#workout/today" style="--c:${catColor(W.category(w))}"><div class="wkt"><b>${esc(W.title(w))}</b><span class="${w.completed ? 'ok' : 'mut'}">${w.completed ? '✓ Done' : `${done} of ${n}`}</span></div>
+    return `<a class="wkw" href="#workout/today" style="--c:${catColor(W.category(w))}"><div class="wkt"><b>${esc(W.title(w))}${W.whoTag(w)}</b><span class="${w.completed ? 'ok' : 'mut'}">${w.completed ? '✓ Done' : `${done} of ${n}`}</span></div>
 <div class="wkbar"><i style="width:${n ? done / n * 100 : 0}%"></i></div>
 <ul>${w.items.slice(0, 6).map(it => { const st = itemStatus(it, w), ex = X.byId(it.ex); return `<li class="${st}">${catDot(ex?.category)}<span>${esc(ex?.name || 'Exercise')}</span><small>${esc(W.itemText(it, w))}</small></li>`; }).join('')}${n > 6 ? `<li class="mut">+ ${n - 6} more</li>` : ''}</ul></a>`;
   }).join('')}</div>`;
@@ -84,7 +84,7 @@ function stats(td) {
 
 function weekW(td, mon) {
   const days = Array.from({ length: 7 }, (_, i) => Dt.addDays(mon, i));
-  const ws = W.all().filter(w => w.date >= mon && w.date <= days[6]);
+  const ws = W.shown().filter(w => w.date >= mon && w.date <= days[6]);
   const done = ws.filter(isDone), secs = done.reduce((a, w) => a + (w.duration_sec || 0), 0);
   return `<div class="w m">${head('cal', 'This week', '#workout/plan', 'Plan')}
 <div class="wkdays">${days.map(d => { const xs = W.onDate(d); return `<a href="#workout/today/${d}" class="${d == td ? 'today' : ''}${d < td ? ' past' : ''}"><small>${Dt.fmt(d, { weekday: 'narrow' })}</small><b>${+d.slice(8)}</b><i>${xs.map(w => `<em class="${isDone(w) ? 'ok' : ''}" style="--c:${catColor(W.category(w))}"></em>`).join('')}</i></a>`; }).join('')}</div>

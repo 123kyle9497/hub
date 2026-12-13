@@ -51,14 +51,14 @@ ${d == td ? `<section style="order:9"><h2>Plate calculator</h2><div class="card"
       return `<a href="${base}/${x}" class="${x == d ? 'on' : ''}${x == td ? ' today' : ''}"><small>${Dt.fmt(x, { weekday: 'narrow' })}</small>${+x.slice(8)}<i>${xs.map(w => w.completed ? `<b class="ok" style="--c:${catColor(W.category(w))}">✓</b>` : `<b style="--c:${catColor(W.category(w))}"></b>`).join('')}</i></a>`;
     }).join('')}</div>
 ${ws.map(card).join('') || `<div class="card restday"><p><b>Nothing planned${d == td ? ' today' : ''}.</b><br><span class="mut">Rest, or log something you did.</span></p></div>`}
-<div class="two" style="margin-top:14px"><button class="wide" data-newlog>+ Log ${ws.length ? 'another' : 'a'} workout</button><a class="btn wide" style="margin:0" href="#workout/plan/day/${d}">Plan this day</a></div></section></div></div>`;
+<div class="two" style="margin-top:14px">${W.who() == 'both' ? W.PEOPLE.map(([k, l]) => `<button class="wide" data-newlog="${k}">+ Log ${k == 'me' ? 'mine' : 'hers'}</button>`).join('') : `<button class="wide" data-newlog="${W.defaultPerson()}">+ Log ${ws.length ? 'another' : 'a'} workout</button>`}<a class="btn wide" style="margin:0" href="#workout/plan/day/${d}">Plan this day</a></div></section></div></div>`;
     for (const w of ws) mountPicker(w);
   };
 
   const card = w => {
     const done = w.items.filter(it => itemStatus(it, w) == 'done').length;
     return `<section class="lw${w.completed ? ' completed' : ''}" data-w="${w.id}" style="--c:${catColor(W.category(w))}">
-<div class="lwh"><div><h2>${esc(W.title(w))}</h2><small class="mut">${w.is_circuit ? `Circuit${w.rounds ? ` · ${w.rounds} rounds` : ''} · ` : ''}${done} of ${w.items.length} done${w.completed ? ' · Completed ✓' : ''}</small>${w.duration_sec ? `<button class="dur" data-dur aria-label="Change workout time">⏱ ${T.fmt(w.duration_sec * 1000)}</button>` : ''}${(e => e ? `<a class="evtag" href="#workout/events/e/${e.id}">⚑ ${esc(e.name)} · ${E.countdown(e.date)}</a>` : '')(w.event_id && E.byId(w.event_id))}</div><a class="btn sm" href="#workout/plan/w/${w.id}">Edit plan</a></div>
+<div class="lwh"><div><h2>${esc(W.title(w))}${W.whoTag(w)}</h2><small class="mut">${w.is_circuit ? `Circuit${w.rounds ? ` · ${w.rounds} rounds` : ''} · ` : ''}${done} of ${w.items.length} done${w.completed ? ' · Completed ✓' : ''}</small>${w.duration_sec ? `<button class="dur" data-dur aria-label="Change workout time">⏱ ${T.fmt(w.duration_sec * 1000)}</button>` : ''}${(e => e ? `<a class="evtag" href="#workout/events/e/${e.id}">⚑ ${esc(e.name)} · ${E.countdown(e.date)}</a>` : '')(w.event_id && E.byId(w.event_id))}</div><a class="btn sm" href="#workout/plan/w/${w.id}">Edit plan</a></div>
 ${w.notes ? `<p class="mut plannote">${esc(w.notes)}</p>` : ''}
 ${w.is_circuit ? `<div class="rlog"><span>Rounds done</span><button data-rd="-1" aria-label="One fewer round">−</button><b>${w.rounds_done ?? 0}</b><button data-rd="1" aria-label="One more round">+</button>${w.rounds ? `<span class="mut">of ${w.rounds}</span>` : ''}</div>` : ''}
 ${w.items.map((it, i) => item(w, it, i)).join('')}
@@ -77,12 +77,12 @@ ${w.completed ? `<div class="donebar"><span>✓ Completed</span><button class="s
       const hold = ex?.category == 'Rehab' || p.hold || a.hold;
       return `<div class="ls${a.done ? ' on' : ''}" data-s="${j}"><span class="sn">${w.is_circuit ? 'Each' : j + 1}</span><input data-a="reps" inputmode="numeric" placeholder="${W.rng(p.reps, p.rmax) || 'reps'}" value="${a.reps ?? ''}"><span class="x">×</span><input data-a="weight" inputmode="decimal" placeholder="${p.bw ? 'BW' + (p.weight ? '+' + W.rng(p.weight, p.wmax) : '') : W.rng(p.weight, p.wmax) || 'lb'}" value="${a.weight ?? ''}">${hold ? `<input data-a="hold" inputmode="numeric" placeholder="${p.hold ? p.hold + 's' : 'sec'}" value="${a.hold ?? ''}">` : ''}<button class="chk" data-chk aria-label="Set done">✓</button></div>`;
     }).join('');
-    const pr = P.records(P.sessions().get(it.ex) || []).prs.get(w.id);
+    const pr = P.records(P.sessions(W.personOf(w)).get(it.ex) || []).prs.get(w.id);
     return `<div class="li ${st}" data-i="${i}">
 <div class="lih">${catDot(ex?.category)}<b>${esc(ex?.name || 'Removed exercise')}</b>${it.unplanned ? '<small class="tag">added</small>' : ''}<span class="mut pt">${esc(planText)}</span></div>
 ${pr ? `<div class="prb">🏆 New record! ${esc(P.prText(pr))}</div>` : ''}
 ${it.note ? `<p class="mut plannote">${esc(it.note)}</p>` : ''}
-${st == 'skipped' || w.completed ? '' : P.lastBox(P.lastTime(it.ex, d, w.id))}
+${st == 'skipped' || w.completed ? '' : P.lastBox(P.lastTime(it.ex, d, w.id, W.personOf(w)))}
 ${st == 'skipped' ? '' : rows}
 <div class="liact">${st == 'skipped' ? '' : `<button class="sm" data-all>✓ All as planned</button>`}<button class="sm" data-skip>${st == 'skipped' ? 'Undo skip' : 'Skip'}</button>${st == 'skipped' || w.is_circuit ? '' : `<button class="sm" data-addset>+ ${cardio ? 'Segment' : 'Set'}</button>`}</div>
 <input class="t lnote" data-inote placeholder="Note" value="${esc(it.lognote || '')}">
@@ -95,7 +95,7 @@ ${st == 'skipped' ? '' : rows}
       placeholder: '+ Add an exercise you did',
       onPick: ex => {
         const x = W.byId(w.id);
-        const lt = P.lastTime(ex.id, d, x.id), prev = lt?.did.map(v => ({ ...v, done: false }));
+        const lt = P.lastTime(ex.id, d, x.id, W.personOf(x)), prev = lt?.did.map(v => ({ ...v, done: false }));
         x.items.push({ id: crypto.randomUUID(), ex: ex.id, sets: [], segs: [], note: '', unplanned: true, actual: isCardio(ex) ? { segs: prev?.length ? prev : [blankSeg()] } : { sets: prev?.length ? prev : [blankSet()] } });
         save(x); redrawCard(x);
       },
@@ -140,7 +140,7 @@ ${st == 'skipped' ? '' : rows}
       W.saveSoon({ ...w, duration_sec: m > 0 ? Math.round(m * 60) : null }); draw(); return;
     }
     if ('newlog' in b.dataset) {
-      W.saveSoon({ date: d, name: '', items: [], is_circuit: false });
+      W.saveSoon({ date: d, person: b.dataset.newlog == 'her' ? 'her' : 'me', name: '', items: [], is_circuit: false });
       draw(); el.querySelector('[data-w]:last-of-type .picker input')?.focus(); return;
     }
     const { w, it, r, j } = ctxOf(b); if (!w) return;

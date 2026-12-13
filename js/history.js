@@ -49,7 +49,7 @@ function overview(el) {
   const td = Dt.today(), mon = Dt.mondayOf(td);
   let range = cache.get('hist-range', '3m'), q = '', more = false;
   const draw = () => {
-    const ws = W.all().filter(w => w.date <= td);
+    const ws = W.shown().filter(w => w.date <= td);
     const done = ws.filter(isDone);
     const count = from => done.filter(w => w.date >= from).length;
     const from = rangeStart(range);
@@ -60,7 +60,7 @@ function overview(el) {
     // last 12 weeks, stacked by category; hollow = planned but not done
     const weeks = Array.from({ length: 12 }, (_, i) => Dt.addDays(mon, (i - 11) * 7));
     const wk = weeks.map(m => {
-      const end = Dt.addDays(m, 7), inw = W.all().filter(w => w.date >= m && w.date < end);
+      const end = Dt.addDays(m, 7), inw = W.shown().filter(w => w.date >= m && w.date < end);
       const by = {}; for (const w of inw.filter(isDone)) { const c = W.category(w); by[c] = (by[c] || 0) + 1; }
       return { m, by, open: inw.filter(w => !isDone(w)).length, n: inw.filter(isDone).length };
     });
@@ -69,7 +69,7 @@ function overview(el) {
     const byCat = {}; for (const w of done.filter(w => w.date >= from)) { const c = W.category(w); byCat[c] = (byCat[c] || 0) + 1; }
     const catMax = Math.max(1, ...Object.values(byCat));
 
-    const S = sessions();
+    const S = sessions(W.who() == 'both' ? null : W.who());
     const rows = [...S.entries()].map(([ex, l]) => {
       const e = X.byId(ex), inR = l.filter(s => s.status == 'done' && s.date >= from && s.date <= td);
       const last = l.filter(s => s.status == 'done' && s.date <= td).at(-1);
@@ -95,7 +95,7 @@ ${(t => t.length ? `<div class="row"><span>Time trained</span><b>${dur(t.reduce(
 ${CATS.filter(c => byCat[c]).map(c => `<div class="row catrow"><span>${catDot(c)}${c}</span><span class="cbar"><i style="width:${byCat[c] / catMax * 100}%;--c:${catColor(c)}"></i></span><b>${byCat[c]}</b></div>`).join('') || '<div class="row"><span class="mut">Nothing done in this range yet.</span></div>'}
 </div></section>
 <section style="order:5"><h2>Recent workouts</h2>
-<div class="card">${done.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8).map(w => `<a class="hx" href="#workout/today/${w.date}">${catDot(W.category(w))}<span class="hxn"><b>${esc(W.title(w))}</b><small>${Dt.fmt(w.date, { weekday: 'short', month: 'short', day: 'numeric' })} · ${w.items.length} exercise${w.items.length == 1 ? '' : 's'}${w.duration_sec ? ` · ⏱ ${dur(w.duration_sec)}` : ''}</small></span><span class="chev">›</span></a>`).join('') || '<p class="mut" style="padding:12px 0">No workouts logged yet.</p>'}</div></section></div></div>`;
+<div class="card">${done.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8).map(w => `<a class="hx" href="#workout/today/${w.date}">${catDot(W.category(w))}<span class="hxn"><b>${esc(W.title(w))}${W.whoTag(w)}</b><small>${Dt.fmt(w.date, { weekday: 'short', month: 'short', day: 'numeric' })} · ${w.items.length} exercise${w.items.length == 1 ? '' : 's'}${w.duration_sec ? ` · ⏱ ${dur(w.duration_sec)}` : ''}</small></span><span class="chev">›</span></a>`).join('') || '<p class="mut" style="padding:12px 0">No workouts logged yet.</p>'}</div></section></div></div>`;
     el.querySelector('[data-more]')?.addEventListener('click', () => { more = true; draw(); });
     el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { range = b.dataset.r; cache.set('hist-range', range); draw(); });
     const inp = el.querySelector('#hq');
@@ -107,11 +107,11 @@ ${CATS.filter(c => byCat[c]).map(c => `<div class="row catrow"><span>${catDot(c)
 }
 
 function detail(el, id) {
-  let metric = null;
+  let metric = null, person = W.defaultPerson();
   const draw = () => {
     const e = X.byId(id), td = Dt.today();
     if (!e) { el.innerHTML = `<a class="back" href="${base}">‹ History</a><h1>Exercise not found</h1><p class="mut">It may still be loading, or it was removed.</p>`; return; }
-    const all = sessions().get(id) || [], done = all.filter(s => s.status == 'done' && s.date <= td);
+    const all = sessions(person).get(id) || [], done = all.filter(s => s.status == 'done' && s.date <= td);
     const cardio = isCardio(e);
     const keys = (cardio ? ['dist', 'pace'] : ['top', 'e1rm', 'reps', 'sets', 'vol', 'hold'])
       .filter(k => all.some(s => METRICS[k].f(s.done) != null || METRICS[k].f(s.plan) != null));
@@ -120,7 +120,7 @@ function detail(el, id) {
     const rec = records(all), recRows = Object.entries(rec.best).filter(([k]) => cardio ? ['dist', 'pace'].includes(k) : !['dist', 'pace'].includes(k));
     el.innerHTML = `<a class="back" href="${base}">‹ History</a>
 <h1>${esc(e.name)}</h1>
-<div class="hdl">${catBadge(e.category)}<a class="btn sm" href="#workout/library/ex/${e.id}">Library page</a></div>
+<div class="hdl">${catBadge(e.category)}<a class="btn sm" href="#workout/library/ex/${e.id}">Library page</a>${W.who() == 'both' ? `<div class="seg wseg sm">${W.PEOPLE.map(([k, l]) => `<button data-pp="${k}" class="${k == person ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}</div>
 <div class="tiles">
 <div class="tile"><b>${done.length}</b><span>Times done</span></div>
 <div class="tile"><b class="sm">${done.length ? Dt.fmt(done.at(-1).date, { month: 'short', day: 'numeric' }) : '—'}</b><span>Last done</span></div>
@@ -134,6 +134,7 @@ ${keys.length ? `<div class="seg mseg">${keys.map(k => `<button data-m="${k}" cl
 <h2>Every time</h2>
 <div class="card">${[...all].reverse().map(s => sessRow(s, e, rec.prs.get(s.w.id))).join('') || '<p class="mut" style="padding:12px 0">Not in any workout yet.</p>'}</div>`;
     el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { metric = b.dataset.m; draw(); });
+    el.querySelectorAll('[data-pp]').forEach(b => b.onclick = () => { person = b.dataset.pp; draw(); });
     el.querySelectorAll('[data-jump]').forEach(a => a.onclick = ev => { ev.preventDefault(); const r = el.querySelector(`[id^="s-${a.dataset.jump}-"]`); if (r) { r.scrollIntoView({ behavior: 'smooth', block: 'center' }); r.classList.add('flash'); setTimeout(() => r.classList.remove('flash'), 1200); } });
     if (metric) chart(el.querySelector('#fig'), all, metric, catColor(e.category), el, rec.prs);
   };

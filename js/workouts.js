@@ -9,12 +9,28 @@ const outbox = new Set(cache.get('wo-outbox', []));
 const keepOutbox = () => cache.set('wo-outbox', [...outbox]);
 const subs = new Set();
 const bySort = (a, b) => (a.sort || 0) - (b.sort || 0) || String(a.created_at).localeCompare(String(b.created_at));
-const why = err => err?.message || 'unknown error';
+const why = err => /person/.test(err?.message || '') ? 'workouts for two people need a database update. Run supabase/009_people.sql in Supabase.' : err?.message || 'unknown error';
 const need = () => { if (!ctx.sb || !ctx.user) throw new Error('Not connected. Check your signal and try again.'); };
 
 export const all = () => list;
 export const byId = id => list.find(w => w.id == id);
-export const onDate = d => list.filter(w => w.date == d).sort(bySort);
+
+// Two people share one account: each workout is for 'me' or 'her' (older ones are 'me').
+// Which of them the workout pages show is remembered per device: 'me', 'her' or 'both'.
+export const PEOPLE = [['me', 'Me'], ['her', 'Hers']];
+export const personOf = w => (w?.person == 'her' ? 'her' : 'me');
+export const who = () => cache.get('who', 'me');
+export function setWho(v) { cache.set('who', v); subs.forEach(f => f()); }
+// the person a new workout is for, and whose records a page uses
+export const defaultPerson = () => (who() == 'her' ? 'her' : 'me');
+export const shows = w => who() == 'both' || personOf(w) == who();
+export const shown = () => list.filter(shows);
+export const onDate = d => list.filter(w => w.date == d && shows(w)).sort(bySort);
+const onDateAll = (d, p) => list.filter(w => w.date == d && personOf(w) == p);
+// a small "Hers" tag beside a workout when both people are on screen
+export const whoTag = w => (who() == 'both' && personOf(w) == 'her' ? '<span class="whot">Hers</span>' : '');
+// the database column comes from 009_people.sql; until it exists, only 'me' workouts can be saved
+const hasPerson = () => list.some(r => 'person' in r);
 export function onChange(f) { subs.add(f); return () => subs.delete(f); }
 const emit = () => { cache.set('wo', list); subs.forEach(f => f()); };
 let lastLoadError = '';
@@ -40,13 +56,14 @@ const clean = w => ({
   is_circuit: !!w.is_circuit,
   rounds: w.is_circuit ? (+w.rounds || null) : null,
   items: (w.items || []).filter(i => i.ex),
-  sort: w.sort ?? (Math.max(0, ...onDate(w.date).filter(x => x.id != w.id).map(x => x.sort || 0)) + 1),
+  sort: w.sort ?? (Math.max(0, ...onDateAll(w.date, personOf(w)).filter(x => x.id != w.id).map(x => x.sort || 0)) + 1),
   event_id: w.event_id || null,
   completed: !!w.completed,
   completed_at: w.completed ? (w.completed_at || new Date().toISOString()) : null,
   log_notes: w.log_notes || '',
   rounds_done: w.is_circuit && w.rounds_done != null && w.rounds_done !== '' ? +w.rounds_done : null,
   source: w.source || null,
+  ...(hasPerson() || personOf(w) == 'her' ? { person: personOf(w) } : {}),
   // only sent once the column exists (006_workout_time.sql), so older setups keep saving
   ...('duration_sec' in w ? { duration_sec: +w.duration_sec > 0 ? Math.round(+w.duration_sec) : null } : {}),
   updated_at: new Date().toISOString(),
@@ -132,8 +149,8 @@ export async function tagMany(ids, eventId) {
 export const forEvent = id => list.filter(w => w.event_id == id).sort((a, b) => a.date.localeCompare(b.date) || bySort(a, b));
 
 // The most recent plan for an exercise, used to pre-fill it when you add it again.
-export function lastPlanFor(exId, before = '9999') {
-  const ws = list.filter(w => w.date <= before).sort((a, b) => b.date.localeCompare(a.date) || bySort(b, a));
+export function lastPlanFor(exId, before = '9999', person = 'me') {
+  const ws = list.filter(w => w.date <= before && personOf(w) == person).sort((a, b) => b.date.localeCompare(a.date) || bySort(b, a));
   for (const w of ws) { const it = w.items.find(i => i.ex == exId); if (it) return structuredClone(it); }
   return null;
 }

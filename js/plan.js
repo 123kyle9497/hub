@@ -33,7 +33,7 @@ function live(el, draw) {
 const viewToggle = (on, date) => `<div class="seg vt"><a class="btn${on == 'month' ? ' on' : ''}" href="${base}/month/${date.slice(0, 7)}">Month</a><a class="btn${on == 'week' ? ' on' : ''}" href="${base}/week/${date}">Week</a></div>`;
 const wcard = w => {
   const c = W.category(w);
-  return `<a class="wcard" href="${base}/w/${w.id}" style="--c:${catColor(c)}"><div class="wct"><b>${w.completed ? '<span class="ok">✓</span> ' : ''}${esc(W.title(w))}</b>${evChip(w)}${w.is_circuit ? `<span class="badge" style="--c:var(--circuit)">Circuit${w.rounds ? ` · ${w.rounds} rounds` : ''}</span>` : ''}</div>${w.items.length ? `<div class="wci">${w.items.map(i => `<div>${catDot(X.byId(i.ex)?.category)}${W.itemLine(i, w)}</div>`).join('')}</div>` : '<div class="wci mut">No exercises yet</div>'}</a>`;
+  return `<a class="wcard" href="${base}/w/${w.id}" style="--c:${catColor(c)}"><div class="wct"><b>${w.completed ? '<span class="ok">✓</span> ' : ''}${esc(W.title(w))}</b>${W.whoTag(w)}${evChip(w)}${w.is_circuit ? `<span class="badge" style="--c:var(--circuit)">Circuit${w.rounds ? ` · ${w.rounds} rounds` : ''}</span>` : ''}</div>${w.items.length ? `<div class="wci">${w.items.map(i => `<div>${catDot(X.byId(i.ex)?.category)}${W.itemLine(i, w)}</div>`).join('')}</div>` : '<div class="wci mut">No exercises yet</div>'}</a>`;
 };
 const evChip = w => { const e = w.event_id && E.byId(w.event_id); return e ? `<span class="evtag">⚑ ${esc(e.name)}</span>` : ''; };
 const evBanner = d => E.onDate(d).map(e => `<a class="evban" href="#workout/events/e/${e.id}">⚑ <b>${esc(e.name)}</b>${e.distance ? ` <span class="mut">${esc(e.distance)}</span>` : ''}</a>`).join('');
@@ -51,7 +51,7 @@ ${hasOldPlan() ? `<div class="notice"><span>Bring this week's sessions from the 
 <div class="calhead"><a class="btn icon" href="${base}/month/${Dt.addMonths(m, -1)}" aria-label="Previous month">‹</a><h2>${Dt.monthName(m)}</h2><a class="btn icon" href="${base}/month/${Dt.addMonths(m, 1)}" aria-label="Next month">›</a>${m != td.slice(0, 7) ? `<a class="btn sm" href="${base}/month/${td.slice(0, 7)}">Today</a>` : ''}</div>
 <div class="cal">${Dt.DOW.map(d => `<div class="dow">${d}</div>`).join('')}${days.map(d => {
       const ws = W.onDate(d);
-      return `<a class="day${d.slice(0, 7) != m ? ' out' : ''}${d == td ? ' today' : ''}" href="${base}/day/${d}"><span class="dn">${+d.slice(8)}</span>${E.onDate(d).map(e => `<span class="pill evp">⚑ ${esc(e.name)}</span>`).join('')}${ws.map(w => `<span class="pill" style="--c:${catColor(W.category(w))}">${esc(W.title(w))}</span>`).join('')}</a>`;
+      return `<a class="day${d.slice(0, 7) != m ? ' out' : ''}${d == td ? ' today' : ''}" href="${base}/day/${d}"><span class="dn">${+d.slice(8)}</span>${E.onDate(d).map(e => `<span class="pill evp">⚑ ${esc(e.name)}</span>`).join('')}${ws.map(w => `<span class="pill" style="--c:${catColor(W.category(w))}">${W.who() == 'both' && W.personOf(w) == 'her' ? '<i class="pw">H</i>' : ''}${esc(W.title(w))}</span>`).join('')}</a>`;
     }).join('')}</div>
 <p class="mut" style="font-size:13px;margin-top:10px">Tap a day to see or add workouts.</p>`;
   };
@@ -77,9 +77,9 @@ ${days.map(d => {
   };
   el.addEventListener('click', async e => {
     const b = e.target.closest('[data-copyweek]'); if (!b) return;
-    const ws = W.all().filter(w => w.date >= mon && w.date <= Dt.addDays(mon, 6));
+    const ws = W.shown().filter(w => w.date >= mon && w.date <= Dt.addDays(mon, 6));
     const next = Dt.addDays(mon, 7);
-    const already = W.all().filter(w => w.date >= next && w.date <= Dt.addDays(next, 6)).length;
+    const already = W.shown().filter(w => w.date >= next && w.date <= Dt.addDays(next, 6)).length;
     if (!confirm(`Copy ${ws.length} workout${ws.length == 1 ? '' : 's'} to the week of ${Dt.fmt(next, { month: 'short', day: 'numeric' })}?${already ? `\n\nThat week already has ${already}; they'll be kept.` : ''}`)) return;
     try { await W.copyMany(ws, 7); location.hash = `${base}/week/${next}`; } catch (err) { toast(err.message); }
   });
@@ -111,12 +111,13 @@ function edit(el, orig, id, date, eventId) {
     return;
   }
   const isNew = !orig;
-  const w = orig ? structuredClone(orig) : { id: null, date, name: '', notes: '', is_circuit: false, rounds: null, items: [], event_id: E.byId(eventId) ? eventId : null };
+  const w = orig ? structuredClone(orig) : { id: null, date, person: W.defaultPerson(), name: '', notes: '', is_circuit: false, rounds: null, items: [], event_id: E.byId(eventId) ? eventId : null };
   let busy = false, copying = false;
   const back = () => `${base}/day/${(orig || w).date}`;
 
   el.innerHTML = `<a class="back" href="${back()}">‹ Cancel</a>
 <h1>${isNew ? 'New workout' : 'Edit workout'}</h1>
+<div class="fl">For<div class="seg wseg">${W.PEOPLE.map(([k, l]) => `<button type="button" data-person="${k}" class="${W.personOf(w) == k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
 <div class="two"><label class="fl">Date<input class="t" type="date" data-f="date" value="${esc(w.date)}"></label>
 <label class="fl">Name <small>(optional)</small><input class="t" data-f="name" value="${esc(w.name)}" placeholder="e.g. Lower" autocapitalize="words"></label></div>
 <div class="fl circ"><label class="switch"><input type="checkbox" data-circ ${w.is_circuit ? 'checked' : ''}><span></span>Circuit</label><label class="rounds" ${w.is_circuit ? '' : 'hidden'}>Rounds <input type="number" inputmode="numeric" min="1" data-f="rounds" value="${w.rounds ?? ''}" placeholder="3"></label></div>
@@ -146,7 +147,7 @@ ${w.is_circuit ? '' : `<button type="button" data-rmset aria-label="Remove set">
       const ex = X.byId(it.ex), cardio = isCardio(ex);
       const rows = cardio ? (it.segs || []).map(segRow).join('') : (w.is_circuit ? [it.sets?.[0] || blankSet()] : it.sets || []).map((s, j) => setRow(it, ex, s, j)).join('');
       return `<div class="item" data-i="${i}" style="--c:${catColor(ex?.category)}"><div class="ihead">${catDot(ex?.category)}<b>${esc(ex?.name || 'Removed exercise')}</b><button type="button" data-mv="-1" aria-label="Move up"${i ? '' : ' disabled'}>↑</button><button type="button" data-mv="1" aria-label="Move down"${i < w.items.length - 1 ? '' : ' disabled'}>↓</button><button type="button" data-rmit aria-label="Remove exercise">✕</button></div>
-${P.lastBox(P.lastTime(it.ex, w.date || Dt.today(), w.id), true)}${rows}${w.is_circuit && !cardio ? '' : `<button type="button" class="sm addset" data-addset>${cardio ? '+ Segment' : '+ Set'}</button>`}
+${P.lastBox(P.lastTime(it.ex, w.date || Dt.today(), w.id, W.personOf(w)), true)}${rows}${w.is_circuit && !cardio ? '' : `<button type="button" class="sm addset" data-addset>${cardio ? '+ Segment' : '+ Set'}</button>`}
 <input class="t note" data-note placeholder="Note (optional)" value="${esc(it.note || '')}"></div>`;
     }).join('') : '<p class="mut" style="margin:8px 0 0;font-weight:400">Add exercises from your library below.</p>';
   };
@@ -156,7 +157,7 @@ ${P.lastBox(P.lastTime(it.ex, w.date || Dt.today(), w.id), true)}${rows}${w.is_c
     placeholder: 'Add exercise…',
     onPick: ex => {
       // start from what you actually did last time; fall back to the last plan
-      const lt = P.lastTime(ex.id, w.date, w.id), last = lt ? { sets: lt.did, segs: lt.did } : W.lastPlanFor(ex.id, w.date);
+      const lt = P.lastTime(ex.id, w.date, w.id, W.personOf(w)), last = lt ? { sets: lt.did, segs: lt.did } : W.lastPlanFor(ex.id, w.date, W.personOf(w));
       const it = { id: crypto.randomUUID(), ex: ex.id, sets: [], segs: [], note: '' };
       if (isCardio(ex)) it.segs = last?.segs?.length ? structuredClone(last.segs) : [blankSeg()];
       else it.sets = last?.sets?.length ? structuredClone(last.sets) : (w.is_circuit ? [blankSet()] : [blankSet(), blankSet(), blankSet()]);
@@ -205,7 +206,8 @@ ${P.lastBox(P.lastTime(it.ex, w.date || Dt.today(), w.id), true)}${rows}${w.is_c
       const cardio = isCardio(X.byId(it.ex)), arr = cardio ? it.segs : it.sets;
       arr.push(arr.length ? structuredClone(arr.at(-1)) : cardio ? blankSeg() : blankSet()); drawItems();
     }
-    else if ('usesug' in D) { const lt = P.lastTime(it.ex, w.date || Dt.today(), w.id); if (lt) { if (isCardio(X.byId(it.ex))) it.segs = structuredClone(lt.segs); else it.sets = structuredClone(lt.sets); } drawItems(); }
+    else if (D.person) { w.person = D.person; $$('[data-person]', el).forEach(x => x.classList.toggle('on', x == b)); drawItems(); }
+    else if ('usesug' in D) { const lt = P.lastTime(it.ex, w.date || Dt.today(), w.id, W.personOf(w)); if (lt) { if (isCardio(X.byId(it.ex))) it.segs = structuredClone(lt.segs); else it.sets = structuredClone(lt.sets); } drawItems(); }
     else if ('rmset' in D) { const arr = isCardio(X.byId(it.ex)) ? it.segs : it.sets; arr.splice(+b.closest('[data-s]').dataset.s, 1); drawItems(); }
     else if ('copy' in D) { $('.copyto', el).hidden = false; $('[data-copydate]', el).focus(); }
     else if ('save' in D) {

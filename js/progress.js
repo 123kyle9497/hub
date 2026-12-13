@@ -48,9 +48,11 @@ export function judge(plan, act, cardio) {
 }
 
 // Every time each exercise shows up in a workout (several entries in one workout count once).
-export function sessions() {
+// `person` is 'me' or 'her'; leave it out for everyone.
+export function sessions(person) {
   const td = Dt.today(), out = new Map();
   for (const w of W.all()) {
+    if (person && W.personOf(w) != person) continue;
     const by = new Map();
     for (const it of w.items || []) { if (!it.ex) continue; if (!by.has(it.ex)) by.set(it.ex, []); by.get(it.ex).push(it); }
     for (const [ex, its] of by) {
@@ -112,8 +114,8 @@ export const prText = l => l.map(p => `${PR[p.k].label} ${PR[p.k].fmt(p.v)}`).jo
 const clone = s => ({ reps: num(s.reps), rmax: num(s.rmax), weight: num(s.weight), wmax: num(s.wmax), bw: !!s.bw, hold: num(s.hold) });
 const INC = 5;
 // The most recent time this exercise was done before `date` (leaving out workout `skip`).
-export function lastTime(exId, date, skip) {
-  const l = (sessions().get(exId) || []).filter(s => s.status == 'done' && s.w.id != skip && s.date <= date);
+export function lastTime(exId, date, skip, person = 'me') {
+  const l = (sessions(person).get(exId) || []).filter(s => s.status == 'done' && s.w.id != skip && s.date <= date);
   const s = l.at(-1); if (!s) return null;
   const notes = s.w.items.filter(it => it.ex == exId).map(it => it.lognote).filter(Boolean);
   const did = s.cardio ? s.done.map(x => ({ dist: num(x.dist), pace: x.pace || '', zone: x.zone || '', time: x.time || '' })) : s.done.map(x => ({ reps: num(x.reps), weight: num(x.weight), bw: !!x.bw, hold: num(x.hold) }));
