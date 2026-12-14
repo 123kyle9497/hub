@@ -11,23 +11,17 @@ import { summary } from './budget.js';
 import { earBal } from './earmarks.js';
 import { isDone } from './progress.js';
 import { itemStatus } from './today.js';
-import { esc, money, catColor, catDot } from './util.js';
+import { esc, money, catColor, ink } from './util.js';
 
-const hello = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
-const ICON = {
-  lift: '<svg viewBox="0 0 24 24"><path d="M6 7v10M3 9.5v5M18 7v10M21 9.5v5M6 12h12"/></svg>',
-  book: '<svg viewBox="0 0 24 24"><path d="M4 5.5C4 4.7 4.7 4 5.5 4H11v16H5.5c-.8 0-1.5-.7-1.5-1.5zM20 5.5c0-.8-.7-1.5-1.5-1.5H13v16h5.5c.8 0 1.5-.7 1.5-1.5z"/></svg>',
-  cash: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/></svg>',
-  cap: '<svg viewBox="0 0 24 24"><path d="M2.5 9.5 12 5l9.5 4.5L12 14z"/><path d="M6.5 11.7V16c0 1.4 2.5 3 5.5 3s5.5-1.6 5.5-3v-4.3"/></svg>',
-  cal: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
-};
-const head = (icon, title, href, more = 'Open') => `<div class="wh"><span class="wi">${ICON[icon] || ''}</span><h3>${title}</h3>${href ? `<a href="${href}" class="wmore">${more} ›</a>` : ''}</div>`;
+const hello = () => { const h = new Date().getHours(); return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'; };
+const plural = (n, w) => `${n} ${w}${n == 1 ? '' : 's'}`;
+// a section head on the front page: a small label, a rule, and a way in
+const fh = (kick, href, more) => `<div class="fh"><span class="kick">${kick}</span>${href ? `<a href="${href}">${more} <span aria-hidden="true">→</span></a>` : ''}</div>`;
 
 export default function home(el) {
   const draw = () => {
     const td = Dt.today(), mon = Dt.mondayOf(td);
-    el.innerHTML = `<div class="hhead"><div><div class="eyebrow">${Dt.fmt(td, { weekday: 'long', month: 'long', day: 'numeric' })}</div><h1>${hello()}</h1></div>${glance(td)}</div>
-<div class="dash">${[workoutW(td), worshipW(td), ...stats(td), weekW(td, mon), eventW(), earW(), budgetW(), studyW(td), linksW()].join('')}</div>`;
+    el.innerHTML = `<div class="front">${mast(td)}${workoutW(td)}${worshipW(td)}${figs(td)}${weekW(td, mon)}${budgetW()}${studyW(td)}${linksW()}</div>`;
   };
   // check off a reading right here
   el.addEventListener('click', e => {
@@ -42,105 +36,123 @@ export default function home(el) {
   function re() { if (!el.isConnected) return offs.forEach(f => f()); draw(); }
 }
 
+// The masthead: the date like a dateline, a greeting, and the day in one sentence
+function mast(td) {
+  const d = Dt.parse(td), y = d.getFullYear(), doy = Math.round((d - new Date(y, 0, 1)) / 864e5) + 1;
+  const ws = W.onDate(td), left = Wo.setup() ? Wo.readings(td).filter(r => !r.done).length : null, b = summary();
+  const due = (state.S.st?.loads || []).reduce((n, l) => n + l.tasks.filter(k => !k.done && k.date <= td).length, 0);
+  const bits = [
+    ws.length ? (ws.every(isDone) ? `${esc(W.title(ws[0]))} is done` : `<a href="#workout/today">${esc(W.title(ws[0]))}</a> is on the plan`) : 'it’s a rest day',
+    left == null ? '' : left ? `<a href="#worship">${plural(left, 'reading')}</a> left to read` : 'the readings are done',
+    due ? `<a href="#study">${plural(due, 'study task')}</a> ${due == 1 ? 'is' : 'are'} due` : '',
+    b ? (b.final > 0 ? `<a href="#budget">${money(Math.round(b.final))}</a> still needs a job` : b.final < 0 ? `the budget is <a href="#budget">${money(Math.round(-b.final))}</a> short` : 'every dollar has a job') : '',
+  ].filter(Boolean);
+  const dek = bits.length > 1 ? `${bits.slice(0, -1).join(', ')} and ${bits.at(-1)}.` : `${bits[0]}.`;
+  return `<header class="mast"><div class="mline"><span>${Dt.fmt(td, { weekday: 'long' })}</span><span>${Dt.fmt(td, { month: 'long', day: 'numeric', year: 'numeric' })}</span><span class="mno">No. ${doy}</span></div>
+<h1>Good <em>${hello()}</em>.</h1><p class="dek">${dek.charAt(0).toUpperCase() + dek.slice(1)}</p></header>`;
+}
+
 function workoutW(td) {
   const ws = W.onDate(td);
   if (!ws.length) {
     const next = W.shown().filter(w => w.date > td && !isDone(w)).sort((a, b) => a.date.localeCompare(b.date))[0];
-    return `<a class="w l wk rest" style="--acc:var(--h-workout)" href="#workout/today">${head('lift', 'Today’s workout')}
-<p class="wbig">Rest day</p><p class="mut">${next ? `Next: <b class="ink">${esc(W.title(next))}</b> · ${Dt.fmt(next.date, { weekday: 'long' })}` : 'Nothing planned yet.'}</p>
-<span class="btn">Log something you did</span></a>`;
+    return `<section class="fs lead resting" style="--acc:var(--h-workout)">${fh('Training', '#workout/plan', 'Plan')}
+<h2 class="hl">A <em>rest</em> day.</h2><p class="lede">${next ? `Next on the plan: <b>${esc(W.title(next))}</b>, ${Dt.fmt(next.date, { weekday: 'long' })}.` : 'Nothing planned yet.'}</p>
+<a class="btn" href="#workout/today">Log something you did</a></section>`;
   }
-  return `<div class="w l wk" style="--acc:var(--h-workout)">${head('lift', 'Today’s workout', '#workout/today', 'Log')}
+  return `<section class="fs lead" style="--acc:var(--h-workout)">${fh('Today’s training', '#workout/today', 'Log')}
 ${T.running() ? `<a class="wtimer" href="#workout/today">⏱ Timer running</a>` : ''}
 ${ws.map(w => {
-    const n = w.items.length, done = w.items.filter(it => ['done', 'skipped'].includes(itemStatus(it, w))).length;
-    return `<a class="wkw" href="#workout/today" style="--c:${catColor(W.category(w))}"><div class="wkt"><b>${esc(W.title(w))}${W.whoTag(w)}</b><span class="${w.completed ? 'ok' : 'mut'}">${w.completed ? '✓ Done' : `${done} of ${n}`}</span></div>
+    const n = w.items.length, done = w.items.filter(it => ['done', 'skipped'].includes(itemStatus(it, w))).length, cat = W.category(w);
+    return `<a class="wkw" href="#workout/today" style="--c:${catColor(cat)}"><div class="wkt"><span class="stamp">${esc(cat)}</span><span class="${w.completed ? 'ok' : 'mut'}">${w.completed ? '✓ Done' : `${done} of ${n} done`}</span></div>
+<h2 class="hl">${esc(W.title(w))}${W.whoTag(w)}</h2>
 <div class="wkbar"><i style="width:${n ? done / n * 100 : 0}%"></i></div>
-<ul>${w.items.slice(0, 6).map(it => { const st = itemStatus(it, w), ex = X.byId(it.ex); return `<li class="${st}">${catDot(ex?.category)}<span>${esc(ex?.name || 'Exercise')}</span><small>${esc(W.itemText(it, w))}</small></li>`; }).join('')}${n > 6 ? `<li class="mut">+ ${n - 6} more</li>` : ''}</ul></a>`;
-  }).join('')}</div>`;
+<ol>${w.items.slice(0, 7).map((it, i) => { const st = itemStatus(it, w), ex = X.byId(it.ex); return `<li class="${st}"><span class="n">${String(i + 1).padStart(2, '0')}</span><span class="x">${esc(ex?.name || 'Exercise')}</span><i></i><small>${esc(W.itemText(it, w))}</small></li>`; }).join('')}${n > 7 ? `<li class="more"><span class="n"></span><span class="x mut">and ${n - 7} more</span></li>` : ''}</ol></a>`;
+  }).join('')}</section>`;
 }
 
 function worshipW(td) {
-  if (!Wo.setup()) return `<div class="w l" style="--acc:var(--h-worship)">${head('book', 'Worship', '#worship')}<p class="mut">Syncing…</p></div>`;
+  if (!Wo.setup()) return `<section class="fs wor" style="--acc:var(--h-worship)">${fh('Worship', '#worship', 'Open')}<p class="mut">Syncing…</p></section>`;
   const rs = Wo.readings(td), n = Wo.streak(td), q = Wo.wscQuestion(), c = Wo.wcfNext();
   const left = rs.filter(r => !r.done).length;
-  return `<div class="w l wor" style="--acc:var(--h-worship)">${head('book', 'Worship', '#worship')}
-<div class="wst"><span>${left ? `${left} reading${left == 1 ? '' : 's'} left today` : '✓ All read today'}</span>${n ? `<span class="streak">🔥 ${n}</span>` : ''}</div>
-${rs.map(r => `<div class="rd${r.done ? ' on' : ''}"><span class="rdl"><small class="mut">${r.label}</small><b>${esc(r.ref)}</b></span><button class="chk" data-read="${r.k}" aria-label="${r.done ? 'Undo' : 'Mark read'}: ${esc(r.ref)}">✓</button></div>`).join('')}
-<div class="wmini">${q ? `<a href="#worship">Catechism Q${q.n}<span>${esc(q.q)}</span></a>` : ''}${c ? `<a href="#worship">Confession ${c.ref}<span>${esc(c.t)}</span></a>` : ''}</div></div>`;
+  return `<section class="fs wor" style="--acc:var(--h-worship)">${fh('Worship', '#worship', 'Open')}
+<h2 class="hl">The day’s <em>reading</em></h2>
+<p class="wst"><span>${left ? `${plural(left, 'reading')} left` : '✓ All read today'}</span>${n ? `<span class="streak">${n}-day streak</span>` : ''}</p>
+${rs.map(r => `<div class="rd${r.done ? ' on' : ''}"><span class="rdl"><small>${r.label}</small><b>${esc(r.ref)}</b></span><button class="chk" data-read="${r.k}" aria-label="${r.done ? 'Undo' : 'Mark read'}: ${esc(r.ref)}">✓</button></div>`).join('')}
+${q ? `<a class="pq" href="#worship/catechism"><span class="kick">Catechism · Q${q.n}</span><q>${esc(q.q)}</q></a>` : ''}
+${c ? `<a class="wcfl" href="#worship/confession"><span class="kick">Confession ${c.ref}</span><span>${esc(c.t)}</span></a>` : ''}</section>`;
 }
 
-function stats(td) {
+// Figures: the numbers worth glancing at, set like a newspaper's market row
+function figs(td) {
   const b = summary(), d = Body.days(), today = d.find(x => x.date == td);
   const last7 = Array.from({ length: 7 }, (_, i) => Dt.addDays(td, i - 6)).map(x => d.find(y => y.date == x)?.steps ?? 0);
   const wts = d.filter(x => x.weight != null), lw = wts.at(-1), prev = [...wts].reverse().find(x => x.date <= Dt.addDays(td, -30));
-  const mx = Math.max(10000, ...last7);
-  return [
-    `<a class="w s stat${b && b.over < 0 ? ' bad' : ''}"  style="--acc:var(--h-budget)" href="#budget"><span class="sl">Left over</span><b>${b ? money(Math.round(b.over)) : '—'}</b><small>${b ? esc(b.month) : 'Budget'}</small></a>`,
-    `<a class="w s stat hl${b && b.final < 0 ? ' bad' : ''}"  style="--acc:var(--h-budget)" href="#budget"><span class="sl">After plans</span><b>${b ? money(Math.round(b.final)) : '—'}</b><small>${b ? (b.final < 0 ? 'short, trim a plan' : b.final > 0 ? 'not planned yet' : 'every dollar has a job') : ''}</small></a>`,
-    `<a class="w s stat" style="--acc:var(--h-workout)" href="#workout/body"><span class="sl">Steps today</span><b>${today?.steps != null ? today.steps.toLocaleString() : '—'}</b><span class="spark">${last7.map((v, i) => `<i style="height:${Math.max(4, v / mx * 100)}%" class="${v >= 10000 ? 'hit' : ''}${i == 6 ? ' now' : ''}"></i>`).join('')}</span></a>`,
-    `<a class="w s stat" style="--acc:var(--h-workout)" href="#workout/body"><span class="sl">Weight</span><b>${lw ? lw.weight : '—'}</b><small>${lw && prev ? `${lw.weight - prev.weight > 0 ? '+' : ''}${+(lw.weight - prev.weight).toFixed(1)} lb in 30 days` : lw ? `lb · ${Dt.fmt(lw.date, { month: 'short', day: 'numeric' })}` : 'Log it in Body'}</small></a>`,
-  ];
+  const mx = Math.max(10000, ...last7), e = state.S.e;
+  const tot = e ? e.items.reduce((a, it) => a + earBal(it), 0) : 0, g = e?.items.find(it => it.goal && earBal(it) < it.goal.amt);
+  const ev = E.upcoming().find(x => x.date && x.status != 'skipped'), en = ev && E.daysTo(ev.date);
+  const f = (cls, acc, href, kick, big, note) => `<a class="fg${cls}" style="--acc:var(--h-${acc})" href="${href}"><span class="kick">${kick}</span><b>${big}</b>${note}</a>`;
+  return `<div class="figs">${[
+    f(b && b.over < 0 ? ' bad' : '', 'budget', '#budget', 'Left over', b ? money(Math.round(b.over)) : '—', `<small>${b ? esc(b.month) : 'Budget'}</small>`),
+    f(b && b.final < 0 ? ' bad' : '', 'budget', '#budget', 'After plans', b ? money(Math.round(b.final)) : '—', `<small>${b ? (b.final < 0 ? 'short, trim a plan' : b.final > 0 ? 'not planned yet' : 'every dollar has a job') : ''}</small>`),
+    e ? f('', 'budget', '#budget/earmarks', 'Earmarked', money(Math.round(tot)), `<small>${g ? `${esc(g.name)}: ${Math.round(earBal(g) / g.goal.amt * 100)}% of goal` : plural(e.items.length, 'earmark')}</small>${g ? `<span class="blbar"><i style="width:${Math.min(100, earBal(g) / g.goal.amt * 100)}%"></i></span>` : ''}`)
+      : f('', 'budget', '#budget/earmarks', 'Earmarks', '—', '<small>Set up in Budget</small>'),
+    f('', 'workout', '#workout/body', 'Steps today', today?.steps != null ? today.steps.toLocaleString() : '—', `<span class="spark">${last7.map((v, i) => `<i style="height:${Math.max(4, v / mx * 100)}%" class="${v >= 10000 ? 'hit' : ''}${i == 6 ? ' now' : ''}"></i>`).join('')}</span>`),
+    f('', 'workout', '#workout/body', 'Weight', lw ? lw.weight : '—', `<small>${lw && prev ? `${lw.weight - prev.weight > 0 ? '+' : ''}${+(lw.weight - prev.weight).toFixed(1)} lb in 30 days` : lw ? `lb · ${Dt.fmt(lw.date, { month: 'short', day: 'numeric' })}` : 'Log it in Body'}</small>`),
+    ev ? f(' ev', 'workout', `#workout/events/e/${ev.id}`, 'Next event', en, `<small>day${en == 1 ? '' : 's'} to <span class="ink">${esc(ev.name)}</span></small>`)
+      : f(' ev', 'workout', '#workout/events', 'Next event', '—', '<small>Add a race or goal</small>'),
+  ].join('')}</div>`;
 }
 
+// The week as a planner spread: one column per day with workouts, coursework and events written in
 function weekW(td, mon) {
   const days = Array.from({ length: 7 }, (_, i) => Dt.addDays(mon, i));
   const ws = W.shown().filter(w => w.date >= mon && w.date <= days[6]);
   const done = ws.filter(isDone), secs = done.reduce((a, w) => a + (w.duration_sec || 0), 0);
-  return `<div class="w m" style="--acc:var(--h-workout)">${head('cal', 'This week', '#workout/plan', 'Plan')}
-<div class="wkdays">${days.map(d => { const xs = W.onDate(d); return `<a href="#workout/today/${d}" class="${d == td ? 'today' : ''}${d < td ? ' past' : ''}"><small>${Dt.fmt(d, { weekday: 'narrow' })}</small><b>${+d.slice(8)}</b><i>${xs.map(w => `<em class="${isDone(w) ? 'ok' : ''}" style="--c:${catColor(W.category(w))}"></em>`).join('')}</i></a>`; }).join('')}</div>
-<p class="wfoot"><b>${done.length}</b> of ${ws.length} done${secs ? ` · ${Math.round(secs / 60)} min trained` : ''}</p></div>`;
+  const tasks = [];
+  for (const l of state.S.st?.loads || []) for (const k of l.tasks) if (k.date >= mon && k.date <= days[6]) tasks.push({ k, c: l.courses.find(c => c.id == k.course) });
+  const range = `${Dt.fmt(mon, { month: 'short', day: 'numeric' })} – ${Dt.fmt(days[6], mon.slice(5, 7) == days[6].slice(5, 7) ? { day: 'numeric' } : { month: 'short', day: 'numeric' })}`;
+  return `<section class="fs week" style="--acc:var(--h-home)">${fh('The week', '#workout/plan', 'Plan')}
+<h2 class="hl">${range}</h2>
+<div class="plan7">${days.map(d => {
+    const xs = W.onDate(d), ks = tasks.filter(t => t.k.date == d), es = E.onDate(d);
+    const items = [...es.map(e => `<li class="pe">⚑ ${esc(e.name)}</li>`),
+      ...xs.map(w => `<li class="pw${isDone(w) ? ' ok' : ''}" style="--c:${catColor(W.category(w))}"><i></i>${esc(W.title(w))}</li>`),
+      ...ks.map(({ k, c }) => `<li class="ps${k.done ? ' ok' : ''}" style="--c:${ink(c?.color)}"><i></i>${esc(k.title)}</li>`)];
+    return `<a href="#workout/today/${d}" class="pd${d == td ? ' today' : ''}${d < td ? ' past' : ''}"><span class="pdh"><small>${Dt.fmt(d, { weekday: 'short' })}</small><b>${+d.slice(8)}</b></span><ul>${items.join('') || '<li class="none">—</li>'}</ul></a>`;
+  }).join('')}</div>
+<p class="wfoot"><b>${done.length}</b> of ${plural(ws.length, 'workout')} done${secs ? ` · ${Math.round(secs / 60)} min trained` : ''}${tasks.length ? ` · <b>${tasks.filter(t => t.k.done).length}</b> of ${plural(tasks.length, 'study task')} done` : ''}</p></section>`;
 }
 
-function eventW() {
-  const e = E.upcoming().find(x => x.date && x.status != 'skipped');
-  if (!e) return `<a class="w s" href="#workout/events"><span class="sl">Next event</span><p class="mut">None planned. Add a race or goal.</p></a>`;
-  const n = E.daysTo(e.date);
-  return `<a class="w s ev" href="#workout/events/e/${e.id}"><span class="sl">Next event</span><b class="evn">${n}</b><small>day${n == 1 ? '' : 's'} to <span class="ink">${esc(e.name)}</span></small></a>`;
-}
-
-function earW() {
-  const e = state.S.e;
-  if (!e) return `<a class="w s" style="--acc:var(--h-budget)" href="#budget/earmarks"><span class="sl">Earmarks</span><p class="mut">Set up in Budget.</p></a>`;
-  const tot = e.items.reduce((a, it) => a + earBal(it), 0), g = e.items.find(it => it.goal && earBal(it) < it.goal.amt);
-  return `<a class="w s" style="--acc:var(--h-budget)" href="#budget/earmarks"><span class="sl">Earmarked</span><b>${money(Math.round(tot))}</b><small>${g ? `${esc(g.name)}: ${Math.round(earBal(g) / g.goal.amt * 100)}% of goal` : `${e.items.length} earmarks`}</small>${g ? `<div class="blbar"><i style="width:${Math.min(100, earBal(g) / g.goal.amt * 100)}%"></i></div>` : ''}</a>`;
-}
-
+// The budget as a page from a ledger: balances with leaders, then the lines to watch
 function budgetW() {
   const b = summary(); if (!b) return '';
   const ls = b.lines.filter(l => l.plan > 0 || l.spent > 0).map(l => ({ ...l, p: l.plan ? l.spent / l.plan : 2 }))
     .filter(l => l.p < 1 || l.spent > l.plan).sort((a, b2) => (b2.spent > b2.plan) - (a.spent > a.plan) || b2.p - a.p).slice(0, 5);
-  return `<div class="w m" style="--acc:var(--h-budget)">${head('cash', esc(b.month), '#budget', 'Budget')}
-<div class="bmini"><div><span class="mut">Cash</span><b>${money(Math.round(b.cash))}</b></div><div><span class="mut">Cards</span><b>${money(Math.round(b.owed))}</b></div><div><span class="mut">Still to pay</span><b>${money(Math.round(b.toPay))}</b></div></div>
-${ls.map(l => `<div class="bml${l.spent > l.plan ? ' over' : ''}"><div><span>${esc(l.name)}</span><small>${money(Math.round(l.spent))} of ${money(Math.round(l.plan))}</small></div><div class="blbar"><i style="width:${Math.min(100, l.p * 100)}%"></i></div></div>`).join('') || '<p class="mut">Everything is paid for this month.</p>'}</div>`;
+  const lr = (n, v, cls = '') => `<div class="lr${cls}"><span>${n}</span><i></i><b>${money(Math.round(v))}</b></div>`;
+  return `<section class="fs ledger" style="--acc:var(--h-budget)">${fh('The ledger', '#budget', 'Budget')}
+<h2 class="hl">${esc(b.month)}</h2>
+<div class="lgr">${lr('Cash on hand', b.cash)}${lr('Owed on cards', b.owed)}${lr('Still to pay', b.toPay)}${lr('After plans', b.final, ' tot' + (b.final < 0 ? ' neg' : ''))}</div>
+<span class="kick wl">Lines to watch</span>
+${ls.map(l => `<div class="bml${l.spent > l.plan ? ' over' : ''}"><div><span>${esc(l.name)}</span><small>${money(Math.round(l.spent))} of ${money(Math.round(l.plan))}</small></div><div class="blbar"><i style="width:${Math.min(100, l.p * 100)}%"></i></div></div>`).join('') || '<p class="mut">Everything is paid for this month.</p>'}</section>`;
 }
 
-// Study: what's due this week across course loads, in each course's color
+// Study: what's due this week across course loads, and what's on the nightstand
 function studyW(td) {
   const st = state.S.st; if (!st) return '';
   const rows = [];
   for (const l of st.loads) for (const k of l.tasks) if (!k.done && k.date <= Dt.addDays(td, 6)) rows.push({ k, l, c: l.courses.find(c => c.id == k.course) });
   rows.sort((a, b) => a.k.date.localeCompare(b.k.date));
   const open = st.topics.reduce((n, t) => n + t.tasks.filter(k => !k.done).length, 0);
+  const books = st.topics.flatMap(t => t.books.filter(b => b.status == 'reading').map(b => ({ b, t }))).slice(0, 3);
   const when = d => (d < td ? 'Late' : d == td ? 'Today' : Dt.fmt(d, { weekday: 'short' }));
-  return `<div class="w m" style="--acc:var(--h-study)">${head('cap', 'Study', '#study', 'Plan')}
-${rows.slice(0, 5).map(({ k, l, c }) => `<a class="stw" href="#study/l/${l.id}/day/${k.date}" style="--c:${c?.color || 'var(--acc)'}"><i></i><span><b>${esc(k.title)}</b><small>${esc(c?.name || '')}</small></span><em class="${k.date < td ? 'late' : k.date == td ? 'now' : ''}">${when(k.date)}</em></a>`).join('') || '<p class="mut wempty">Nothing due this week.</p>'}
-${open ? `<p class="wfoot"><a href="#study/personal">${open} personal task${open == 1 ? '' : 's'} open ›</a></p>` : ''}</div>`;
-}
-
-// the day in a line: small status pills beside the greeting
-function glance(td) {
-  const ws = W.onDate(td), left = Wo.setup() ? Wo.readings(td).filter(r => !r.done).length : null;
-  const due = (state.S.st?.loads || []).reduce((n, l) => n + l.tasks.filter(k => !k.done && k.date <= td).length, 0);
-  const p = [
-    ['workout', '#workout/today', ws.length ? (ws.every(isDone) ? '✓ Workout done' : `${ws.length} workout${ws.length == 1 ? '' : 's'} today`) : 'Rest day'],
-    left == null ? null : ['worship', '#worship', left ? `${left} reading${left == 1 ? '' : 's'} left` : '✓ Readings done'],
-    state.S.st ? ['study', '#study', due ? `${due} study task${due == 1 ? '' : 's'} due` : 'No study due'] : null,
-  ].filter(Boolean);
-  return `<div class="glance">${p.map(([h, href, t]) => `<a href="${href}" style="--acc:var(--h-${h})"><i></i>${t}</a>`).join('')}</div>`;
+  return `<section class="fs study" style="--acc:var(--h-study)">${fh('Coursework', '#study', 'This week')}
+<h2 class="hl">Due this <em>week</em></h2>
+${rows.slice(0, 6).map(({ k, l, c }) => `<a class="stw" href="#study/l/${l.id}/day/${k.date}" style="--c:${ink(c?.color)}"><em class="${k.date < td ? 'late' : k.date == td ? 'now' : ''}">${when(k.date)}</em><span><b>${esc(k.title)}</b><small><i></i>${esc(c?.name || '')}</small></span></a>`).join('') || '<p class="mut wempty">Nothing due this week.</p>'}
+${books.length || open ? `<div class="night" style="--acc:var(--h-personal)"><span class="kick">On my own</span>${books.map(({ b, t }) => `<a href="#study/personal/${t.id}"><b>${esc(b.title)}</b>${b.author ? `<small>${esc(b.author)}</small>` : ''}</a>`).join('')}${open ? `<a class="nopen" href="#study/personal">${plural(open, 'personal task')} open →</a>` : ''}</div>` : ''}</section>`;
 }
 
 function linksW() {
-  const L = [['#workout/plan', 'Plan'], ['#workout/history', 'History'], ['#workout/library', 'Library'], ['#workout/body', 'Body'], ['#workout/events', 'Events'], ['#budget/earmarks', 'Earmarks'], ['#budget/trends', 'Trends'], ['#worship/catechism', 'Catechism'], ['#worship/confession', 'Confession'], ['#worship/bible', 'Bible'], ['#study', 'Weber State'], ['#study/personal', 'Personal']];
-  return `<div class="w m links"><span class="sl">Jump to</span><div class="lgrid">${L.map(([h, n]) => `<a href="${h}">${n}</a>`).join('')}</div></div>`;
+  const L = [['#workout/plan', 'Plan'], ['#workout/history', 'History'], ['#workout/library', 'Library'], ['#workout/body', 'Body'], ['#workout/events', 'Events'], ['#budget/earmarks', 'Earmarks'], ['#budget/trends', 'Trends'], ['#worship/catechism', 'Catechism'], ['#worship/confession', 'Confession'], ['#worship/bible', 'Bible'], ['#study/weber', 'Weber State'], ['#study/personal', 'Personal']];
+  return `<div class="idx"><span class="kick">Index</span><p>${L.map(([h, n]) => `<a href="${h}">${n}</a>`).join('<span aria-hidden="true"> · </span>')}</p></div>`;
 }

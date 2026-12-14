@@ -51,3 +51,7 @@ export function sheet(title, body, onSubmit, ok = 'Save') {
   setTimeout(() => { const x = f.querySelector('input:not([type=radio]):not([type=checkbox]),select,textarea'); x?.focus(); x?.select?.(); }, 50);
   return f;
 }
+
+// Course colors were first picked for a dark screen; show each as its paper-friendly ink.
+const INKS = { '#5ccbb9': '#2F6B5E', '#f2b866': '#B07D22', '#8fb3ff': '#45607C', '#ff9c86': '#B8573A', '#c39bff': '#7D5A86', '#93d98f': '#5E7F4F', '#ff8fc4': '#A84865', '#e6d77a': '#8A6A3F' };
+export const ink = c => INKS[String(c || '').toLowerCase()] || c || 'var(--acc)';

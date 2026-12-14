@@ -21,6 +21,7 @@ function render() {
   drawNav(page, rest[0]);
   // each section has its own accent colour (see body[data-sec] in app.css)
   document.body.dataset.sec = page;
+  document.body.dataset.sub = rest[0] || '';
   const el = document.createElement('div');
   app.replaceChildren(crumb(page, rest[0]), el);
   ({ home, workout, worship, budget, study })[page](el, rest);
@@ -45,12 +46,12 @@ const SECTIONS = [
   ['budget', 'Budget', '<rect x="3" y="6" width="18" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/>', [['', 'Month'], ['earmarks', 'Earmarks'], ['trends', 'Trends']]],
   ['workout', 'Workout', '<path d="M6 7v10M3 9.5v5M18 7v10M21 9.5v5M6 12h12"/>', [['today', 'Today'], ['plan', 'Plan'], ['history', 'History'], ['library', 'Library'], ['events', 'Events'], ['body', 'Body']]],
   ['worship', 'Worship', '<path d="M4 5.5C4 4.7 4.7 4 5.5 4H11v16H5.5c-.8 0-1.5-.7-1.5-1.5zM20 5.5c0-.8-.7-1.5-1.5-1.5H13v16h5.5c.8 0 1.5-.7 1.5-1.5z"/>', [['', 'Today'], ['catechism', 'Catechism'], ['confession', 'Confession'], ['bible', 'Bible']]],
-  ['study', 'Study', '<path d="M2.5 9.5 12 5l9.5 4.5L12 14z"/><path d="M6.5 11.7V16c0 1.4 2.5 3 5.5 3s5.5-1.6 5.5-3v-4.3M21.5 9.5V15"/>', [['', 'Weber State'], ['personal', 'Personal']]],
+  ['study', 'Study', '<path d="M2.5 9.5 12 5l9.5 4.5L12 14z"/><path d="M6.5 11.7V16c0 1.4 2.5 3 5.5 3s5.5-1.6 5.5-3v-4.3M21.5 9.5V15"/>', [['', 'This week'], ['weber', 'Weber State'], ['personal', 'Personal']]],
 ];
 // On a wide screen each section's list of pages can be folded away; remembered per device
 const shut = new Set(cache.get('navshut', []));
 const chev = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>';
-const curSub = (page, sub = '') => (page == 'workout' ? (sub || 'today') : page == 'study' ? (sub == 'personal' ? 'personal' : '') : sub == 'today' ? '' : sub || '');
+const curSub = (page, sub = '') => (page == 'workout' ? (sub || 'today') : page == 'study' ? (sub == 'personal' ? 'personal' : ['weber', 'l'].includes(sub) ? 'weber' : '') : sub == 'today' ? '' : sub || '');
 // A slim header above every page: where you are, in the section's colour
 function crumb(page, sub) {
   const [, n, svg, subs] = SECTIONS.find(s => s[0] == page), cur = curSub(page, sub), l = subs.find(s => s[0] == cur)?.[1];
@@ -60,8 +61,8 @@ function crumb(page, sub) {
   return h;
 }
 function drawNav(page, sub = '') {
-  const cur = page == 'workout' ? (sub || 'today') : page == 'study' ? (sub == 'personal' ? 'personal' : '') : sub == 'today' ? '' : sub || '';
-  $('nav').innerHTML = `<div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 5v14M17 5v14M7 12h10"/></svg></span><span>Hub</span></div>${SECTIONS.map(([k, n, svg, subs]) => `<div class="ns${k == page ? ' on' : ''}${shut.has(k) ? ' shut' : ''}" style="--h:var(--h-${k})"><a class="nt" href="#${k == 'workout' ? 'workout/' + cache.get('wsub', 'today') : k == 'home' ? 'home' : k}" aria-current="${k == page ? 'page' : 'false'}"><svg viewBox="0 0 24 24" aria-hidden="true">${svg}</svg><span>${n}</span></a>${subs.length ? `<button class="nx" data-nx="${k}" aria-expanded="${!shut.has(k)}" aria-label="${shut.has(k) ? 'Show' : 'Hide'} ${n} pages">${chev}</button><div class="nsub">${subs.map(([s2, l]) => `<a href="#${k}${s2 ? '/' + s2 : ''}" class="${k == page && s2 == cur ? 'on' : ''}">${l}</a>`).join('')}</div>` : ''}</div>`).join('')}`;
+  const cur = page == 'workout' ? (sub || 'today') : page == 'study' ? (sub == 'personal' ? 'personal' : ['weber', 'l'].includes(sub) ? 'weber' : '') : sub == 'today' ? '' : sub || '';
+  $('nav').innerHTML = `<div class="brand"><b>Hub</b><small>${Dt.fmt(Dt.today(), { weekday: 'short', month: 'short', day: 'numeric' })}</small></div>${SECTIONS.map(([k, n, svg, subs]) => `<div class="ns${k == page ? ' on' : ''}${shut.has(k) ? ' shut' : ''}" style="--h:var(--h-${k})"><a class="nt" href="#${k == 'workout' ? 'workout/' + cache.get('wsub', 'today') : k == 'home' ? 'home' : k}" aria-current="${k == page ? 'page' : 'false'}"><svg viewBox="0 0 24 24" aria-hidden="true">${svg}</svg><span>${n}</span></a>${subs.length ? `<button class="nx" data-nx="${k}" aria-expanded="${!shut.has(k)}" aria-label="${shut.has(k) ? 'Show' : 'Hide'} ${n} pages">${chev}</button><div class="nsub">${subs.map(([s2, l]) => `<a href="#${k}${s2 ? '/' + s2 : ''}" class="${k == page && s2 == cur ? 'on' : ''}">${l}</a>`).join('')}</div>` : ''}</div>`).join('')}`;
 }
 $('nav').addEventListener('click', e => {
   const b = e.target.closest('[data-nx]'); if (!b) return;
