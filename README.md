@@ -8,3 +8,4 @@ A personal/family app (budget, workouts, worship, study). Static site on Cloudfl
 - `supabase/*.sql` – database table and security rules
 
 Personal data lives only in Supabase, never in this repo.
+
