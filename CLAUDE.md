@@ -27,7 +27,7 @@ It is used as an iPhone home-screen app (PWA) and on a MacBook Air.
 ## Shipping a change
 1. Edit files. There is no build step: plain ES modules.
 2. If any file is added, or a cached file changes, bump the cache name in `sw.js` (`const C = 'hub-vNN'`, now
-   **hub-v24**) and add new files to `SHELL` (fonts, js, data are all listed there).
+   **hub-v25**) and add new files to `SHELL` (fonts, js, data are all listed there).
 3. Commit to `main` and `git push -q origin main` (retry on network errors).
 4. Verify the deploy: poll `https://hub.ikylec.workers.dev/sw.js` until it contains the new cache name.
    It usually takes about a minute. In this environment plain `sleep` is blocked, so wait with
