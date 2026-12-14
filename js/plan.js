@@ -2,7 +2,6 @@ import * as W from './workouts.js';
 import * as E from './events.js';
 import * as X from './exercises.js';
 import * as Dt from './dates.js';
-import { cache } from './db.js';
 import { picker } from './picker.js';
 import * as P from './progress.js';
 import { importOldPlan, hasOldPlan } from './import-old.js';
@@ -20,82 +19,278 @@ export default function plan(el, [mode, arg, extra]) {
   if (mode == 'w') return edit(el, W.byId(arg), arg);
   if (mode == 'new') return edit(el, null, null, Dt.isDate(arg) ? arg : Dt.today(), extra);
   if (mode == 'day') return day(el, Dt.isDate(arg) ? arg : Dt.today());
-  if (mode == 'week') return week(el, Dt.mondayOf(Dt.isDate(arg) ? arg : Dt.today()));
-  if (mode == 'month') return month(el, /^\d{4}-\d{2}$/.test(arg || '') ? arg : Dt.today().slice(0, 7));
-  // remember Month or Week as the default view
-  return cache.get('plan-view', 'month') == 'week' ? week(el, Dt.mondayOf(Dt.today())) : month(el, Dt.today().slice(0, 7));
+  // the week view was retired: old links open the month that week starts in
+  if (mode == 'week') return month(el, (Dt.isDate(arg) ? arg : Dt.today()).slice(0, 7));
+  return month(el, /^\d{4}-\d{2}$/.test(arg || '') ? arg : Dt.today().slice(0, 7));
 }
 
 function live(el, draw) {
   const offs = [W.onChange(() => (el.isConnected ? draw() : offs.forEach(f => f()))), X.onChange(() => (el.isConnected ? draw() : offs.forEach(f => f())))];
 }
 
-const viewToggle = (on, date) => `<div class="seg vt"><a class="btn${on == 'month' ? ' on' : ''}" href="${base}/month/${date.slice(0, 7)}">Month</a><a class="btn${on == 'week' ? ' on' : ''}" href="${base}/week/${date}">Week</a></div>`;
 const wcard = w => {
   const c = W.category(w);
-  return `<a class="wcard" href="${base}/w/${w.id}" style="--c:${catColor(c)}"><div class="wct"><b>${w.completed ? '<span class="ok">✓</span> ' : ''}${esc(W.title(w))}</b>${W.whoTag(w)}${evChip(w)}${w.is_circuit ? `<span class="badge" style="--c:var(--circuit)">Circuit${w.rounds ? ` · ${w.rounds} rounds` : ''}</span>` : ''}</div>${w.items.length ? `<div class="wci">${w.items.map(i => `<div>${catDot(X.byId(i.ex)?.category)}${W.itemLine(i, w)}</div>`).join('')}</div>` : '<div class="wci mut">No exercises yet</div>'}</a>`;
+  return `<div class="wcwrap"><a class="wcard" href="${base}/w/${w.id}" style="--c:${catColor(c)}"><div class="wct"><b>${w.completed ? '<span class="ok">✓</span> ' : ''}${esc(W.title(w))}</b>${W.whoTag(w)}${evChip(w)}${w.is_circuit ? `<span class="badge" style="--c:var(--circuit)">Circuit${w.rounds ? ` · ${w.rounds} rounds` : ''}</span>` : ''}</div>${w.items.length ? `<div class="wci">${w.items.map(i => `<div>${catDot(X.byId(i.ex)?.category)}${W.itemLine(i, w)}</div>`).join('')}</div>` : '<div class="wci mut">No exercises yet</div>'}</a>
+<div class="wcact"><button class="sm" data-clip="copy" data-ids="${w.id}">Copy</button><button class="sm" data-clip="move" data-ids="${w.id}">Move</button></div></div>`;
 };
 const evChip = w => { const e = w.event_id && E.byId(w.event_id); return e ? `<span class="evtag">⚑ ${esc(e.name)}</span>` : ''; };
 const evBanner = d => E.onDate(d).map(e => `<a class="evban" href="#workout/events/e/${e.id}">⚑ <b>${esc(e.name)}</b>${e.distance ? ` <span class="mut">${esc(e.distance)}</span>` : ''}</a>`).join('');
 const loadWarn = () => W.loadError() ? `<div class="warn">Couldn't load workouts from the database: ${esc(W.loadError())}</div>` : '';
+const short = d => Dt.fmt(d, { weekday: 'short', month: 'short', day: 'numeric' });
+const names = ws => ws.length == 1 ? `“${W.title(ws[0])}”` : `${ws.length} workouts`;
+
+// ---------- clipboard ----------
+// Workouts copied or cut, waiting to be pasted onto a day in the month. Kept while the app is open.
+let clip = null;            // { mode: 'copy' | 'move', ids: [...] }
+let undo = null;            // { text, run, at }
+const clipWs = () => (clip ? clip.ids.map(W.byId).filter(Boolean) : []);
+function setClip(mode, ids) { clip = ids.length ? { mode, ids } : null; }
+
+async function paste(d) {
+  const ws = clipWs(); if (!ws.length) { clip = null; return; }
+  if (clip.mode == 'move') {
+    const from = ws.map(w => [w, w.date]);
+    if (ws.every(w => w.date == d)) { clip = null; return; }
+    await W.moveTo(ws, d); clip = null;
+    remember(`Moved ${names(ws)} to ${short(d)}`, () => Promise.all(from.map(([w, at]) => W.moveTo([W.byId(w.id)].filter(Boolean), at))));
+  } else {
+    const made = await W.copyTo(ws, d);
+    remember(`Copied ${names(ws)} to ${short(d)}`, () => Promise.all(made.map(w => W.remove(w.id))));
+  }
+}
+function remember(text, run) { undo = { text, run, at: Date.now() }; toast(text); }
+
+// one exercise: what was logged if anything, otherwise the plan
+const previewLine = (i, w) => {
+  const ex = X.byId(i.ex), cardio = isCardio(ex), did = (i.actual?.[cardio ? 'segs' : 'sets'] || []).filter(a => a.done);
+  const t = did.length ? (cardio ? W.segsText(did) : W.setsText(did, false)) : W.itemText(i, w);
+  return `${did.length ? '<span class="ok">✓</span>' : ''}${esc(ex?.name || 'Removed exercise')}${t ? ` <span class="mut">${esc(t)}</span>` : ''}`;
+};
+// What a workout holds, shown when you hover it in the month.
+function preview(w) {
+  const td = Dt.today(), st = w.completed ? '<span class="ok">✓ Done</span>' : w.date < td ? '<span class="mut">Not logged</span>' : '<span class="mut">Planned</span>';
+  return `<div class="wph" style="--c:${catColor(W.category(w))}"><b>${esc(W.title(w))}</b>${W.whoTag(w)}</div>
+<div class="wpm">${short(w.date)} · ${st}${w.duration_sec ? ` · ⏱ ${Math.round(w.duration_sec / 60)} min` : ''}${w.is_circuit ? ` · Circuit${w.rounds ? ` × ${w.rounds}` : ''}` : ''}</div>
+${evChip(w)}
+${w.items.length ? `<div class="wpi">${w.items.map(i => `<div class="${i.status == 'skipped' ? 'skip' : ''}">${catDot(X.byId(i.ex)?.category)}${previewLine(i, w)}</div>`).join('')}</div>` : '<div class="mut">No exercises yet</div>'}
+${w.notes ? `<div class="wpn">${esc(w.notes)}</div>` : ''}${w.log_notes ? `<div class="wpn">“${esc(w.log_notes)}”</div>` : ''}`;
+}
 
 // ---------- month ----------
 function month(el, m) {
-  cache.set('plan-view', 'month');
+  let sel = new Set();      // workouts picked in this month
+  let hoverDay = null;
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
   const draw = () => {
     const first = m + '-01', start = Dt.mondayOf(first), td = Dt.today();
     const last = Dt.addDays(Dt.addMonths(m, 1) + '-01', -1);
     const days = []; for (let d = start; d <= last || days.length % 7; d = Dt.addDays(d, 1)) days.push(d);
-    el.innerHTML = `<div class="hrow"><h1>Plan</h1>${viewToggle('month', m == td.slice(0, 7) ? Dt.mondayOf(td) : Dt.mondayOf(first))}</div>${loadWarn()}
+    sel = new Set([...sel].filter(id => W.byId(id)));
+    el.innerHTML = `<div class="hrow"><h1>Plan</h1></div>${loadWarn()}
 ${hasOldPlan() ? `<div class="notice"><span>Bring this week's sessions from the old view into the planner?</span><button class="p" data-import>Import</button></div>` : ''}
 <div class="calhead"><a class="btn icon" href="${base}/month/${Dt.addMonths(m, -1)}" aria-label="Previous month">‹</a><h2>${Dt.monthName(m)}</h2><a class="btn icon" href="${base}/month/${Dt.addMonths(m, 1)}" aria-label="Next month">›</a>${m != td.slice(0, 7) ? `<a class="btn sm" href="${base}/month/${td.slice(0, 7)}">Today</a>` : ''}</div>
-<div class="cal">${Dt.DOW.map(d => `<div class="dow">${d}</div>`).join('')}${days.map(d => {
+<div class="cal wcal${clip ? ' pasting' : ''}">${Dt.DOW.map(d => `<div class="dow">${d}</div>`).join('')}${days.map(d => {
       const ws = W.onDate(d);
-      return `<a class="day${d.slice(0, 7) != m ? ' out' : ''}${d == td ? ' today' : ''}" href="${base}/day/${d}"><span class="dn">${+d.slice(8)}</span>${E.onDate(d).map(e => `<span class="pill evp">⚑ ${esc(e.name)}</span>`).join('')}${ws.map(w => `<span class="pill" style="--c:${catColor(W.category(w))}">${W.who() == 'both' && W.personOf(w) == 'her' ? '<i class="pw">H</i>' : ''}${esc(W.title(w))}</span>`).join('')}</a>`;
+      return `<a class="day${d.slice(0, 7) != m ? ' out' : ''}${d == td ? ' today' : ''}" href="${base}/day/${d}" data-d="${d}"><span class="dn">${+d.slice(8)}</span>${E.onDate(d).map(e => `<span class="pill evp">⚑ ${esc(e.name)}</span>`).join('')}${ws.map(w => `<span class="pill${w.completed ? ' done' : ''}${sel.has(w.id) ? ' sel' : ''}${clip?.mode == 'move' && clip.ids.includes(w.id) ? ' cut' : ''}" data-wid="${w.id}" style="--c:${catColor(W.category(w))}">${W.who() == 'both' && W.personOf(w) == 'her' ? '<i class="pw">H</i>' : ''}${esc(W.title(w))}</span>`).join('')}</a>`;
     }).join('')}</div>
-<p class="mut" style="font-size:13px;margin-top:10px">Tap a day to see or add workouts.</p>`;
+<p class="mut small calhint">${matchMedia('(hover: hover)').matches
+      ? `Click a day to open it. Hover a workout to see it, drag it to move it, hold ${mac ? '⌥ Option' : 'Alt'} as you drop to copy it. Click to select, then ${mac ? '⌘C' : 'Ctrl+C'} and ${mac ? '⌘V' : 'Ctrl+V'} over another day.`
+      : 'Tap a day to open it. Press and hold a day to copy or move its workouts, or drag them to another day.'}</p>
+<div class="clipbar" hidden></div>`;
+    drawBar();
   };
-  el.addEventListener('click', async e => {
-    if (!e.target.closest('[data-import]')) return;
-    try { const n = await importOldPlan(); toast(`Imported ${n} workout${n == 1 ? '' : 's'}`); } catch (err) { toast(err.message); }
-  });
-  live(el, draw); draw();
-}
 
-// ---------- week ----------
-function week(el, mon) {
-  cache.set('plan-view', 'week');
-  const draw = () => {
-    const td = Dt.today(), days = Array.from({ length: 7 }, (_, i) => Dt.addDays(mon, i)), sun = days[6];
-    el.innerHTML = `<div class="hrow"><h1>Plan</h1>${viewToggle('week', mon)}</div>${loadWarn()}
-<div class="calhead"><a class="btn icon" href="${base}/week/${Dt.addDays(mon, -7)}" aria-label="Previous week">‹</a><h2>${Dt.fmt(mon, { month: 'short', day: 'numeric' })} – ${Dt.fmt(sun, mon.slice(5, 7) == sun.slice(5, 7) ? { day: 'numeric' } : { month: 'short', day: 'numeric' })}</h2><a class="btn icon" href="${base}/week/${Dt.addDays(mon, 7)}" aria-label="Next week">›</a>${mon != Dt.mondayOf(td) ? `<a class="btn sm" href="${base}/week/${Dt.mondayOf(td)}">Today</a>` : ''}</div>
-${days.map(d => {
-      const ws = W.onDate(d);
-      return `<div class="wday${d == td ? ' today' : ''}"><div class="wdh"><a href="${base}/day/${d}"><b>${Dt.fmt(d, { weekday: 'short' })}</b> ${Dt.fmt(d, { month: 'short', day: 'numeric' })}</a><a class="btn sm" href="${base}/new/${d}">+ Add</a></div>${evBanner(d)}${ws.map(wcard).join('') || '<div class="rest">Rest</div>'}</div>`;
-    }).join('')}
-<div class="actions"><button data-copyweek ${days.some(d => W.onDate(d).length) ? '' : 'disabled'}>Copy this week to next week</button></div>`;
+  // the bar along the bottom: what's selected, what's waiting to be pasted, undo
+  const drawBar = () => {
+    const bar = $('.clipbar', el); if (!bar) return;
+    const ws = [...sel].map(W.byId).filter(Boolean), cw = clipWs();
+    $('.cal', el)?.classList.toggle('pasting', !!cw.length);
+    let html = '';
+    if (cw.length) html = `<span><b>${clip.mode == 'move' ? 'Moving' : 'Copying'} ${esc(names(cw))}.</b> ${matchMedia('(hover: hover)').matches ? 'Click' : 'Tap'} a day to ${clip.mode == 'move' ? 'move it there' : 'paste'}.</span><button class="sm" data-bar="stop">Done</button>`;
+    else if (ws.length) html = `<span><b>${esc(names(ws))}</b> selected</span>${ws.length == 1 ? `<a class="btn sm" href="${base}/w/${ws[0].id}">Open</a>` : ''}<button class="sm" data-bar="copy">Copy</button><button class="sm" data-bar="move">Move</button><button class="sm" data-bar="clear" aria-label="Clear selection">✕</button>`;
+    else if (undo && Date.now() - undo.at < 10000) html = `<span>${esc(undo.text)}</span><button class="sm" data-bar="undo">Undo</button>`;
+    bar.innerHTML = html; bar.hidden = !html;
   };
+
+  const act = async f => { try { await f(); } catch (err) { toast(err.message); } draw(); };
+  const dayAt = (x, y) => document.elementFromPoint(x, y)?.closest('.wcal [data-d]');
+
   el.addEventListener('click', async e => {
-    const b = e.target.closest('[data-copyweek]'); if (!b) return;
-    const ws = W.shown().filter(w => w.date >= mon && w.date <= Dt.addDays(mon, 6));
-    const next = Dt.addDays(mon, 7);
-    const already = W.shown().filter(w => w.date >= next && w.date <= Dt.addDays(next, 6)).length;
-    if (!confirm(`Copy ${ws.length} workout${ws.length == 1 ? '' : 's'} to the week of ${Dt.fmt(next, { month: 'short', day: 'numeric' })}?${already ? `\n\nThat week already has ${already}; they'll be kept.` : ''}`)) return;
-    try { await W.copyMany(ws, 7); location.hash = `${base}/week/${next}`; } catch (err) { toast(err.message); }
+    if (e.target.closest('[data-import]')) {
+      try { const n = await importOldPlan(); toast(`Imported ${n} workout${n == 1 ? '' : 's'}`); } catch (err) { toast(err.message); }
+      return;
+    }
+    const b = e.target.closest('[data-bar]');
+    if (b) {
+      const k = b.dataset.bar;
+      if (k == 'copy' || k == 'move') { setClip(k, [...sel]); sel.clear(); }
+      else if (k == 'clear') sel.clear();
+      else if (k == 'stop') clip = null;
+      else if (k == 'undo' && undo) { const u = undo; undo = null; await act(u.run); toast('Undone'); }
+      return draw();
+    }
+    if (suppressClick) { e.preventDefault(); suppressClick = false; return; }
+    const dayEl = e.target.closest('.wcal [data-d]'); if (!dayEl) return;
+    if (clip) { e.preventDefault(); return act(() => paste(dayEl.dataset.d)); }
+    const pill = e.target.closest('[data-wid]');
+    if (pill) {
+      e.preventDefault();
+      const id = pill.dataset.wid;
+      if (e.shiftKey || e.metaKey || e.ctrlKey) sel.has(id) ? sel.delete(id) : sel.add(id);
+      else sel = sel.size == 1 && sel.has(id) ? new Set() : new Set([id]);
+      hidePop(); draw();
+    }
   });
-  live(el, draw); draw();
+  el.addEventListener('dblclick', e => { const p = e.target.closest('[data-wid]'); if (p) location.hash = `${base}/w/${p.dataset.wid}`; });
+
+  // ---- hover preview (mouse only) ----
+  let pop = null, popT = null;
+  const hidePop = () => { clearTimeout(popT); pop?.remove(); pop = null; };
+  el.addEventListener('pointerover', e => {
+    if (e.pointerType != 'mouse' || drag) return;
+    const d = e.target.closest('.wcal [data-d]'); hoverDay = d?.dataset.d || null;
+    const p = e.target.closest('[data-wid]');
+    if (!p) { if (!e.target.closest('.wpop')) hidePop(); return; }
+    if (pop?.dataset.for == p.dataset.wid) return;
+    hidePop();
+    popT = setTimeout(() => {
+      const w = W.byId(p.dataset.wid); if (!w || drag || !p.isConnected) return;
+      pop = document.createElement('div'); pop.className = 'wpop'; pop.dataset.for = w.id; pop.innerHTML = preview(w);
+      document.body.append(pop);
+      const r = p.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+      let left = r.left, top = r.bottom + 6;
+      if (left + pw > innerWidth - 8) left = innerWidth - pw - 8;
+      if (top + ph > innerHeight - 8) top = Math.max(8, r.top - ph - 6);
+      Object.assign(pop.style, { left: left + 'px', top: top + 'px' });
+    }, 220);
+  });
+  el.addEventListener('pointerleave', hidePop);
+
+  // ---- drag to move (mouse: drag a workout; touch: press and hold a day) ----
+  let drag = null, suppressClick = false;
+  const clearDrop = () => $$('.wcal .drop', el).forEach(x => x.classList.remove('drop'));
+  const startDrag = (ids, x, y, from) => {
+    hidePop();
+    const ws = ids.map(W.byId).filter(Boolean); if (!ws.length) return;
+    const ghost = document.createElement('div'); ghost.className = 'wghost';
+    ghost.innerHTML = ws.map(w => `<span class="pill" style="--c:${catColor(W.category(w))}">${esc(W.title(w))}</span>`).join('');
+    document.body.append(ghost);
+    ids.forEach(id => $(`[data-wid="${id}"]`, el)?.classList.add('lifting'));
+    drag = { ids, from, ghost, target: null };
+    moveDrag(x, y, false);
+  };
+  const moveDrag = (x, y, copy) => {
+    drag.ghost.style.transform = `translate(${x + 12}px,${y + 10}px)`;
+    drag.ghost.classList.toggle('copy', !!copy);
+    clearDrop();
+    const d = dayAt(x, y); drag.target = d && d.dataset.d != drag.from ? d.dataset.d : null;
+    if (drag.target) d.classList.add('drop');
+  };
+  const endDrag = async copy => {
+    const g = drag; drag = null; if (!g) return;
+    g.ghost.remove(); clearDrop(); $$('.lifting', el).forEach(x => x.classList.remove('lifting'));
+    if (!g.target) return;
+    suppressClick = true; setTimeout(() => (suppressClick = false), 0);
+    sel.clear();
+    const keep = clip;
+    clip = { mode: copy ? 'copy' : 'move', ids: g.ids };
+    try { await paste(g.target); } catch (err) { toast(err.message); }
+    clip = keep; draw();
+  };
+
+  // mouse
+  let down = null;
+  el.addEventListener('pointerdown', e => {
+    if (e.pointerType != 'mouse' || e.button != 0) return;
+    const p = e.target.closest('.wcal [data-wid]'); if (!p) return;
+    e.preventDefault(); // no text selection while dragging
+    down = { id: p.dataset.wid, x: e.clientX, y: e.clientY, from: p.closest('[data-d]').dataset.d };
+  });
+  addEventListener('pointermove', onMove);
+  addEventListener('pointerup', onUp);
+  function onMove(e) {
+    if (!el.isConnected) return detach();
+    if (drag && e.pointerType == 'mouse') return moveDrag(e.clientX, e.clientY, e.altKey);
+    if (!down || e.pointerType != 'mouse') return;
+    if (Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5) return;
+    const ids = sel.has(down.id) ? [...sel] : [down.id];
+    startDrag(ids, e.clientX, e.clientY, down.from); down = null;
+  }
+  function onUp(e) {
+    if (!el.isConnected) return detach();
+    down = null;
+    if (drag && e.pointerType == 'mouse') endDrag(e.altKey);
+  }
+
+  // touch: press and hold a day with workouts to pick them up
+  let hold = null;
+  el.addEventListener('touchstart', e => {
+    const dEl = e.target.closest('.wcal [data-d]'); if (!dEl || e.touches.length > 1 || clip) return;
+    const ids = W.onDate(dEl.dataset.d).map(w => w.id); if (!ids.length) return;
+    const t = e.touches[0];
+    hold = { x: t.clientX, y: t.clientY, d: dEl.dataset.d, ids, armed: false, moved: false,
+      timer: setTimeout(() => { hold.armed = true; navigator.vibrate?.(10); dEl.classList.add('held'); }, 420) };
+  }, { passive: true });
+  el.addEventListener('touchmove', e => {
+    if (!hold) return;
+    const t = e.touches[0];
+    if (!hold.armed) { if (Math.hypot(t.clientX - hold.x, t.clientY - hold.y) > 8) { clearTimeout(hold.timer); hold = null; } return; }
+    e.preventDefault(); // holding: drag instead of scrolling
+    if (!drag) startDrag(hold.ids, t.clientX, t.clientY, hold.d);
+    hold.moved = true; moveDrag(t.clientX, t.clientY, false);
+  }, { passive: false });
+  const touchEnd = e => {
+    if (!hold) return;
+    const h = hold; hold = null; clearTimeout(h.timer);
+    $$('.held', el).forEach(x => x.classList.remove('held'));
+    if (!h.armed) return;
+    e.preventDefault(); suppressClick = true; setTimeout(() => (suppressClick = false), 400);
+    if (drag) return endDrag(false);
+    sel = new Set(h.ids); draw(); // held without moving: select that day's workouts
+  };
+  el.addEventListener('touchend', touchEnd);
+  el.addEventListener('touchcancel', touchEnd);
+  el.addEventListener('contextmenu', e => { if (e.target.closest('.wcal') && matchMedia('(hover: none)').matches) e.preventDefault(); });
+
+  // keyboard: copy, cut, paste onto the day under the mouse, undo, escape
+  addEventListener('keydown', onKey);
+  function onKey(e) {
+    if (!el.isConnected) return detach();
+    if (e.target.closest('input,textarea,select')) return;
+    const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
+    if (e.key == 'Escape') { if (drag) { drag.target = null; endDrag(); } sel.clear(); clip = null; hidePop(); draw(); }
+    else if (mod && (k == 'c' || k == 'x') && sel.size) { e.preventDefault(); setClip(k == 'c' ? 'copy' : 'move', [...sel]); sel.clear(); draw(); toast(`${k == 'c' ? 'Copied' : 'Cut'} ${names(clipWs())}. ${mac ? '⌘' : 'Ctrl'}V on a day to paste.`); }
+    else if (mod && k == 'v' && clip && hoverDay) { e.preventDefault(); act(() => paste(hoverDay)); }
+    else if (mod && k == 'z' && undo && !e.shiftKey) { e.preventDefault(); const u = undo; undo = null; act(u.run).then(() => toast('Undone')); }
+  }
+  function detach() { removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('keydown', onKey); hidePop(); drag?.ghost.remove(); drag = null; }
+
+  live(el, () => { if (!drag) draw(); });
+  draw();
 }
 
 // ---------- day ----------
 function day(el, d) {
   const draw = () => {
     const ws = W.onDate(d), mon = Dt.mondayOf(d);
-    el.innerHTML = `<div class="hrow"><a class="back" href="${base}/week/${mon}">‹ Week</a><a class="back" href="${base}/month/${d.slice(0, 7)}">Month ›</a></div>
+    el.innerHTML = `<div class="hrow"><a class="back" href="${base}/month/${d.slice(0, 7)}">‹ ${Dt.fmt(d, { month: 'long' })}</a></div>
 <div class="calhead"><a class="btn icon" href="${base}/day/${Dt.addDays(d, -1)}" aria-label="Previous day">‹</a><h1 style="margin:0">${Dt.fmt(d, { weekday: 'long' })}<small class="mut">${Dt.fmt(d, { month: 'long', day: 'numeric', year: 'numeric' })}</small></h1><a class="btn icon" href="${base}/day/${Dt.addDays(d, 1)}" aria-label="Next day">›</a></div>
 <div class="strip">${Array.from({ length: 7 }, (_, i) => Dt.addDays(mon, i)).map(x => `<a href="${base}/day/${x}" class="${x == d ? 'on' : ''}${x == Dt.today() ? ' today' : ''}"><small>${Dt.fmt(x, { weekday: 'narrow' })}</small>${+x.slice(8)}<i>${W.onDate(x).map(w => `<b style="--c:${catColor(W.category(w))}"></b>`).join('')}</i></a>`).join('')}</div>
-${loadWarn()}${evBanner(d)}${ws.map(wcard).join('') || '<p class="mut">Nothing planned. Rest day, or add a workout.</p>'}
-<div class="two" style="margin-top:16px"><a class="btn p wide" style="margin:0" href="${base}/new/${d}">+ Add workout</a>${ws.length ? `<a class="btn wide" style="margin:0" href="#workout/today/${d}">Log this day</a>` : ''}</div>`;
+${loadWarn()}${clip && clipWs().length ? `<div class="notice"><span>${clip.mode == 'move' ? 'Moving' : 'Copying'} ${esc(names(clipWs()))}.</span><span><button class="p sm" data-pastehere>${clip.mode == 'move' ? 'Move here' : 'Paste here'}</button> <button class="sm" data-stopclip>Done</button></span></div>` : ''}
+${evBanner(d)}${ws.map(wcard).join('') || '<p class="mut">Nothing planned. Rest day, or add a workout.</p>'}
+<div class="two" style="margin-top:16px"><a class="btn p wide" style="margin:0" href="${base}/new/${d}">+ Add workout</a>${ws.length ? `<a class="btn wide" style="margin:0" href="#workout/today/${d}">Log this day</a>` : ''}</div>
+${ws.length > 1 ? `<div class="actions"><button data-clip="copy" data-ids="${ws.map(w => w.id).join(',')}">Copy the whole day</button></div>` : ''}`;
   };
+  el.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.clip) {
+      setClip(b.dataset.clip, b.dataset.ids.split(','));
+      toast(`${b.dataset.clip == 'move' ? 'Pick the day to move it to' : 'Pick a day to paste onto'}`);
+      location.hash = `${base}/month/${d.slice(0, 7)}`;
+    }
+    else if ('pastehere' in b.dataset) { try { await paste(d); } catch (err) { toast(err.message); } draw(); }
+    else if ('stopclip' in b.dataset) { clip = null; draw(); }
+  });
   live(el, draw); draw();
 }
 
@@ -155,6 +350,7 @@ ${P.lastBox(P.lastTime(it.ex, w.date || Dt.today(), w.id, W.personOf(w)), true)}
 
   picker($('.pick', el), {
     placeholder: 'Add exercise…',
+    person: () => W.personOf(w),
     onPick: ex => {
       // start from what you actually did last time; fall back to the last plan
       const lt = P.lastTime(ex.id, w.date, w.id, W.personOf(w)), last = lt ? { sets: lt.did, segs: lt.did } : W.lastPlanFor(ex.id, w.date, W.personOf(w));

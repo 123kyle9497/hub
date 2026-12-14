@@ -114,7 +114,50 @@ export async function remove(id) {
 const dupe = (w, date) => clean({ ...structuredClone(w), id: null, date, sort: undefined,
   items: w.items.map(i => ({ ...structuredClone(i), id: crypto.randomUUID() })) });
 
-export async function copy(w, date) { return save(dupe(w, date)); }
+// A copy is a fresh plan: what was logged stays on the original. An exercise that was
+// only added while logging becomes planned as it was done.
+const planOnly = it => {
+  const x = { ...structuredClone(it), id: crypto.randomUUID() };
+  const did = k => (it.actual?.[k] || []).filter(a => a.done).map(({ done, ...v }) => v);
+  if (it.unplanned) { x.sets = it.sets?.length ? x.sets : did('sets'); x.segs = it.segs?.length ? x.segs : did('segs'); }
+  delete x.actual; delete x.status; delete x.lognote; delete x.unplanned;
+  return x;
+};
+const dupePlan = (w, date) => {
+  const x = { ...structuredClone(w), id: null, date, sort: undefined, completed: false, completed_at: null, log_notes: '', rounds_done: null,
+    items: w.items.filter(i => i.status != 'skipped' || !i.unplanned).map(planOnly) };
+  if ('duration_sec' in x) x.duration_sec = null;
+  return clean(x);
+};
+
+export async function copy(w, date) { return save(dupePlan(w, date)); }
+
+// Several workouts copied onto one date (paste), as plans.
+export async function copyTo(ws, date) {
+  need();
+  if (!ws.length) return [];
+  const rows = [];
+  for (const w of ws) { const r = dupePlan(w, date); r.sort = (rows.at(-1)?.sort ?? Math.max(0, ...onDateAll(date, personOf(w)).map(x => x.sort || 0))) + 1; rows.push(r); }
+  const { data, error } = await ctx.sb.from('workouts').upsert(rows).select();
+  if (error) throw new Error(`Could not copy: ${why(error)}`);
+  put(data); return data;
+}
+
+// Move workouts to another date, keeping everything logged. Shows the move at once.
+export async function moveTo(ws, date) {
+  need();
+  const before = ws.map(w => structuredClone(w));
+  const ids = new Set(ws.map(w => w.id)), top = {};
+  const rows = ws.map(w => {
+    const p = personOf(w);
+    top[p] ??= Math.max(0, ...onDateAll(date, p).filter(x => !ids.has(x.id)).map(x => x.sort || 0));
+    return clean({ ...w, date, sort: w.date == date ? w.sort : ++top[p] });
+  });
+  put(rows);
+  const { data, error } = await ctx.sb.from('workouts').upsert(rows).select();
+  if (error) { put(before); throw new Error(`Could not move: ${why(error)}`); }
+  put(data); return data;
+}
 
 export async function copyMany(ws, dayShift) {
   need();

@@ -178,11 +178,6 @@ button:disabled{opacity:.5;cursor:default}
 .day.today .dn{background:var(--acc);color:var(--accink);border-radius:999px;width:22px;height:22px;display:flex;align-items:center;justify-content:center;padding:0}
 .pill{display:block;font-size:11px;line-height:1.25;padding:2px 5px;border-radius:5px;background:color-mix(in srgb,var(--c) 22%,transparent);color:var(--c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:3px solid var(--c)}
 @media(max-width:600px){.day{min-height:56px}.pill{font-size:0;height:6px;padding:0;border-left:0;background:var(--c);border-radius:3px}}
-.wday{margin:0 0 14px}
-.wdh{display:flex;justify-content:space-between;align-items:center;margin:0 0 6px}
-.wdh a:first-child{color:var(--ink);text-decoration:none}.wdh b{font-weight:600}
-.wday.today .wdh a:first-child{color:var(--acc)}
-.rest{color:var(--mut);font-size:14px;padding:10px 14px;border:1px dashed var(--line);border-radius:12px}
 .wcard{display:block;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:14px;padding:12px 14px;margin-bottom:8px;color:var(--ink);text-decoration:none}
 .wcard:hover{border-color:var(--line3);border-left-color:var(--c)}
 .wct{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
@@ -1295,15 +1290,6 @@ body[data-sec=workout]{--graph:linear-gradient(color-mix(in srgb,var(--slate) 5%
 .restday p b{font-style:normal;font-family:var(--text);font-size:15.5px;color:var(--ink)}
 .agnone,.pd li.none{color:var(--faint)}
 
-/* plan week: a planner's day headings, rest days as a light line */
-.wdh a:first-child{display:flex;align-items:baseline;gap:8px;font:400 19px/1.2 var(--serif)}
-.wdh a:first-child b{font:500 10.5px/1 var(--mono);text-transform:uppercase;letter-spacing:.12em;color:var(--mut)}
-.wday.today .wdh a:first-child,.wday.today .wdh a:first-child b{color:var(--acc)}
-.wday{padding-top:12px;border-top:1px solid var(--rule)}
-.rest{border:0;padding:4px 2px 8px;background:none;color:var(--faint2);font-size:15px}
-.wdh .btn.sm{border-color:transparent;background:none;color:var(--acc)}
-.wdh .btn.sm:hover{border-color:var(--accline);background:var(--accbg)}
-
 /* sidebar */
 @media(min-width:860px){
 nav .nt{transition:color var(--t),background-color var(--t)}
@@ -1333,6 +1319,94 @@ nav .ns.on .nt{font-weight:600}
 /* sheets */
 .sheet h2{font:400 26px/1.15 var(--serif);margin-bottom:10px}
 .sheet .actions{position:sticky;bottom:0;background:var(--sheet);padding-top:12px;margin-top:20px;border-top:1px solid var(--rule)}
+
+/* ---- Workout: smoother planning, library and history ---- */
+/* month planner: hover a workout to preview it, drag to move, paste copies */
+.wcal .pill[data-wid]{cursor:grab;user-select:none;-webkit-user-select:none}
+.wcal .pill.done{box-shadow:inset 0 0 0 0 transparent}
+.wcal .pill.done::before{content:"✓ ";color:var(--good);font-weight:600}
+.wcal .pill.sel{outline:1.5px solid var(--acc);outline-offset:1px;background:color-mix(in srgb,var(--c) 22%,var(--sheet))}
+.wcal .pill.cut,.wcal .pill.lifting{opacity:.4;border-left-style:dashed}
+.wcal .day{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.wcal .day.drop{background:var(--accbg);box-shadow:inset 0 0 0 1.5px var(--acc)}
+.wcal .day.held{background:var(--accbg)}
+.wcal.pasting .day{cursor:copy}
+.wcal.pasting .day:hover{box-shadow:inset 0 0 0 1.5px var(--accline)}
+.calhint{font-size:13px;margin-top:10px}
+.wghost{position:fixed;left:0;top:0;z-index:60;pointer-events:none;display:flex;flex-direction:column;gap:2px;max-width:200px;padding:4px;background:var(--sheet);border:1px solid var(--rule2);border-radius:var(--r);box-shadow:var(--sh2)}
+.wghost .pill{display:block;font-size:12px;height:auto;padding:2px 6px;border-left:2px solid var(--c)}
+.wghost.copy::after{content:"+ copy";font:500 10px/1 var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--acc);padding:3px 2px 1px}
+.wpop{position:fixed;z-index:50;width:290px;max-width:calc(100vw - 16px);padding:12px 14px;background:var(--sheet);border:1px solid var(--rule2);border-radius:var(--r);box-shadow:var(--sh2);font-size:13.5px;line-height:1.45;pointer-events:none;animation:wpop .12s var(--ease)}
+@keyframes wpop{from{opacity:0;transform:translateY(-3px)}}
+.wpop .wph{display:flex;align-items:baseline;gap:6px;border-left:2px solid var(--c);padding-left:8px;margin-left:-14px}
+.wpop .wph b{font:400 17px/1.25 var(--serif)}
+.wpop .wpm{font:500 11px/1.4 var(--mono);color:var(--mut);margin:3px 0 8px;text-transform:uppercase;letter-spacing:.04em}
+.wpop .wpm .ok{color:var(--good)}
+.wpop .wpi>div{display:flex;align-items:baseline;gap:6px;padding:2px 0;border-top:1px dotted var(--rule)}
+.wpop .wpi>div.skip{text-decoration:line-through;opacity:.6}
+.wpop .wpi .mut{margin-left:auto;font:400 11.5px var(--mono);white-space:nowrap}
+.wpop .wpn{margin-top:8px;font-style:italic;color:var(--ink2)}
+.clipbar{position:fixed;z-index:35;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 24px);padding:8px 10px 8px 14px;background:var(--ink);color:var(--paper);border-radius:var(--r);box-shadow:var(--sh2);font-size:14px}
+.clipbar[hidden]{display:none}
+.clipbar b{font-weight:600}
+.wpop .ok{color:var(--good)}
+.clipbar .btn,.clipbar button{background:transparent;color:var(--paper);border-color:color-mix(in srgb,var(--paper) 35%,transparent);box-shadow:none}
+.clipbar .btn:hover,.clipbar button:hover{background:color-mix(in srgb,var(--paper) 12%,transparent)}
+@media(min-width:860px){.clipbar{left:calc(50% + 118px);bottom:24px}}
+@media(max-width:859px){.clipbar{left:12px;right:12px;transform:none;max-width:none;justify-content:flex-start}.clipbar>span{flex:1 1 100%}}
+.wcwrap{position:relative;margin-bottom:8px}.wcwrap .wcard{margin-bottom:0}
+.wcact{display:flex;gap:6px;justify-content:flex-end;margin-top:4px}
+.wcact button{border-color:transparent;background:none;color:var(--acc);box-shadow:none}
+.wcact button:hover{background:var(--accbg)}
+
+/* "last time": one quiet line */
+.lt{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:4px 0 8px;padding:5px 8px;border-left:2px solid var(--rule2);background:var(--sheet2);font-size:13px;line-height:1.4;border-radius:0}
+.lt .ltk{font:500 10px/1 var(--mono);text-transform:uppercase;letter-spacing:.12em;color:var(--mut)}
+.lt .ltd{font:400 11.5px/1 var(--mono);color:var(--mut)}
+.lt .ltv{font:500 12.5px/1.3 var(--mono);color:var(--ink)}
+.lt .ltv i{font-style:normal;margin-left:2px}
+.lt .ltn{color:var(--mut)}.lt .ltn b{color:var(--good);font-weight:600}
+.lt button{margin-left:auto;padding:2px 10px;min-height:0;font-size:12.5px}
+.lt .ltq{flex-basis:100%;font-style:italic;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lt .r-exceeded{color:var(--good)}.lt .r-below{color:var(--bad)}.lt .r-met{color:var(--slate)}
+
+/* exercise picker: recent list and keyboard highlight */
+.pdrop .phd{font:500 10px/1 var(--mono);text-transform:uppercase;letter-spacing:.12em;color:var(--mut);padding:10px 10px 4px}
+.pdrop>button{display:flex;align-items:center;gap:8px}
+.pdrop>button.act{background:var(--accbg)}
+.pdrop>button small{font:400 11.5px var(--mono)}
+
+/* library: order switch, usage on each row, add from search */
+.libtools{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 12px;flex-wrap:wrap}
+.libtools .vt button.btn{font-family:var(--text);cursor:pointer}
+.chips.cats .chip small{font:400 11px var(--mono);color:var(--mut);margin-left:2px}
+.chips.cats .chip.on small{color:inherit;opacity:.75}
+.newq{display:block;width:100%;margin-top:12px;border-style:dashed;background:none;color:var(--acc);box-shadow:none}
+.exmine{margin:14px 0 4px}
+.exmine .lt{margin-top:0}
+.exm{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13.5px;color:var(--mut)}
+.exm b{color:var(--ink);font-weight:600}
+.exm .btn{white-space:nowrap;flex:0 0 auto}
+
+/* history search */
+.hsearch{margin:6px 0 18px}
+.hsearch input{font-size:16px;padding:11px 14px}
+.hsrs{padding-top:2px}
+.hmon{font:500 10.5px/1 var(--mono);text-transform:uppercase;letter-spacing:.12em;color:var(--mut);padding:16px 0 6px;border-bottom:1px solid var(--rule2)}
+.hmon:first-child{padding-top:8px}
+.hsr{display:block;padding:11px 0 11px 10px;border-bottom:1px solid var(--rule);border-left:2px solid var(--c);color:var(--ink);text-decoration:none}
+.hsr:hover{background:var(--accbg)}
+.hsr:last-child{border-bottom:0}
+.hsh{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.hsh b{font:400 17px/1.25 var(--serif)}
+.hsh .ok{color:var(--good)}
+.hsh small{margin-left:auto;font:400 12px var(--mono);color:var(--mut)}
+.hsr .wci{margin-top:4px;font-size:13.5px}
+.hsr .wci>div{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.hsr .wci .mut{font:400 12px var(--mono)}
+.hsn{font-style:italic;font-size:13.5px;margin-top:4px}
+mark{background:color-mix(in srgb,var(--ochre) 32%,transparent);color:inherit;padding:0 1px;border-radius:1px}
+@media (prefers-reduced-motion:reduce){.wpop{animation:none}}
 
 /* Phone: the window never scrolls, only #app does. iPhone Safari can let fixed elements drift
    with a scrolling page; with a still page the tab bar stays put. */

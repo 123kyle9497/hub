@@ -27,7 +27,7 @@ It is used as an iPhone home-screen app (PWA) and on a MacBook Air.
 ## Shipping a change
 1. Edit files. There is no build step: plain ES modules.
 2. If any file is added, or a cached file changes, bump the cache name in `sw.js` (`const C = 'hub-vNN'`, now
-   **hub-v22**) and add new files to `SHELL` (fonts, js, data are all listed there).
+   **hub-v23**) and add new files to `SHELL` (fonts, js, data are all listed there).
 3. Commit to `main` and `git push -q origin main` (retry on network errors).
 4. Verify the deploy: poll `https://hub.ikylec.workers.dev/sw.js` until it contains the new cache name.
    It usually takes about a minute. In this environment plain `sleep` is blocked, so wait with
@@ -51,7 +51,12 @@ It is used as an iPhone home-screen app (PWA) and on a MacBook Air.
   - `sheet()` is the slide-up form used for every add/edit.
 - Budget: `budget.js` (month ledger), `earmarks.js`, `trends.js`.
 - Workout: `workout.js` (tabs + Me/Hers/Both bar) plus these modules:
-  - `today.js` (logging, timer), `plan.js` (month/week/day), `history.js`, `library.js`, `exercises.js`
+  - `today.js` (logging, timer), `plan.js` (month/day; the week view was removed at the user's request, old
+    `plan/week/…` links open the month), `history.js`, `library.js`, `exercises.js`
+  - Plan month: hover a workout for a preview, drag to move (⌥/Alt to copy), click to select then ⌘C/⌘X/⌘V,
+    Undo bar. On a phone: press and hold a day to pick its workouts up. Copies are fresh plans (logs stay behind).
+  - `history.js` has one search box over workouts, exercises, notes and dates. `picker.js` offers recently done
+    exercises with arrow-key navigation. `progress.js` `lastBox()` is the one-line "Last" strip.
   - `workouts.js` (table `workouts`, `person` = me|her), `progress.js`, `events.js`/`eventsview.js`
   - `body.js` (weight/steps in `daily_log`), `timer.js`, `picker.js`
 - Worship: `worship.js` (Bible plan, Westminster Shorter Catechism and Confession from `data/*.json`).

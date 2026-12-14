@@ -21,11 +21,23 @@ export const groupById = id => groups.find(g => g.id == id);
 // exercises in a divider (null = not in any divider), in their dragged order
 export const inGroup = (gid, items = all()) => items.filter(e => (e.group_id || null) == (gid || null)).sort(bySort);
 
+// Words can come in any order and match the start of any word: "squat b" finds "Back squat".
+// Names rank first; description and cues are searched too.
+const words = s => String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 export function search(q = '', cat = '') {
   q = q.trim().toLowerCase();
-  return all()
-    .filter(e => (!cat || e.category == cat) && (!q || e.name.toLowerCase().includes(q)))
-    .sort((a, b) => (q ? (b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q)) : 0) || byName(a, b));
+  const terms = words(q);
+  const score = e => {
+    if (!terms.length) return 1;
+    const n = e.name.toLowerCase(), nw = words(e.name), cw = words(e.category);
+    if (n == q) return 100;
+    const inName = t => nw.some(w => w.startsWith(t)) || n.includes(t);
+    if (terms.every(t => inName(t) || cw.includes(t))) return n.startsWith(q) ? 50 : 20 + terms.filter(t => nw.some(w => w.startsWith(t))).length;
+    const more = words(`${e.description} ${e.cues}`);
+    return terms.every(t => inName(t) || cw.includes(t) || more.some(w => w.startsWith(t))) ? 5 : 0;
+  };
+  return all().filter(e => !cat || e.category == cat).map(e => [e, score(e)]).filter(x => x[1] > 0)
+    .sort((a, b) => b[1] - a[1] || byName(a[0], b[0])).map(x => x[0]);
 }
 
 let lastLoadError = '';
