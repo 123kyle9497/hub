@@ -858,3 +858,12 @@ button.more:hover{border-color:var(--accline);color:var(--acc);background:var(--
 @media(min-width:860px){nav .ns.shut .nsub{visibility:hidden;transition:max-height .3s var(--ease),opacity .2s,margin .3s var(--ease),visibility 0s .3s}}
 .stprog{display:block;height:5px;border-radius:3px;background:var(--s3);overflow:hidden;margin-top:auto}.stprog i{display:block;height:100%;background:var(--c);border-radius:3px}
 .stprog+small{margin-top:4px}
+
+/* Phone: the window never scrolls, only #app does. iPhone Safari can let fixed elements drift
+   with a scrolling page; with a still page the tab bar stays put. */
+@media(max-width:859px){
+:root{padding-bottom:0}
+html,body{height:100%;overflow:hidden}
+#app{height:100%;max-width:none;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;padding-inline:max(16px,calc((100% - 688px) / 2))}
+.timer{top:8px}
+}

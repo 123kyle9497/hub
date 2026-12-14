@@ -121,7 +121,7 @@ function dragToGroup(el) {
   });
   const scroller = () => {
     if (!d) return;
-    if (d.y < 90) scrollBy(0, -10); else if (d.y > innerHeight - 130) scrollBy(0, 10);
+    { const s = d.y < 90 ? -10 : d.y > innerHeight - 130 ? 10 : 0; if (s) { scrollBy(0, s); document.getElementById('app').scrollBy(0, s); } }
     d.raf = requestAnimationFrame(scroller);
   };
   el.addEventListener('pointermove', ev => {

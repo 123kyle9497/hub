@@ -15,6 +15,9 @@ export const safeUrl = u => {
   return /^https?:\/\//i.test(u) ? u : '';
 };
 
+// Back to the top of the page. On a phone the content area scrolls, not the window (see app.css).
+export function toTop() { scrollTo(0, 0); document.getElementById('app')?.scrollTo(0, 0); }
+
 let toastTimer;
 export function toast(msg) {
   let t = $('#toast');

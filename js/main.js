@@ -5,7 +5,7 @@ import * as X from './exercises.js';
 import * as W from './workouts.js';
 import * as E from './events.js';
 import * as Body from './body.js';
-import { $, $$, esc, money, sheet, toast } from './util.js';
+import { $, $$, esc, money, sheet, toast, toTop } from './util.js';
 import budget from './budget.js';
 import workout from './workout.js';
 import worship from './worship.js';
@@ -36,7 +36,7 @@ addEventListener('hashchange', () => {
   const same = location.hash.split('/').slice(0, 2).join('/') == lastHash.split('/').slice(0, 2).join('/') && !location.hash.includes('/edit') && !lastHash.includes('/edit');
   lastHash = location.hash;
   render();
-  if (!same) scrollTo(0, 0);
+  if (!same) toTop();
 });
 
 // Navigation: icon bar at the bottom on a phone; on a wide screen a sidebar listing every page

@@ -3,7 +3,7 @@
 import * as state from './state.js';
 import { ctx, configured } from './db.js';
 import * as Dt from './dates.js';
-import { $, esc, money, num2, sheet, toast } from './util.js';
+import { $, esc, money, num2, sheet, toast, toTop } from './util.js';
 import earmarks, { setupEarmarks, earBal, monthlyFor } from './earmarks.js';
 import trends from './trends.js';
 
@@ -215,7 +215,7 @@ ${latest ? `<button class="more" data-nextmonth>Start ${ML(Dt.addMonths(b.m, 1))
       const copy = l => l.map(x => ({ ...x, id: uid() }));
       const plans = copy(m.plans).map(x => { const it = earmarkList().find(e => e.id == x.ear); return it?.goal ? { ...x, plan: monthlyFor(it, k) } : x; });
       B().months[k] = { pay: m.pay.map(p => ({ id: uid(), name: p.name, amt: p.amt })), lines: copy(m.lines), plans, ev: [] };
-      B().m = k; state.save(); draw(); scrollTo(0, 0);
+      B().m = k; state.save(); draw(); toTop();
     }
   });
 
