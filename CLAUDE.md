@@ -66,13 +66,19 @@ It is used as an iPhone home-screen app (PWA) and on a MacBook Air.
 
 ### Study data (`S.st`); all later fields are optional
 ```
-loads:  [{ id, name, start, end,
-           courses: [{ id, name, desc, prof, meets, color, links: [{ id, title, url }] }],
-           tasks:   [{ id, course, date, title, kind, notes, done, doneAt }] }]
-topics: [{ id, name, books: [{ id, title, author, status: reading|next|done, page, pages, notes }],
-           tasks: [{ id, title, kind, notes, done, doneAt }], log: [{ id, date, text }] }]
+loads:  [{ id, name, start, end, off: [date],            // off = no-class days
+           courses: [{ id, name, desc, prof, meets, color, links: [{ id, title, url }],
+                       days: [0-6, Mon=0], time: 'HH:MM', until: 'HH:MM', weights: { kind: percent } }],
+           tasks:   [{ id, course, date, title, kind, notes, done, doneAt, score, max, rep }] }]  // rep = repeat-series id
+topics: [{ id, name,
+           books: [{ id, title, author, status: reading|next|done, page, pages, notes,
+                     started, finished, rating: 1-5, sessions: [{ id, date, from, to }] }],
+           tasks: [{ id, title, kind, notes, done, doneAt }],
+           log:   [{ id, date, text, kind: note|quote|question|word, book, page, answer, rv }] }]  // rv = last reviewed
 kind: task | reading | assignment | quiz | exam   (missing = task; quiz/exam are highlighted)
 ```
+Pure Study helpers (grades, syllabus parsing, class days, streaks, reading pace) live in `js/studyutil.js`.
+Journal #tags are parsed from the entry text, not stored.
 The default load has the fixed id `spring-2027`.
 
 ## Design system: "Warm Editorial Journal"
@@ -159,4 +165,6 @@ Done and live:
 
 Known limits and ideas the user may raise:
 - On iPhone, tapping the status bar may not scroll to the top (a side effect of the app shell).
-- Ideas not yet built: a Study week planner per course load, grades, and a reading history.
+- Study also has: grades with category weights, class days on the calendar, repeating tasks, syllabus paste,
+  drag-to-reschedule (calendar and This week), journal kinds/tags/search/review, reading sessions and a finished shelf.
+- Ideas not yet built: a Study week planner per course load.

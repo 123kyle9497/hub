@@ -1135,12 +1135,104 @@ body[data-sec=study] .stc{border-left:3px solid var(--c)}
 .st-done .bkt b{color:var(--mut)}
 .tcard .tbook{display:flex;flex-direction:column;gap:4px}.tcard .tbook i{font:italic 400 16px var(--serif)}
 .tcard p.mut{font:italic 400 14.5px/1.45 var(--serif)}
+/* study: grades, class days, rescheduling */
+body[data-sec=study] .kick{display:block;font:500 10.5px/1.3 var(--mono);text-transform:uppercase;letter-spacing:.13em;color:var(--mut);margin:14px 0 6px}
+.kd-score{color:var(--good);border-color:color-mix(in srgb,var(--good) 45%,transparent)}
+.h2row{display:flex;align-items:baseline;justify-content:space-between;gap:12px}.h2row h2{flex:1}
+.qdates{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 12px}.qdates .on{border-color:var(--acc);color:var(--acc)}
+.cal .day .cls{display:flex;gap:3px;margin:-1px 0 2px}.cal .day .cls i{width:6px;height:6px;border-radius:50%;background:var(--c)}
+.cal .day .cls.noc{font:500 9px/1 var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--faint2)}
+.day.drop,.agday.drop{background:var(--accbg);box-shadow:inset 0 0 0 1.5px var(--acc)}
+.dragging{opacity:.45}
+[draggable=true]{cursor:grab}
+.stclasses{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 16px}
+.stclasses a{display:flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--rule2);border-left:3px solid var(--c);background:var(--sheet);border-radius:var(--r-sm);color:var(--ink);text-decoration:none}
+.stclasses small,.stclass{font:500 11.5px var(--mono);color:var(--mut)}
+.stclasses .ghostb{margin-left:auto}
+.stclass{display:flex;align-items:center;gap:6px;margin:0 0 10px}
+.agcls{display:flex;flex-wrap:wrap;gap:6px 12px;margin:2px 0 8px;font-size:13.5px;color:var(--ink2)}
+.agcls span{display:inline-flex;align-items:center;gap:6px}.agcls small{font:500 11px var(--mono);color:var(--mut)}
+.agday.late header .sm{margin-top:6px;align-self:flex-start}
+.dpick,.jkinds,.wpick{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.dpick label,.jkinds label{position:relative}
+.dpick input,.jkinds input{position:absolute;opacity:0;pointer-events:none}
+.dpick span,.jkinds span{display:inline-block;padding:6px 11px;border:1px solid var(--rule2);border-radius:var(--r-sm);font:500 12px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--mut);background:var(--sheet);cursor:pointer}
+.dpick input:checked+span,.jkinds input:checked+span{background:var(--acc);border-color:var(--acc);color:var(--sheet)}
+.dpick input:focus-visible+span,.jkinds input:focus-visible+span{outline:2px solid var(--acc);outline-offset:2px}
+.jkinds.rate span{letter-spacing:0;color:var(--ochredk)}
+.wpick label{display:flex;flex-direction:column;gap:4px;flex:1 1 90px;font:500 10.5px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
+.wpick input{width:100%}
+.gchip{display:flex;flex-direction:column;align-items:center;margin:-4px -4px 0 8px;padding:4px 8px;border:1.5px solid var(--c);border-radius:var(--r-sm);font:400 22px/1 var(--serif);color:var(--c);background:var(--sheet)}
+.gchip small{font:500 10px/1.4 var(--mono);color:var(--mut)}
+.grade{padding-top:6px}
+.gbig{display:flex;align-items:center;gap:16px;padding:8px 0 12px;border-bottom:1.5px solid var(--ink)}
+.gbig b{font:400 54px/1 var(--serif);font-variation-settings:"opsz" 144;color:var(--acc)}
+.gbig span{display:flex;flex-direction:column;font:400 24px/1.2 var(--serif)}.gbig small{font:500 11px var(--mono);color:var(--mut);text-transform:uppercase;letter-spacing:.08em}
+.gcats .row{padding:8px 0;gap:8px}.gcats .row small{font:500 11px var(--mono);color:var(--mut)}
+.ldr{flex:1;min-width:12px;border-bottom:1px dotted var(--rule3);transform:translateY(-4px)}
+.amt{font-family:var(--mono);font-size:14px}
+button.gneed{width:100%;background:none;border:0;border-bottom:1px solid var(--rule);border-radius:0;box-shadow:none;padding:9px 0;text-align:left;font:inherit;color:var(--ink);cursor:pointer}
+.gneed>span:first-child{flex:1;min-width:0}.gneed small{font:500 11.5px var(--mono);color:var(--mut)}
+.gneed:hover>span:first-child{color:var(--acc)}
+.gall summary{cursor:pointer;margin-top:12px;font:500 11px var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--mut)}
+.sylprev .row{padding:6px 0;justify-content:flex-start}.sylprev .row small{flex:0 0 96px}.sylprev .skip{color:var(--faint2);text-decoration:line-through}
+.sylprev .tl{max-height:240px;overflow:auto}
+.sheet code{font:400 12.5px var(--mono);background:var(--sheet2);padding:1px 5px}
+/* study: the learning journal and reading log */
+.journal .jadd .jkinds{margin:0}
+.journal .jadd .addrow select{flex:1 1 auto}.journal .jadd .pg{flex:0 0 64px;width:64px}
+.jtools{display:flex;flex-direction:column;gap:8px;margin:0 0 14px}
+.jtools input[type=search]{width:100%}
+.jseg button small{font:500 10.5px var(--mono);opacity:.7;margin-left:3px}
+.jtags{display:flex;flex-wrap:wrap;gap:4px 10px}
+.jtag{background:none;border:0;box-shadow:none;padding:0;font:500 12.5px var(--mono);color:var(--acc);cursor:pointer;min-height:0}
+.jtag small{color:var(--mut)}.jtag.on{text-decoration:underline;text-underline-offset:3px}
+.jfil{margin:0 0 8px;font-size:14px}
+.jl time{display:flex;flex-direction:column;gap:4px}
+.jl time a{color:var(--mut);text-decoration:none;letter-spacing:.06em}
+.jkind{display:inline-block;align-self:flex-start;padding:0 5px;border:1px solid currentColor;border-radius:2px;font-size:9.5px;color:var(--mut)}
+.jk-question.open .jkind{color:var(--ochredk)}
+.jk-word .jkind{color:var(--slate)}.jk-quote .jkind{color:var(--plum)}
+.jbody{min-width:0}
+.jbody blockquote{margin:0;padding:0 0 0 14px;border-left:2px solid var(--acc);font:italic 400 17.5px/1.6 var(--serif);white-space:pre-wrap;color:var(--ink)}
+.jbody blockquote::before{content:"“"}.jbody blockquote::after{content:"”"}
+.jbody cite{display:block;margin-top:6px;font:500 11px var(--mono);font-style:normal;text-transform:uppercase;letter-spacing:.08em;color:var(--mut)}
+.jword{font:600 19px/1.3 var(--serif);color:var(--acc)}
+.jans{margin-top:8px!important;padding:8px 10px;background:var(--sheet2);font-size:15.5px!important}
+.jans span{font:500 10px var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--good);margin-right:6px}
+.jbody>.sm{margin-top:8px}
+.jl li.jk-quote p::first-letter,.jl li.jk-word p::first-letter,.review .jl li p::first-letter{font-size:inherit;float:none;padding:0;color:inherit}
+.jstats{display:flex;align-items:center;gap:16px;margin:0 0 16px}
+.jstats p{margin:0;font:400 17px/1.35 var(--serif)}.jstats small{font:400 12px var(--text);color:var(--mut)}
+.heat{display:grid;grid-template-rows:repeat(7,9px);grid-auto-flow:column;grid-auto-columns:9px;gap:2px;flex:0 0 auto}
+.heat i{background:var(--paper2);border:1px solid var(--rule)}
+.heat .h1{background:color-mix(in srgb,var(--acc) 35%,var(--sheet))}.heat .h2{background:color-mix(in srgb,var(--acc) 65%,var(--sheet))}.heat .h3{background:var(--acc)}
+.stov .review{--acc:var(--h-personal)}
+.review{border-top:3px solid var(--acc);margin:0 0 20px;padding-top:4px}
+.review .kick{margin-top:8px}
+.review .jl{border-top:0}.review .jl li{grid-template-columns:minmax(0,1fr);gap:4px;border-bottom:0;padding:6px 0 10px}
+.stars{display:block;margin-top:4px;font-size:13px;letter-spacing:1px;color:var(--ochredk)}
+.bkpace{display:block;margin-top:4px;font:400 11.5px var(--mono);color:var(--mut)}
+.bkh{font:400 18px/1.25 var(--serif)}
+.stbook>span:first-child{display:flex;flex-direction:column;flex:1;min-width:0}
+.stbook .mono,.rlog .mono{font:400 11.5px var(--mono);color:var(--mut)}
+.rlog{display:block!important}.rlog .row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;padding:8px 0}
+.stbook>.stars{flex:0 0 auto;display:block}
+body[data-sec=study] .stcard{position:relative}.stcard .gchip{position:absolute;top:12px;right:12px;margin:0}body[data-sec=study] .stcard:has(.gchip)>b{padding-right:60px}
+.rlog i{font:italic 400 15px var(--serif)}
+.sheet .jl li{grid-template-columns:minmax(0,1fr);gap:4px}
+.sheet .fl .jl,.sheet .fl .rlog{text-transform:none;letter-spacing:0;font:400 15px/1.5 var(--text);color:var(--ink);margin-top:6px}
+.sheet .rlog .row{padding:6px 0}
+.jkinds.rate span{font-size:15px;letter-spacing:1px}
 @media(max-width:600px){
 .agday{grid-template-columns:58px minmax(0,1fr);gap:10px}
 .agday header a b{font-size:28px}
 .agday header a small{font-size:9.5px}
 .qadd select{flex:1 1 40%;max-width:none}
-.jl li{grid-template-columns:minmax(0,1fr) auto}.jl time{grid-column:1/-1}
+.jl li{grid-template-columns:minmax(0,1fr) auto}.jl time{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;gap:8px}
+.journal .jadd .addrow{flex-wrap:wrap}.journal .jadd .addrow select{flex:1 1 100%}.journal .jadd .addrow input[type=date]{flex:1 1 auto}
+.shelf .stbook{flex-wrap:wrap}.shelf .stbook>span:first-child{flex:1 1 100%}.shelf .stbook>select{margin-left:auto}
+.jstats{align-items:flex-start}
 .sthead{flex-wrap:wrap}
 }
 
