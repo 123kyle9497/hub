@@ -86,7 +86,7 @@ export default function budget(el, [sub]) {
   sub = ['earmarks', 'trends'].includes(sub) ? sub : 'month';
   el.innerHTML = `<div class="subnav">${[['month', 'Month', '#budget'], ['earmarks', 'Earmarks', '#budget/earmarks'], ['trends', 'Trends', '#budget/trends']].map(([k, n, h]) => `<a href="${h}" class="${k == sub ? 'on' : ''}">${n}</a>`).join('')}</div><div class="sec"></div>`;
   const sec = $('.sec', el);
-  if (!setup()) { sec.innerHTML = `<h1>Budget</h1><p class="mut">${ctx.sb ? 'Syncing your budget…' : 'Connect once to set up the budget.'}</p>`; return; }
+  if (!setup()) { sec.innerHTML = `<h1>Budget</h1><p class="mut${ctx.sb ? ' loading' : ''}">${ctx.sb ? 'Syncing your budget…' : 'Connect once to set up the budget.'}</p>`; return; }
   if (!B().linked) {   // once: plans named like an earmark (e.g. Singing) feed that earmark
     for (const m of Object.values(B().months)) for (const l of m.plans) if (l.ear === undefined) l.ear = earmarkList().find(it => it.name.trim().toLowerCase() == l.name.trim().toLowerCase())?.id || null;
     B().linked = true; state.save();

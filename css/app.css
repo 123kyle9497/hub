@@ -1146,6 +1146,102 @@ body[data-sec=study] .stc{border-left:3px solid var(--c)}
 
 @media(max-width:600px){body[data-sec=budget] .bl{padding-left:44px}}
 
+/* ================= Refinement pass =================
+   States, motion, feedback and a few calmer surfaces. Later rules here win over the layers above. */
+:root{--faint:#A0937D;--faint2:#857966;--t:.18s var(--ease)}
+
+/* motion: pages settle in; everything else moves only a little */
+@keyframes pagein{from{opacity:0;transform:translateY(6px)}}
+@keyframes pop{0%{transform:scale(.82)}55%{transform:scale(1.1)}100%{transform:scale(1)}}
+@keyframes toastin{from{opacity:0;transform:translate(-50%,10px)}}
+@keyframes breathe{50%{opacity:.45}}
+#app>div:first-of-type{animation:pagein .28s var(--ease)}
+.loading{animation:breathe 1.4s ease-in-out infinite;font-family:var(--serif);font-style:italic;font-size:17px}
+#toast:not([hidden]){animation:toastin .22s var(--ease)}
+#toast::before{content:"✓";color:color-mix(in srgb,var(--good) 55%,var(--paper));margin-right:8px;font-weight:700}
+a,button,.btn,.cli,.lrow,.hx,.sess,.stw,.pd,.fg,.day,.pill,.chip,.subnav a,nav a{transition:color var(--t),background-color var(--t),border-color var(--t),box-shadow var(--t),opacity var(--t),transform var(--t)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* completion: one green, everywhere something gets done */
+.cli.on .box,.rd.on .chk,.ls.on .chk,.dot.on{background:var(--good);border-color:var(--good);color:var(--paper)}
+.cli.on .box{font-size:12px}
+.cli.pop.on .box,.rd.on .chk.pop,.ls.on .chk.pop{animation:pop .36s var(--ease)}
+.cli .box{transition:background-color var(--t),border-color var(--t)}
+.cli:hover .box{border-color:var(--good)}
+.rd .chk:hover,.ls .chk:hover{border-color:var(--good);color:color-mix(in srgb,var(--good) 45%,transparent)}
+.cli.on .kd{text-decoration:none;opacity:.55}
+.cli.on span:not(.box) small{text-decoration:none}
+.lw.completed{border-top-color:var(--good)}
+.donebar{font-family:var(--serif);font-style:italic;font-size:18px}
+.li.done .lih b::after{color:var(--good)}
+.r-met,.cdot.r-met{color:var(--slate)}.cdot.r-met{background:var(--slate)}
+
+/* hover and pressed */
+button:active,.btn:active,nav .nt:active{transform:scale(.97)}
+.lrow:hover b,.hx:hover b,.sess:hover b,.stw:hover b,.stch:hover b,.ownh:hover b,.wcard:hover .wct b{color:var(--acc)}
+.lrow .chev,.hx .chev,.stch .chev,.ownh .chev{transition:transform var(--t),color var(--t)}
+.lrow:hover .chev,.hx:hover .chev,.stch:hover .chev,.ownh:hover .chev{transform:translateX(3px);color:var(--acc)}
+.trow .tedit{opacity:.55}.trow:hover .tedit,.trow .tedit:focus-visible{opacity:1}
+.card.stcard:hover,.evc:hover,.wcard:hover{box-shadow:var(--sh2);transform:translateY(-1px)}
+.day:hover .dn{color:var(--acc)}
+.pill:hover{filter:none}
+.chip:hover:not(.on){border-color:var(--ink2)}
+.seg button:hover:not(.on),.radios span:hover{border-color:var(--ink2)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:2px}
+input:focus-visible,select:focus-visible,textarea:focus-visible{outline-offset:0}
+
+/* calmer surfaces: graph paper only where you log sets */
+body[data-sec=workout] .card{background-image:none}
+body[data-sec=workout]{--graph:linear-gradient(color-mix(in srgb,var(--slate) 5%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--slate) 5%,transparent) 1px,transparent 1px)}
+.lnote,.item .note,.lw textarea{background:var(--sheet)!important;border:1px dashed var(--rule2)!important}
+.lnote:focus,.lw textarea:focus{border-style:solid!important}
+.trow.trbig{background:none}
+.trow.trbig .ttl{font-weight:600}
+
+/* empty states: a quiet line in the serif, not a grey sentence */
+.card>p.mut:only-child,.card.tl>p.mut,.wempty,.dvempty,.restday p,.card>p.mut:first-child:last-child{font:italic 400 16.5px/1.5 var(--serif);color:var(--mut);margin:14px 0}
+.restday p b{font-style:normal;font-family:var(--text);font-size:15.5px;color:var(--ink)}
+.agnone,.pd li.none{color:var(--faint)}
+
+/* plan week: a planner's day headings, rest days as a light line */
+.wdh a:first-child{display:flex;align-items:baseline;gap:8px;font:400 19px/1.2 var(--serif)}
+.wdh a:first-child b{font:500 10.5px/1 var(--mono);text-transform:uppercase;letter-spacing:.12em;color:var(--mut)}
+.wday.today .wdh a:first-child,.wday.today .wdh a:first-child b{color:var(--acc)}
+.wday{padding-top:12px;border-top:1px solid var(--rule)}
+.rest{border:0;padding:4px 2px 8px;background:none;color:var(--faint2);font-size:15px}
+.wdh .btn.sm{border-color:transparent;background:none;color:var(--acc)}
+.wdh .btn.sm:hover{border-color:var(--accline);background:var(--accbg)}
+
+/* sidebar */
+@media(min-width:860px){
+nav .nt{transition:color var(--t),background-color var(--t)}
+nav .nt:hover{background:color-mix(in srgb,var(--sheet) 55%,transparent)}
+nav .nsub a{padding:4px 8px;margin-left:-8px;border-radius:var(--r-sm)}
+nav .nsub a:hover{background:color-mix(in srgb,var(--sheet) 55%,transparent)}
+nav .nsub a.on::before{left:-6px}
+nav .ns.shut{padding-bottom:2px}
+nav .ns.shut .nt::after{content:"";flex:1}
+nav .nx:focus-visible{outline-offset:-2px}
+}
+/* phone tab bar: a clear pressed state and room for the home indicator */
+@media(max-width:859px){
+nav .nt{min-height:54px;justify-content:center;-webkit-tap-highlight-color:transparent}
+nav .nt svg{transition:transform var(--t)}
+nav .ns.on .nt svg{transform:translateY(-1px)}
+nav .ns.on .nt{font-weight:600}
+.qadd>button{flex:1 1 100%}
+.wkcol:nth-child(even) small{visibility:hidden}
+.sthead .wknav .btn.sm{order:-1}
+.subnav{scrollbar-width:none}
+.subnav a:last-child{padding-right:18px}
+.calhead h1{font-size:30px}
+}
+@media(max-width:420px){.lead ol{columns:1}.lead li small{font-size:12px}}
+
+/* sheets */
+.sheet h2{font:400 26px/1.15 var(--serif);margin-bottom:10px}
+.sheet .actions{position:sticky;bottom:0;background:var(--sheet);padding-top:12px;margin-top:20px;border-top:1px solid var(--rule)}
+
 /* Phone: the window never scrolls, only #app does. iPhone Safari can let fixed elements drift
    with a scrolling page; with a still page the tab bar stays put. */
 @media(max-width:859px){

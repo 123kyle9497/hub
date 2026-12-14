@@ -12,7 +12,7 @@ export default function library(el, [id, mode]) {
   if (id == 'new') return edit(el, null);
   const ex = X.byId(id);
   if (!ex) {
-    el.innerHTML = `<a class="back" href="${base}">‹ Library</a><p class="mut">Loading…</p>`;
+    el.innerHTML = `<a class="back" href="${base}">‹ Library</a><p class="mut loading">Loading…</p>`;
     const off = X.onChange(() => { off(); if (el.isConnected) library(el, [id, mode]); });
     setTimeout(() => { if (el.isConnected && !X.byId(id)) el.innerHTML = `<a class="back" href="${base}">‹ Library</a><p class="mut">That exercise wasn't found.</p>`; }, 4000);
     return;

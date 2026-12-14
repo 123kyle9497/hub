@@ -47,7 +47,7 @@ export default function study(el, [sub, ...rest]) {
   const personal = sub == 'personal', tab = personal ? 'personal' : ['weber', 'l'].includes(sub) ? 'weber' : 'week';
   el.innerHTML = `<div class="subnav">${[['week', 'This week', base], ['weber', 'Weber State', `${base}/weber`], ['personal', 'Personal', `${base}/personal`]].map(([k, n, h]) => `<a href="${h}" class="${k == tab ? 'on' : ''}">${n}</a>`).join('')}</div><div class="sec"></div>`;
   const sec = $('.sec', el);
-  if (!setup()) { sec.innerHTML = '<p class="mut">Loading…</p>'; return; }
+  if (!setup()) { sec.innerHTML = '<p class="mut loading">Loading…</p>'; return; }
   if (personal) return rest[0] ? topic(sec, rest[0]) : topics(sec);
   if (tab == 'week') return overview(sec, sub == 'w' && Dt.isDate(rest[0]) ? Dt.mondayOf(rest[0]) : Dt.mondayOf(Dt.today()));
   const l = sub == 'l' ? loadById(rest[0]) : pickLoad();

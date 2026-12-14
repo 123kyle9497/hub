@@ -132,6 +132,15 @@ document.addEventListener('click', async e => {
   }, 'Restore');
 });
 addEventListener('online', resync);
+// A small flourish when something is checked off: the page redraws on a tap, so remember which
+// control was tapped and give its new copy a brief pop once it shows as done.
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-tg],[data-read],[data-chk]'); if (!b) return;
+  const a = ['tg', 'read', 'chk'].find(k => k in b.dataset), sel = b.dataset[a] ? `[data-${a}="${CSS.escape(b.dataset[a])}"]` : `[data-${a}]`;
+  const i = $$(sel).indexOf(b);
+  requestAnimationFrame(() => { const n = $$(sel)[i] || $$(sel)[0]; if (n) { n.classList.remove('pop'); void n.offsetWidth; n.classList.add('pop'); } });
+}, true);
+
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 render();

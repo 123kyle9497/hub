@@ -72,7 +72,7 @@ ${ws.map(w => {
 }
 
 function worshipW(td) {
-  if (!Wo.setup()) return `<section class="fs wor" style="--acc:var(--h-worship)">${fh('Worship', '#worship', 'Open')}<p class="mut">Syncing…</p></section>`;
+  if (!Wo.setup()) return `<section class="fs wor" style="--acc:var(--h-worship)">${fh('Worship', '#worship', 'Open')}<p class="mut loading">Syncing…</p></section>`;
   const rs = Wo.readings(td), n = Wo.streak(td), q = Wo.wscQuestion(), c = Wo.wcfNext();
   const left = rs.filter(r => !r.done).length;
   return `<section class="fs wor" style="--acc:var(--h-worship)">${fh('Worship', '#worship', 'Open')}
@@ -121,7 +121,7 @@ function weekW(td, mon) {
       ...ks.map(({ k, c }) => `<li class="ps${k.done ? ' ok' : ''}" style="--c:${ink(c?.color)}"><i></i>${esc(k.title)}</li>`)];
     return `<a href="#workout/today/${d}" class="pd${d == td ? ' today' : ''}${d < td ? ' past' : ''}"><span class="pdh"><small>${Dt.fmt(d, { weekday: 'short' })}</small><b>${+d.slice(8)}</b></span><ul>${items.join('') || '<li class="none">—</li>'}</ul></a>`;
   }).join('')}</div>
-<p class="wfoot"><b>${done.length}</b> of ${plural(ws.length, 'workout')} done${secs ? ` · ${Math.round(secs / 60)} min trained` : ''}${tasks.length ? ` · <b>${tasks.filter(t => t.k.done).length}</b> of ${plural(tasks.length, 'study task')} done` : ''}</p></section>`;
+<p class="wfoot">${ws.length ? `<b>${done.length}</b> of ${plural(ws.length, 'workout')} done` : 'No workouts planned'}${secs ? ` · ${Math.round(secs / 60)} min trained` : ''}${tasks.length ? ` · <b>${tasks.filter(t => t.k.done).length}</b> of ${plural(tasks.length, 'study task')} done` : ''}</p></section>`;
 }
 
 // The budget as a page from a ledger: balances with leaders, then the lines to watch

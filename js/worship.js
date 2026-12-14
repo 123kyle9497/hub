@@ -73,9 +73,9 @@ const known = () => Object.keys(Wd().known).length;
 export default function worship(el, [sub = 'today', ...rest]) {
   const TABS = [['today', 'Today'], ['catechism', 'Catechism'], ['confession', 'Confession'], ['bible', 'Bible']];
   if (!TABS.some(t => t[0] == sub)) sub = 'today';
-  el.innerHTML = `<div class="subnav">${TABS.map(([k, n]) => `<a href="${base}/${k}" class="${k == sub ? 'on' : ''}">${n}</a>`).join('')}</div><div class="sec"><p class="mut">Loading…</p></div>`;
+  el.innerHTML = `<div class="subnav">${TABS.map(([k, n]) => `<a href="${base}/${k}" class="${k == sub ? 'on' : ''}">${n}</a>`).join('')}</div><div class="sec"><p class="mut loading">Loading…</p></div>`;
   const sec = el.querySelector('.sec');
-  if (!setup()) { sec.innerHTML = `<h1>Worship</h1><p class="mut">Syncing…</p>`; return; }
+  if (!setup()) { sec.innerHTML = `<h1>Worship</h1><p class="mut loading">Syncing…</p>`; return; }
   load().then(() => {
     if (!sec.isConnected) return;
     ({ today, catechism, confession, bible })[sub](sec, rest);

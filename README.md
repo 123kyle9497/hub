@@ -1,6 +1,6 @@
 # Hub
 
-A personal/family app (budget + workouts). Static site on Cloudflare Pages, data in Supabase.
+A personal/family app (budget, workouts, worship, study). Static site on Cloudflare, data in Supabase. See CLAUDE.md for the full handoff.
 
 - `index.html` – the app (no build step)
 - `config.js` – Supabase URL and publishable key

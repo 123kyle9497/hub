@@ -105,7 +105,7 @@ function blankSeg() { return { dist: null, pace: '', zone: '', time: '' }; }
 
 function edit(el, orig, id, date, eventId) {
   if (id && !orig) {
-    el.innerHTML = `<a class="back" href="${base}">‹ Plan</a><p class="mut">Loading…</p>`;
+    el.innerHTML = `<a class="back" href="${base}">‹ Plan</a><p class="mut loading">Loading…</p>`;
     const off = W.onChange(() => { off(); if (el.isConnected) plan(el, ['w', id]); });
     setTimeout(() => { if (el.isConnected && !W.byId(id)) el.innerHTML = `<a class="back" href="${base}">‹ Plan</a><p class="mut">That workout wasn't found.</p>`; }, 4000);
     return;
