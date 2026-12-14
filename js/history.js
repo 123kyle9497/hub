@@ -45,10 +45,68 @@ function tally(list) {
   return `<span class="tally">${Object.entries(RES).map(([k, [l, g]]) => n[k] ? `<b class="r-${k}" title="${l}">${g} ${n[k]}</b>` : '').join('')}</span>`;
 }
 
+// ---------- search ----------
+// Every word has to match somewhere in the workout: its name, an exercise, a note, the
+// category, or the date ("dec", "2025", "12/3"). Words match the start of a word.
+const words = s => String(s || '').toLowerCase().split(/[^a-z0-9/]+/).filter(Boolean);
+function hay(w) {
+  const d = Dt.parse(w.date), exs = w.items.map(i => X.byId(i.ex)).filter(Boolean);
+  return words([W.title(w), w.name, w.notes, w.log_notes, W.category(w), w.completed ? 'done' : '', W.personOf(w) == 'her' ? 'hers her' : '',
+    ...exs.map(e => `${e.name} ${e.category}`), ...w.items.map(i => `${i.note || ''} ${i.lognote || ''}`),
+    d.toLocaleDateString('en-US', { month: 'long', weekday: 'long' }), d.toLocaleDateString('en-US', { month: 'short', weekday: 'short' }),
+    w.date, `${d.getMonth() + 1}/${d.getDate()}`, `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`].join(' '));
+}
+const hits = (terms, text) => terms.every(t => words(text).some(x => x.startsWith(t)));
+const mark = (s, terms) => {
+  let h = esc(s);
+  for (const t of terms) if (t.length > 1) h = h.replace(new RegExp(`\\b(${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'), '<mark>$1</mark>');
+  return h;
+};
+
+function results(q, cat, shown) {
+  const terms = words(q), td = Dt.today();
+  const ws = W.shown().filter(w => (!cat || W.category(w) == cat || w.items.some(i => X.byId(i.ex)?.category == cat)))
+    .filter(w => { const h = hay(w); return terms.every(t => h.some(x => x.startsWith(t))); })
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const S = sessions(W.who() == 'both' ? null : W.who());
+  const exs = X.search(q, cat).filter(e => S.has(e.id)).slice(0, 6);
+  let html = '';
+  if (exs.length) html += `<h2>Exercises</h2><div class="card">${exs.map(e => {
+    const l = S.get(e.id).filter(s => s.status == 'done' && s.date <= td), last = l.at(-1);
+    return `<a class="hx" href="${base}/ex/${e.id}">${catDot(e.category)}<span class="hxn"><b>${mark(e.name, terms)}</b><small>${l.length}× done${last ? ` · last ${Dt.fmt(last.date, { month: 'short', day: 'numeric', year: 'numeric' })} · ${esc(last.cardio ? W.segsText(last.done) : W.setsText(last.done, false))}` : ''}</small></span><span class="chev">›</span></a>`;
+  }).join('')}</div>`;
+  html += `<h2>Workouts <small class="mut">${ws.length}</small></h2>`;
+  let month = '';
+  const rows = ws.slice(0, shown).map(w => {
+    const m = w.date.slice(0, 7), headm = m != month ? `<div class="hmon">${Dt.monthName(m)}</div>` : ''; month = m;
+    // the exercises that matched, with what you did (or the plan, if not logged)
+    const its = w.items.filter(i => { const e = X.byId(i.ex); return !terms.length || hits(terms, `${e?.name} ${e?.category} ${i.note || ''} ${i.lognote || ''}`); });
+    const show = (its.length ? its : w.items).slice(0, 4);
+    const line = i => {
+      const e = X.byId(i.ex), cardio = isCardio(e), did = (i.actual?.[cardio ? 'segs' : 'sets'] || []).filter(a => a.done);
+      const t = did.length ? (cardio ? W.segsText(did) : W.setsText(did, false)) : W.itemText(i, w);
+      return `<div>${catDot(e?.category)}${mark(e?.name || 'Removed exercise', terms)}${t ? ` <span class="mut">${esc(t)}</span>` : ''}${i.lognote ? ` <i class="mut">“${mark(i.lognote, terms)}”</i>` : ''}</div>`;
+    };
+    const st = isDone(w) ? '<span class="ok">✓</span>' : w.date > td ? '<span class="rbadge mut">Planned</span>' : '<span class="rbadge mut">Not done</span>';
+    return `${headm}<a class="hsr" href="#workout/today/${w.date}" style="--c:${catColor(W.category(w))}"><div class="hsh"><b>${mark(W.title(w), terms)}</b>${W.whoTag(w)}${st}<small>${Dt.fmt(w.date, { weekday: 'short', month: 'short', day: 'numeric', year: w.date.slice(0, 4) == td.slice(0, 4) ? undefined : 'numeric' })}</small></div>
+<div class="wci">${show.map(line).join('')}${w.items.length > show.length ? `<div class="mut">+ ${w.items.length - show.length} more</div>` : ''}</div>${w.log_notes && hits(terms, w.log_notes) ? `<div class="mut hsn">“${mark(w.log_notes, terms)}”</div>` : ''}</a>`;
+  }).join('');
+  html += rows ? `<div class="card hsrs">${rows}</div>` : `<p class="mut">No workouts match${cat ? ` in ${cat}` : ''}.</p>`;
+  if (ws.length > shown) html += `<button class="more" data-more>Show ${Math.min(30, ws.length - shown)} more</button>`;
+  return html;
+}
+
+let lastQ = '';
 function overview(el) {
   const td = Dt.today(), mon = Dt.mondayOf(td);
-  let range = cache.get('hist-range', '3m'), q = '', more = false;
+  let range = cache.get('hist-range', '3m'), q = lastQ, cat = '', more = false, recentN = 8, found = 30;
+  el.innerHTML = `<h1>History</h1><div class="bar hsearch"><input type="search" id="hq" placeholder="Search workouts, exercises, notes, dates" value="${esc(q)}" autocomplete="off" enterkeyhint="search"></div><div class="hbody"></div>`;
+  const body = el.querySelector('.hbody');
   const draw = () => {
+    if (q.trim()) {
+      body.innerHTML = `<div class="chips rng">${['', ...CATS].map(c => `<button class="chip${c == cat ? ' on' : ''}" data-cat="${c}">${c ? catDot(c) + ' ' : ''}${c || 'All'}</button>`).join('')}</div>${results(q, cat, found)}`;
+      return;
+    }
     const ws = W.shown().filter(w => w.date <= td);
     const done = ws.filter(isDone);
     const count = from => done.filter(w => w.date >= from).length;
@@ -74,19 +132,19 @@ function overview(el) {
       const e = X.byId(ex), inR = l.filter(s => s.status == 'done' && s.date >= from && s.date <= td);
       const last = l.filter(s => s.status == 'done' && s.date <= td).at(-1);
       return { ex, e, inR, last };
-    }).filter(r => r.e && r.inR.length && (!q || r.e.name.toLowerCase().includes(q)))
+    }).filter(r => r.e && r.inR.length)
       .sort((a, b) => b.inR.length - a.inR.length || b.last.date.localeCompare(a.last.date));
+    const recent = done.sort((a, b) => b.date.localeCompare(a.date));
 
-    el.innerHTML = `<h1>History</h1><div class="cols"><div class="c1"><section style="order:1"><div class="tiles">${[['This week', count(mon)], ['This month', count(td.slice(0, 7) + '-01')], ['This year', count(td.slice(0, 4) + '-01-01')], ['All time', done.length]].map(([l, n]) => `<div class="tile"><b>${n}</b><span>${l}</span></div>`).join('')}</div>
+    body.innerHTML = `<div class="cols"><div class="c1"><section style="order:1"><div class="tiles">${[['This week', count(mon)], ['This month', count(td.slice(0, 7) + '-01')], ['This year', count(td.slice(0, 4) + '-01-01')], ['All time', done.length]].map(([l, n]) => `<div class="tile"><b>${n}</b><span>${l}</span></div>`).join('')}</div>
 <p class="mut small">Workouts done.</p>
 <h2>Last 12 weeks</h2>
-<div class="card wkchart"><div class="wkbars">${wk.map(x => `<a href="#workout/plan/week/${x.m}" class="wkcol${x.m == mon ? ' now' : ''}" title="Week of ${Dt.fmt(x.m, { month: 'short', day: 'numeric' })}: ${x.n} done${x.open ? `, ${x.open} not done` : ''}"><span class="wkn">${x.n || ''}</span><span class="stack">${x.open ? `<i class="open" style="height:${x.open / top * 100}%"></i>` : ''}${CATS.filter(c => x.by[c]).reverse().map(c => `<i style="height:${x.by[c] / top * 100}%;--c:${catColor(c)}"></i>`).join('')}</span><small>${Dt.fmt(x.m, { month: 'numeric', day: 'numeric' })}</small></a>`).join('')}</div>
+<div class="card wkchart"><div class="wkbars">${wk.map(x => `<a href="#workout/plan/month/${x.m.slice(0, 7)}" class="wkcol${x.m == mon ? ' now' : ''}" title="Week of ${Dt.fmt(x.m, { month: 'short', day: 'numeric' })}: ${x.n} done${x.open ? `, ${x.open} not done` : ''}"><span class="wkn">${x.n || ''}</span><span class="stack">${x.open ? `<i class="open" style="height:${x.open / top * 100}%"></i>` : ''}${CATS.filter(c => x.by[c]).reverse().map(c => `<i style="height:${x.by[c] / top * 100}%;--c:${catColor(c)}"></i>`).join('')}</span><small>${Dt.fmt(x.m, { month: 'numeric', day: 'numeric' })}</small></a>`).join('')}</div>
 <p class="legend">${CATS.map(c => `<span>${catDot(c)}${c}</span>`).join('')}<span><i class="cdot hollow"></i>Planned, not done</span></p></div>
 </section><section style="order:4"><h2>Exercises</h2>
-<div class="bar"><input type="search" id="hq" placeholder="Search exercises" value="${esc(q)}" autocomplete="off"></div>
 <p class="legend">${Object.entries(RES).map(([k, [l, g]]) => `<span class="r-${k}">${g} ${l}</span>`).join('')}<span class="mut">compared with the plan</span></p>
-<div class="card hxlist">${(more || q ? rows : rows.slice(0, 12)).map(r => `<a class="hx" href="${base}/ex/${r.ex}">${catDot(r.e.category)}<span class="hxn"><b>${esc(r.e.name)}</b><small>${r.inR.length}× · last ${Dt.fmt(r.last.date, { month: 'short', day: 'numeric' })}</small></span>${tally(r.inR)}<span class="chev">›</span></a>`).join('') || `<p class="mut" style="padding:12px 0">${q ? 'No exercises match.' : 'Nothing logged in this range yet.'}</p>`}</div>
-${!more && !q && rows.length > 12 ? `<button class="more" data-more>Show all ${rows.length} exercises</button>` : ''}</section></div>
+<div class="card hxlist">${(more ? rows : rows.slice(0, 12)).map(r => `<a class="hx" href="${base}/ex/${r.ex}">${catDot(r.e.category)}<span class="hxn"><b>${esc(r.e.name)}</b><small>${r.inR.length}× · last ${Dt.fmt(r.last.date, { month: 'short', day: 'numeric' })}</small></span>${tally(r.inR)}<span class="chev">›</span></a>`).join('') || `<p class="mut" style="padding:12px 0">Nothing logged in this range yet.</p>`}</div>
+${!more && rows.length > 12 ? `<button class="more" data-moreex>Show all ${rows.length} exercises</button>` : ''}</section></div>
 <div class="c2"><section style="order:3"><div class="chips rng first">${RANGES.map(([k, l]) => `<button class="chip${k == range ? ' on' : ''}" data-r="${k}">${l}</button>`).join('')}</div>
 <div class="card">
 <div class="row"><span>Kept to plan</span><b>${past.length ? `${kept} of ${past.length} · ${Math.round(kept / past.length * 100)}%` : '—'}</b></div>
@@ -95,15 +153,28 @@ ${(t => t.length ? `<div class="row"><span>Time trained</span><b>${dur(t.reduce(
 ${CATS.filter(c => byCat[c]).map(c => `<div class="row catrow"><span>${catDot(c)}${c}</span><span class="cbar"><i style="width:${byCat[c] / catMax * 100}%;--c:${catColor(c)}"></i></span><b>${byCat[c]}</b></div>`).join('') || '<div class="row"><span class="mut">Nothing done in this range yet.</span></div>'}
 </div></section>
 <section style="order:5"><h2>Recent workouts</h2>
-<div class="card">${done.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8).map(w => `<a class="hx" href="#workout/today/${w.date}">${catDot(W.category(w))}<span class="hxn"><b>${esc(W.title(w))}${W.whoTag(w)}</b><small>${Dt.fmt(w.date, { weekday: 'short', month: 'short', day: 'numeric' })} · ${w.items.length} exercise${w.items.length == 1 ? '' : 's'}${w.duration_sec ? ` · ⏱ ${dur(w.duration_sec)}` : ''}</small></span><span class="chev">›</span></a>`).join('') || '<p class="mut" style="padding:12px 0">No workouts logged yet.</p>'}</div></section></div></div>`;
-    el.querySelector('[data-more]')?.addEventListener('click', () => { more = true; draw(); });
-    el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { range = b.dataset.r; cache.set('hist-range', range); draw(); });
-    const inp = el.querySelector('#hq');
-    inp.oninput = () => { q = inp.value.trim().toLowerCase(); const pos = inp.selectionStart; draw(); const n = el.querySelector('#hq'); n.focus(); n.setSelectionRange(pos, pos); };
+<div class="card">${recent.slice(0, recentN).map(w => `<a class="hx" href="#workout/today/${w.date}">${catDot(W.category(w))}<span class="hxn"><b>${esc(W.title(w))}${W.whoTag(w)}</b><small>${Dt.fmt(w.date, { weekday: 'short', month: 'short', day: 'numeric' })} · ${w.items.length} exercise${w.items.length == 1 ? '' : 's'}${w.duration_sec ? ` · ⏱ ${dur(w.duration_sec)}` : ''}</small></span><span class="chev">›</span></a>`).join('') || '<p class="mut" style="padding:12px 0">No workouts logged yet.</p>'}</div>
+${recent.length > recentN ? `<button class="more" data-morerecent>Show more</button>` : ''}</section></div></div>`;
   };
+  el.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const D = b.dataset;
+    if ('moreex' in D) more = true;
+    else if ('morerecent' in D) recentN += 20;
+    else if ('more' in D) found += 30;
+    else if (D.r) { range = D.r; cache.set('hist-range', range); }
+    else if ('cat' in D) cat = D.cat;
+    else return;
+    draw();
+  });
+  const inp = el.querySelector('#hq');
+  inp.oninput = () => { q = lastQ = inp.value; found = 30; draw(); };
+  inp.onkeydown = e => { if (e.key == 'Escape') { inp.value = q = lastQ = ''; draw(); } };
+  const slash = e => { if (!el.isConnected) return removeEventListener('keydown', slash); if (e.key == '/' && !e.target.closest('input,textarea,select')) { e.preventDefault(); inp.focus(); inp.select(); } };
+  addEventListener('keydown', slash);
   draw();
   const off = [W.onChange(redraw), X.onChange(redraw)];
-  function redraw() { if (!el.isConnected) return off.forEach(f => f()); if (!el.contains(document.activeElement)) draw(); }
+  function redraw() { if (!el.isConnected) return off.forEach(f => f()); draw(); }
 }
 
 function detail(el, id) {
