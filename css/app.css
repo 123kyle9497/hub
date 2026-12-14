@@ -1373,6 +1373,22 @@ nav .ns.on .nt{font-weight:600}
 .clipbar .btn:hover,.clipbar button:hover{background:color-mix(in srgb,var(--paper) 12%,transparent)}
 @media(min-width:860px){.clipbar{left:calc(50% + 118px);bottom:24px}}
 @media(max-width:859px){.clipbar{left:12px;right:12px;transform:none;max-width:none;justify-content:flex-start}.clipbar>span{flex:1 1 100%}}
+.daycard{position:fixed;z-index:45;width:300px;max-width:calc(100vw - 16px);padding:12px 14px 14px;background:var(--sheet);border:1px solid var(--rule2);border-radius:var(--r);box-shadow:var(--sh2);animation:wpop .12s var(--ease)}
+.daycard.bottom{left:8px;right:8px;width:auto;max-width:none;bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+.daycard .dch{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.daycard .dch b{font:400 19px/1.2 var(--serif)}
+.daycard .dch button{border:0;background:none;box-shadow:none;color:var(--mut);padding:4px 8px}
+.daycard .dcev{display:block;color:var(--event);text-decoration:none;font-size:14px;margin-bottom:6px}
+.daycard .dcw{display:flex;align-items:center;gap:8px;padding:8px 0 8px 10px;border-left:2px solid var(--c);border-bottom:1px solid var(--rule);margin-bottom:6px}
+.daycard .dcw a{flex:1;min-width:0;color:var(--ink);text-decoration:none;display:flex;flex-direction:column}
+.daycard .dcw a b{font-weight:600;font-size:15px}.daycard .dcw .ok{color:var(--good)}
+.daycard .dcw small{font:400 11.5px var(--mono);color:var(--mut)}
+.daycard .dcw button{color:var(--bad);border-color:transparent;background:none;box-shadow:none}
+.daycard .dcw button:hover{background:color-mix(in srgb,var(--bad) 10%,transparent)}
+.daycard .btn.wide{display:block;text-align:center;margin:10px 0 0}
+.daycard .dclog{margin-top:6px}
+.wcal .day.picked{background:var(--accbg);box-shadow:inset 0 0 0 1.5px var(--acc)}
+@media (prefers-reduced-motion:reduce){.daycard{animation:none}}
 .wcwrap{position:relative;margin-bottom:8px}.wcwrap .wcard{margin-bottom:0}
 .wcact{display:flex;gap:6px;justify-content:flex-end;margin-top:4px}
 .wcact button{border-color:transparent;background:none;color:var(--acc);box-shadow:none}

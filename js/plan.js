@@ -58,6 +58,12 @@ async function paste(d) {
     remember(`Copied ${names(ws)} to ${short(d)}`, () => Promise.all(made.map(w => W.remove(w.id))));
   }
 }
+async function del(ids) {
+  const ws = ids.map(W.byId).filter(Boolean); if (!ws.length) return;
+  const before = ws.map(w => structuredClone(w));
+  await Promise.all(ws.map(w => W.remove(w.id)));
+  remember(`Deleted ${names(before)}`, () => Promise.all(before.map(w => W.save(w))));
+}
 function remember(text, run) { undo = { text, run, at: Date.now() }; toast(text); }
 
 // one exercise: what was logged if anything, otherwise the plan
@@ -94,8 +100,8 @@ ${hasOldPlan() ? `<div class="notice"><span>Bring this week's sessions from the 
       return `<a class="day${d.slice(0, 7) != m ? ' out' : ''}${d == td ? ' today' : ''}" href="${base}/day/${d}" data-d="${d}"><span class="dn">${+d.slice(8)}</span>${E.onDate(d).map(e => `<span class="pill evp">⚑ ${esc(e.name)}</span>`).join('')}${ws.map(w => `<span class="pill${w.completed ? ' done' : ''}${sel.has(w.id) ? ' sel' : ''}${clip?.mode == 'move' && clip.ids.includes(w.id) ? ' cut' : ''}" data-wid="${w.id}" style="--c:${catColor(W.category(w))}">${W.who() == 'both' && W.personOf(w) == 'her' ? '<i class="pw">H</i>' : ''}${esc(W.title(w))}</span>`).join('')}</a>`;
     }).join('')}</div>
 <p class="mut small calhint">${matchMedia('(hover: hover)').matches
-      ? `Click a day to open it. Hover a workout to see it, drag it to move it, hold ${mac ? '⌥ Option' : 'Alt'} as you drop to copy it. Click to select, then ${mac ? '⌘C' : 'Ctrl+C'} and ${mac ? '⌘V' : 'Ctrl+V'} over another day.`
-      : 'Tap a day to open it. Press and hold a day to copy or move its workouts, or drag them to another day.'}</p>
+      ? `Click a day to add or delete workouts. Hover a workout to see it, drag it to move it, hold ${mac ? '⌥ Option' : 'Alt'} as you drop to copy it. Click a workout to select it, then ${mac ? '⌘C' : 'Ctrl+C'} and ${mac ? '⌘V' : 'Ctrl+V'} over another day, or Delete.`
+      : 'Tap a day to add or delete workouts. Press and hold a day to copy or move its workouts, or drag them to another day.'}</p>
 <div class="clipbar" hidden></div>`;
     drawBar();
   };
@@ -107,7 +113,7 @@ ${hasOldPlan() ? `<div class="notice"><span>Bring this week's sessions from the 
     $('.cal', el)?.classList.toggle('pasting', !!cw.length);
     let html = '';
     if (cw.length) html = `<span><b>${clip.mode == 'move' ? 'Moving' : 'Copying'} ${esc(names(cw))}.</b> ${matchMedia('(hover: hover)').matches ? 'Click' : 'Tap'} a day to ${clip.mode == 'move' ? 'move it there' : 'paste'}.</span><button class="sm" data-bar="stop">Done</button>`;
-    else if (ws.length) html = `<span><b>${esc(names(ws))}</b> selected</span>${ws.length == 1 ? `<a class="btn sm" href="${base}/w/${ws[0].id}">Open</a>` : ''}<button class="sm" data-bar="copy">Copy</button><button class="sm" data-bar="move">Move</button><button class="sm" data-bar="clear" aria-label="Clear selection">✕</button>`;
+    else if (ws.length) html = `<span><b>${esc(names(ws))}</b> selected</span>${ws.length == 1 ? `<a class="btn sm" href="${base}/w/${ws[0].id}">Open</a>` : ''}<button class="sm" data-bar="copy">Copy</button><button class="sm" data-bar="move">Move</button><button class="sm" data-bar="del">Delete</button><button class="sm" data-bar="clear" aria-label="Clear selection">✕</button>`;
     else if (undo && Date.now() - undo.at < 10000) html = `<span>${esc(undo.text)}</span><button class="sm" data-bar="undo">Undo</button>`;
     bar.innerHTML = html; bar.hidden = !html;
   };
@@ -125,6 +131,7 @@ ${hasOldPlan() ? `<div class="notice"><span>Bring this week's sessions from the 
       const k = b.dataset.bar;
       if (k == 'copy' || k == 'move') { setClip(k, [...sel]); sel.clear(); }
       else if (k == 'clear') sel.clear();
+      else if (k == 'del') { const ids = [...sel]; sel.clear(); await act(() => del(ids)); }
       else if (k == 'stop') clip = null;
       else if (k == 'undo' && undo) { const u = undo; undo = null; await act(u.run); toast('Undone'); }
       return draw();
@@ -133,6 +140,7 @@ ${hasOldPlan() ? `<div class="notice"><span>Bring this week's sessions from the 
     const dayEl = e.target.closest('.wcal [data-d]'); if (!dayEl) return;
     if (clip) { e.preventDefault(); return act(() => paste(dayEl.dataset.d)); }
     const pill = e.target.closest('[data-wid]');
+    if (!pill || !matchMedia('(hover: hover)').matches) { e.preventDefault(); hidePop(); return openDay(dayEl); }
     if (pill) {
       e.preventDefault();
       const id = pill.dataset.wid;
@@ -142,6 +150,37 @@ ${hasOldPlan() ? `<div class="notice"><span>Bring this week's sessions from the 
     }
   });
   el.addEventListener('dblclick', e => { const p = e.target.closest('[data-wid]'); if (p) location.hash = `${base}/w/${p.dataset.wid}`; });
+
+  // ---- clicking a day: a small card with its workouts, Add workout, and Delete ----
+  let dcard = null;
+  const closeDay = () => { dcard?.remove(); dcard = null; $$('.wcal .picked', el).forEach(x => x.classList.remove('picked')); };
+  const openDay = dayEl => {
+    const d = dayEl.dataset.d; closeDay();
+    const fill = () => {
+      const ws = W.onDate(d);
+      dcard.innerHTML = `<div class="dch"><b>${Dt.fmt(d, { weekday: 'long', month: 'short', day: 'numeric' })}</b><button class="sm" data-dc="close" aria-label="Close">✕</button></div>
+${E.onDate(d).map(e => `<a class="dcev" href="#workout/events/e/${e.id}">⚑ ${esc(e.name)}</a>`).join('')}
+${ws.map(w => `<div class="dcw" style="--c:${catColor(W.category(w))}"><a href="${base}/w/${w.id}"><b>${w.completed ? '<span class="ok">✓</span> ' : ''}${esc(W.title(w))}</b>${W.whoTag(w)}<small>${w.items.length} exercise${w.items.length == 1 ? '' : 's'}</small></a><button class="sm" data-dcdel="${w.id}" aria-label="Delete ${esc(W.title(w))}">Delete</button></div>`).join('')}
+<a class="btn p wide" href="${base}/new/${d}">+ Add workout</a>${ws.length ? `<a class="btn wide dclog" href="#workout/today/${d}">Log this day</a>` : ''}`;
+    };
+    dcard = document.createElement('div'); dcard.className = 'daycard'; fill();
+    dcard.addEventListener('click', async e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.dc == 'close') return closeDay();
+      if (b.dataset.dcdel) { await act(() => del([b.dataset.dcdel])); if (dcard) fill(); }
+    });
+    document.body.append(dcard); dayEl.classList.add('picked');
+    if (matchMedia('(min-width: 600px)').matches) {
+      const r = dayEl.getBoundingClientRect(), cw = dcard.offsetWidth, ch = dcard.offsetHeight;
+      let left = r.left, top = r.bottom + 4;
+      if (left + cw > innerWidth - 8) left = innerWidth - cw - 8;
+      if (top + ch > innerHeight - 8) top = Math.max(8, r.top - ch - 4);
+      Object.assign(dcard.style, { left: left + 'px', top: top + 'px' });
+    } else dcard.classList.add('bottom');
+  };
+  const outside = e => { if (!el.isConnected) { closeDay(); return removeEventListener('pointerdown', outside, true); } if (dcard && !dcard.contains(e.target) && !e.target.closest('.wcal [data-d]')) closeDay(); };
+  addEventListener('pointerdown', outside, true);
+  addEventListener('hashchange', closeDay, { once: true });
 
   // ---- hover preview (mouse only) ----
   let pop = null, popT = null;
@@ -258,12 +297,13 @@ ${hasOldPlan() ? `<div class="notice"><span>Bring this week's sessions from the 
     if (!el.isConnected) return detach();
     if (e.target.closest('input,textarea,select')) return;
     const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
-    if (e.key == 'Escape') { if (drag) { drag.target = null; endDrag(); } sel.clear(); clip = null; hidePop(); draw(); }
+    if (e.key == 'Escape') { if (drag) { drag.target = null; endDrag(); } sel.clear(); clip = null; hidePop(); closeDay(); draw(); }
     else if (mod && (k == 'c' || k == 'x') && sel.size) { e.preventDefault(); setClip(k == 'c' ? 'copy' : 'move', [...sel]); sel.clear(); draw(); toast(`${k == 'c' ? 'Copied' : 'Cut'} ${names(clipWs())}. ${mac ? '⌘' : 'Ctrl'}V on a day to paste.`); }
+    else if ((e.key == 'Delete' || e.key == 'Backspace') && sel.size) { e.preventDefault(); const ids = [...sel]; sel.clear(); act(() => del(ids)); }
     else if (mod && k == 'v' && clip && hoverDay) { e.preventDefault(); act(() => paste(hoverDay)); }
     else if (mod && k == 'z' && undo && !e.shiftKey) { e.preventDefault(); const u = undo; undo = null; act(u.run).then(() => toast('Undone')); }
   }
-  function detach() { removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('keydown', onKey); hidePop(); drag?.ghost.remove(); drag = null; }
+  function detach() { removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('keydown', onKey); hidePop(); closeDay(); drag?.ghost.remove(); drag = null; }
 
   live(el, () => { if (!drag) draw(); });
   draw();

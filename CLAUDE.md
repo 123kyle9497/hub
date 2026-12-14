@@ -27,7 +27,7 @@ It is used as an iPhone home-screen app (PWA) and on a MacBook Air.
 ## Shipping a change
 1. Edit files. There is no build step: plain ES modules.
 2. If any file is added, or a cached file changes, bump the cache name in `sw.js` (`const C = 'hub-vNN'`, now
-   **hub-v25**) and add new files to `SHELL` (fonts, js, data are all listed there).
+   **hub-v26**) and add new files to `SHELL` (fonts, js, data are all listed there).
 3. Commit to `main` and `git push -q origin main` (retry on network errors).
 4. Verify the deploy: poll `https://hub.ikylec.workers.dev/sw.js` until it contains the new cache name.
    It usually takes about a minute. In this environment plain `sleep` is blocked, so wait with
@@ -54,7 +54,8 @@ It is used as an iPhone home-screen app (PWA) and on a MacBook Air.
   - `today.js` (logging, timer), `plan.js` (month/day; the week view was removed at the user's request, old
     `plan/week/…` links open the month), `history.js`, `library.js`, `exercises.js`
   - Plan month: hover a workout for a preview, drag to move (⌥/Alt to copy), click to select then ⌘C/⌘X/⌘V,
-    Undo bar. On a phone: press and hold a day to pick its workouts up. Copies are fresh plans (logs stay behind).
+    Undo bar. Clicking a day opens a small card (its workouts with Delete, + Add workout) instead of a page;
+    Delete/Backspace deletes selected workouts (with Undo). On a phone: press and hold a day to pick its workouts up. Copies are fresh plans (logs stay behind).
   - `history.js` has one search box over workouts, exercises, notes and dates. `picker.js` offers recently done
     exercises with arrow-key navigation. `progress.js` `lastBox()` is the one-line "Last" strip.
   - `workouts.js` (table `workouts`, `person` = me|her), `progress.js`, `events.js`/`eventsview.js`
