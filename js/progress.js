@@ -121,16 +121,22 @@ export function lastTime(exId, date, skip, person = 'me') {
   const did = s.cardio ? s.done.map(x => ({ dist: num(x.dist), pace: x.pace || '', zone: x.zone || '', time: x.time || '' })) : s.done.map(x => ({ reps: num(x.reps), weight: num(x.weight), bw: !!x.bw, hold: num(x.hold) }));
   return { s, did, date: s.date, days: Math.round((Dt.parse(date) - Dt.parse(s.date)) / 864e5), notes, ...suggest(s) };
 }
-const RES = { exceeded: '▲ Beat plan', met: '● Met plan', below: '▼ Under plan', extra: 'Added' };
-// The "last time" box shown in Today and the planner.
-export function lastBox(lt, use) {
+const RES = { exceeded: ['▲', 'Beat the plan'], met: ['●', 'Met the plan'], below: ['▼', 'Under the plan'], extra: ['+', 'Added on the day'] };
+// The one-line "last time" strip shown in Today and the planner:
+//   LAST  Dec 3 · 2 wk   3 × 5 @ 225 ▲   Next +5 lb  [Use]
+// mode true (planner): Use puts next time's targets in the plan.
+// mode 'log' (Today):  Same puts last time's numbers into the empty boxes.
+export function lastBox(lt, mode) {
   if (!lt) return '';
   const txt = sets => lt.s.cardio ? W.segsText(sets) : W.setsText(sets, false);
-  const step = txt(lt.s.cardio ? lt.segs : lt.sets), did = txt(lt.did);
-  return `<div class="lt"><div class="lth"><span>Last time · ${Dt.fmt(lt.date, { month: 'short', day: 'numeric' })} · ${ago(lt.days)}</span>${lt.s.result ? `<span class="r-${lt.s.result}">${RES[lt.s.result]}</span>` : ''}</div>
-<div>${esc(did || 'Done')}</div>${lt.notes.length ? `<div class="ltn">“${esc(lt.notes.join(' · '))}”</div>` : ''}
-<div class="lts"><span>Next: <b>${esc(lt.tip)}</b>${step && step != did ? ` · ${esc(step)}` : ''}</span>${use && step && step != did ? `<button type="button" class="sm" data-usesug>Use</button>` : ''}</div></div>`;
+  const step = txt(lt.s.cardio ? lt.segs : lt.sets), did = txt(lt.did) || 'Done';
+  const r = RES[lt.s.result];
+  const btn = mode === 'log' ? `<button type="button" class="sm" data-uselast title="Fill in ${esc(did)}">Same</button>`
+    : mode && step && step != did ? `<button type="button" class="sm" data-usesug title="Plan ${esc(step)}">Use</button>` : '';
+  return `<div class="lt" title="${esc(`Last time, ${Dt.fmt(lt.date, { weekday: 'short', month: 'short', day: 'numeric' })}: ${did}${r ? ` (${r[1].toLowerCase()})` : ''}. Next: ${lt.tip}${step && step != did ? ` (${step})` : ''}`)}">
+<span class="ltk">Last</span><span class="ltd">${Dt.fmt(lt.date, { month: 'short', day: 'numeric' })} · ${agoShort(lt.days)}</span><b class="ltv">${esc(did)}${r ? ` <i class="r-${lt.s.result}">${r[0]}</i>` : ''}</b><span class="ltn">Next <b>${esc(lt.tip)}</b></span>${btn}${lt.notes.length ? `<span class="ltq">“${esc(lt.notes.join(' · '))}”</span>` : ''}</div>`;
 }
+const agoShort = n => n <= 0 ? 'today' : n == 1 ? '1 day' : n < 14 ? `${n} days` : n < 60 ? `${Math.round(n / 7)} wk` : `${Math.round(n / 30)} mo`;
 export const ago = n => n <= 0 ? 'today' : n == 1 ? 'yesterday' : n < 14 ? `${n} days ago` : n < 60 ? `${Math.round(n / 7)} weeks ago` : `${Math.round(n / 30)} months ago`;
 
 // Next time: repeat if you came in under; otherwise step up.
@@ -142,23 +148,23 @@ export const ago = n => n <= 0 ? 'today' : n == 1 ? 'yesterday' : n < 14 ? `${n}
 export function suggest(s) {
   if (s.cardio) {
     const segs = (s.plan.length ? s.plan : s.done).map(x => ({ dist: num(x.dist), dmax: num(x.dmax), pace: x.pace || '', zone: x.zone || '', time: x.time || '' }));
-    return { sets: null, segs, tip: s.result == 'below' ? 'Came in under last time: same again' : 'Same as last time' };
+    return { sets: null, segs, tip: s.result == 'below' ? 'same again' : 'same distance' };
   }
   const did = s.done, plan = (s.plan.length ? s.plan : did).map(clone);
-  if (s.result == 'below') return { sets: plan, tip: 'Came in under plan last time: same again' };
+  if (s.result == 'below') return { sets: plan, tip: 'same again' };
   // carry over a heavier weight you actually used
   plan.forEach((p, j) => { const a = did[j] || did.at(-1) || {}, aw = num(a.weight); if (aw > (p.weight || 0) && !(p.wmax && aw <= p.wmax)) { p.weight = aw; p.wmax = null; } });
   const hasReps = plan.some(p => p.reps), weighted = plan.some(p => p.weight > 0);
-  if (!hasReps && plan.some(p => p.hold)) return { sets: plan.map(p => ({ ...p, hold: p.hold ? p.hold + 5 : p.hold })), tip: '+5 seconds' };
-  if (!hasReps) return { sets: plan, tip: 'Same as last time' };
+  if (!hasReps && plan.some(p => p.hold)) return { sets: plan.map(p => ({ ...p, hold: p.hold ? p.hold + 5 : p.hold })), tip: '+5 s' };
+  if (!hasReps) return { sets: plan, tip: 'same again' };
   const range = plan.some(p => p.rmax);
   const top = plan.every((p, j) => { const a = did[j]; return a && num(a.reps) >= (p.rmax || p.reps || 0); });
   if (range && !top) {
     const best = max(did.map(a => num(a.reps)).filter(Boolean)) || 0;
-    return { sets: plan, tip: `Same weight, aim for ${Math.min(best + 1, max(plan.map(p => p.rmax || p.reps)))} reps` };
+    return { sets: plan, tip: `${Math.min(best + 1, max(plan.map(p => p.rmax || p.reps)))} reps` };
   }
   if (weighted && !plan.every(p => p.bw && !p.weight)) {
-    return { sets: plan.map(p => p.weight > 0 ? { ...p, weight: p.weight + INC, wmax: p.wmax ? p.wmax + INC : null } : p), tip: `+${INC} lb${range ? ', back to ' + plan[0].reps + ' reps' : ''}` };
+    return { sets: plan.map(p => p.weight > 0 ? { ...p, weight: p.weight + INC, wmax: p.wmax ? p.wmax + INC : null } : p), tip: `+${INC} lb${range ? ', ' + plan[0].reps + ' reps' : ''}` };
   }
   return { sets: plan.map(p => ({ ...p, reps: p.reps ? p.reps + 1 : p.reps, rmax: p.rmax ? p.rmax + 1 : p.rmax })), tip: '+1 rep' };
 }

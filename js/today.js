@@ -82,7 +82,7 @@ ${w.completed ? `<div class="donebar"><span>✓ Completed</span><button class="s
 <div class="lih">${catDot(ex?.category)}<b>${esc(ex?.name || 'Removed exercise')}</b>${it.unplanned ? '<small class="tag">added</small>' : ''}<span class="mut pt">${esc(planText)}</span></div>
 ${pr ? `<div class="prb">🏆 New record! ${esc(P.prText(pr))}</div>` : ''}
 ${it.note ? `<p class="mut plannote">${esc(it.note)}</p>` : ''}
-${st == 'skipped' || w.completed ? '' : P.lastBox(P.lastTime(it.ex, d, w.id, W.personOf(w)))}
+${st == 'skipped' || w.completed ? '' : P.lastBox(P.lastTime(it.ex, d, w.id, W.personOf(w)), 'log')}
 ${st == 'skipped' ? '' : rows}
 <div class="liact">${st == 'skipped' ? '' : `<button class="sm" data-all>✓ All as planned</button>`}<button class="sm" data-skip>${st == 'skipped' ? 'Undo skip' : 'Skip'}</button>${st == 'skipped' || w.is_circuit ? '' : `<button class="sm" data-addset>+ ${cardio ? 'Segment' : 'Set'}</button>`}</div>
 <input class="t lnote" data-inote placeholder="Note" value="${esc(it.lognote || '')}">
@@ -93,6 +93,7 @@ ${st == 'skipped' ? '' : rows}
     const host = el.querySelector(`[data-pick="${w.id}"]`); if (!host) return;
     picker(host, {
       placeholder: '+ Add an exercise you did',
+      person: W.personOf(w),
       onPick: ex => {
         const x = W.byId(w.id);
         const lt = P.lastTime(ex.id, d, x.id, W.personOf(x)), prev = lt?.did.map(v => ({ ...v, done: false }));
@@ -153,7 +154,16 @@ ${st == 'skipped' ? '' : rows}
     }
     else if ('all' in D) {
       it.status = null;
-      r.act.forEach((a, k) => { if (!a.done) Object.assign(a, r.cardio ? segFromPlan(r.plan[k]) : fromPlan(r.plan[k])); });
+      r.act.forEach((a, k) => { if (!a.done) Object.assign(a, r.cardio ? segFromPlan(r.plan[k]) : fromPlan(r.plan[k]), Object.fromEntries(Object.entries(a).filter(([f, v]) => v !== null && v !== '' && f != 'bw' && f != 'done'))); });
+    }
+    else if ('uselast' in D) {
+      // last time's numbers go into empty boxes; tick each set as you do it
+      const lt = P.lastTime(it.ex, d, w.id, W.personOf(w)); if (!lt) return;
+      lt.did.forEach((v, k) => {
+        if (!r.act[k]) r.act.push(r.cardio ? blankSeg() : blankSet());
+        const a = r.act[k];
+        for (const [f, x] of Object.entries(v)) if (x != null && x !== '' && x !== false && (a[f] == null || a[f] === '' || a[f] === false)) a[f] = x;
+      });
     }
     else if ('skip' in D) it.status = it.status == 'skipped' ? null : 'skipped';
     else if ('addset' in D) r.act.push(r.cardio ? blankSeg() : blankSet());

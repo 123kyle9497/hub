@@ -2,6 +2,8 @@ import * as X from './exercises.js';
 import * as W from './workouts.js';
 import { picker } from './picker.js';
 import { cache } from './db.js';
+import * as Dt from './dates.js';
+import * as P from './progress.js';
 import { $, $$, esc, CATS, catDot, catBadge, catColor, safeUrl, toast, lightbox } from './util.js';
 
 const base = '#workout/library';
@@ -34,43 +36,85 @@ async function fillPhotos(root) {
 const collapsed = new Set(cache.get('exg-collapsed', []));
 const saveCollapsed = () => cache.set('exg-collapsed', [...collapsed]);
 
-function list(el) {
-  el.innerHTML = `<div class="hrow"><h1>Exercise library</h1><a class="btn p" href="${base}/new">+ New</a></div>
-<div class="bar"><input class="search" type="search" placeholder="Search exercises" value="${esc(filt.q)}" style="margin:0"><button data-newdiv>+ Divider</button></div>
-<div class="lerr"></div><div class="chips cats"></div><div class="items"></div>`;
-  const row = e => `<a class="lrow" href="${base}/${e.id}" data-ex="${e.id}">${catDot(e.category)}<span><b>${esc(e.name)}</b><small>${e.category}</small></span>${e.images.length ? `<img data-path="${esc(e.images[0])}" alt="">` : ''}<span class="grip" title="Drag to move" aria-label="Drag to move">⠿</span></a>`;
-  const draw = () => {
-    const filtering = !!(filt.q.trim() || filt.cat);
-    $('.cats', el).innerHTML = ['', ...CATS].map(c => `<button class="chip${filt.cat == c ? ' on' : ''}" data-cat="${c}">${c ? catDot(c) + ' ' : ''}${c || 'All'}</button>`).join('');
-    $('.lerr', el).innerHTML = X.loadError() ? `<div class="warn">Couldn't load your library from the database: ${esc(X.loadError())}</div>` : '';
-    const items = X.search(filt.q, filt.cat), groups = X.allGroups();
-    if (!X.all().length && !groups.length) { $('.items', el).innerHTML = '<p class="mut">No exercises yet. Tap + New to add one.</p>'; return; }
-    const loose = X.inGroup(null, items);
-    let html = '';
-    if (loose.length || (groups.length && !filtering)) {
-      html += groups.length ? `<div class="dv" data-gh=""><span class="dvn mut">Not in a divider</span></div>` : '';
-      html += `<div class="card dvb" data-gb="">${loose.map(row).join('') || '<p class="mut dvempty">Drag exercises here</p>'}</div>`;
+const SORTS = [['div', 'Dividers'], ['recent', 'Recent'], ['used', 'Most used'], ['az', 'A–Z']];
+
+// how often and how lately each exercise was in a workout up to today (for whoever is showing)
+function usage() {
+  const td = Dt.today(), u = new Map();
+  for (const w of W.shown()) {
+    if (w.date > td || !P.isDone(w)) continue;
+    for (const ex of new Set((w.items || []).filter(i => i.status != 'skipped').map(i => i.ex))) {
+      const x = u.get(ex) || { n: 0, last: '' };
+      x.n++; if (w.date > x.last) x.last = w.date;
+      u.set(ex, x);
     }
-    for (const g of groups) {
-      const ex = X.inGroup(g.id, items);
-      if (filtering && !ex.length) continue;
-      const shut = collapsed.has(g.id) && !filtering;
-      html += `<div class="dv${shut ? ' shut' : ''}" data-gh="${g.id}"><button class="dvt" data-tog="${g.id}"><span class="caret">▾</span><span class="dvn">${esc(g.name)}</span><small>${ex.length}</small></button><button class="dvm" data-gmenu="${g.id}" aria-label="Divider options">⋯</button></div>`;
-      html += `<div class="card dvb" data-gb="${g.id}"${shut ? ' hidden' : ''}>${ex.map(row).join('') || '<p class="mut dvempty">Drag exercises here</p>'}</div>`;
+  }
+  return u;
+}
+
+function list(el) {
+  let sort = cache.get('lib-sort', 'div');
+  el.innerHTML = `<div class="hrow"><h1>Exercise library</h1><a class="btn p" href="${base}/new">+ New</a></div>
+<div class="bar"><input class="search" type="search" placeholder="Search name, cue or category" value="${esc(filt.q)}" style="margin:0" enterkeyhint="go"><button data-newdiv>+ Divider</button></div>
+<div class="lerr"></div><div class="chips cats"></div><div class="libtools"></div><div class="items"></div>`;
+  const draw = () => {
+    const filtering = !!(filt.q.trim() || filt.cat), U = usage();
+    const meta = e => { const x = U.get(e.id); return `${e.category}${x ? ` · ${x.n}× · last ${Dt.fmt(x.last, { month: 'short', day: 'numeric', year: x.last.slice(0, 4) == Dt.today().slice(0, 4) ? undefined : 'numeric' })}` : ' · not done yet'}`; };
+    const row = (e, drag) => `<a class="lrow" href="${base}/${e.id}" data-ex="${e.id}">${catDot(e.category)}<span><b>${esc(e.name)}</b><small>${esc(meta(e))}</small></span>${e.images.length ? `<img data-path="${esc(e.images[0])}" alt="">` : ''}${drag ? '<span class="grip" title="Drag to move" aria-label="Drag to move">⠿</span>' : '<span class="chev">›</span>'}</a>`;
+    const counts = {}; for (const e of X.all()) counts[e.category] = (counts[e.category] || 0) + 1;
+    $('.cats', el).innerHTML = ['', ...CATS].filter(c => !c || counts[c]).map(c => `<button class="chip${filt.cat == c ? ' on' : ''}" data-cat="${c}">${c ? catDot(c) + ' ' : ''}${c || 'All'} <small>${c ? counts[c] : X.all().length}</small></button>`).join('');
+    const groups = X.allGroups();
+    $('.libtools', el).innerHTML = `<div class="seg vt">${SORTS.map(([k, l]) => `<button class="btn${k == sort ? ' on' : ''}" data-sort="${k}">${l}</button>`).join('')}</div>${sort == 'div' && groups.length && !filtering ? `<button class="sm ghostb" data-allfold>${groups.every(g => collapsed.has(g.id)) ? 'Open all' : 'Fold all'}</button>` : ''}`;
+    $('.lerr', el).innerHTML = X.loadError() ? `<div class="warn">Couldn't load your library from the database: ${esc(X.loadError())}</div>` : '';
+    const items = X.search(filt.q, filt.cat);
+    if (!X.all().length && !groups.length) { $('.items', el).innerHTML = '<p class="mut">No exercises yet. Tap + New to add one.</p>'; return; }
+    let html = '';
+    if (sort != 'div' || (filt.q.trim() && !filt.cat)) {
+      // a flat list: by best match when searching, otherwise in the chosen order
+      const l = filt.q.trim() ? items : [...items].sort(sort == 'az' ? () => 0
+        : sort == 'used' ? (a, b) => (U.get(b.id)?.n || 0) - (U.get(a.id)?.n || 0)
+        : (a, b) => (U.get(b.id)?.last || '').localeCompare(U.get(a.id)?.last || ''));
+      html = l.length ? `<div class="card dvb">${l.map(e => row(e, false)).join('')}</div>` : '';
+    } else {
+      const loose = X.inGroup(null, items);
+      if (loose.length || (groups.length && !filtering)) {
+        html += groups.length ? `<div class="dv" data-gh=""><span class="dvn mut">Not in a divider</span></div>` : '';
+        html += `<div class="card dvb" data-gb="">${loose.map(e => row(e, true)).join('') || '<p class="mut dvempty">Drag exercises here</p>'}</div>`;
+      }
+      for (const g of groups) {
+        const ex = X.inGroup(g.id, items);
+        if (filtering && !ex.length) continue;
+        const shut = collapsed.has(g.id) && !filtering;
+        html += `<div class="dv${shut ? ' shut' : ''}" data-gh="${g.id}"><button class="dvt" data-tog="${g.id}"><span class="caret">▾</span><span class="dvn">${esc(g.name)}</span><small>${ex.length}</small></button><button class="dvm" data-gmenu="${g.id}" aria-label="Divider options">⋯</button></div>`;
+        html += `<div class="card dvb" data-gb="${g.id}"${shut ? ' hidden' : ''}>${ex.map(e => row(e, true)).join('') || '<p class="mut dvempty">Drag exercises here</p>'}</div>`;
+      }
     }
     const used = new Set(W.all().flatMap(w => (w.items || []).map(i => i.ex)));
     const ghosts = filtering ? [] : X.archivedList().filter(e => used.has(e.id));
     if (ghosts.length) html += `<div class="dv"><span class="dvn mut">Deleted, but still in workouts</span></div><div class="card">${ghosts.map(e => `<a class="lrow" href="${base}/${e.id}">${catDot(e.category)}<span><b>${esc(e.name)}</b><small>In ${W.usesExercise(e.id).length} workout${W.usesExercise(e.id).length == 1 ? '' : 's'} · tap to merge or restore</small></span></a>`).join('')}</div>`;
+    const q = filt.q.trim();
+    if (q && !X.all().some(e => e.name.toLowerCase() == q.toLowerCase())) html += `<button class="newq" data-newq>+ Add “${esc(q)}” to the library</button>`;
     $('.items', el).innerHTML = html || '<p class="mut">No matches.</p>';
-    el.classList.toggle('nodrag', filtering);
+    el.classList.toggle('nodrag', filtering || sort != 'div');
     fillPhotos(el);
   };
-  $('.search', el).addEventListener('input', e => { filt.q = e.target.value; draw(); });
+  const search = $('.search', el);
+  search.addEventListener('input', e => { filt.q = e.target.value; draw(); });
+  search.addEventListener('keydown', e => {
+    if (e.key == 'Enter') { const r = $('.items [data-ex]', el); if (r) location.hash = r.getAttribute('href'); }
+    else if (e.key == 'Escape') { filt.q = ''; search.value = ''; draw(); }
+  });
+  // "/" jumps to the search box
+  const slash = e => { if (!el.isConnected) return removeEventListener('keydown', slash); if (e.key == '/' && !e.target.closest('input,textarea,select')) { e.preventDefault(); search.focus(); search.select(); } };
+  addEventListener('keydown', slash);
   el.addEventListener('click', async e => {
     const b = e.target.closest('button,.grip'); if (!b) return;
     if (b.classList.contains('grip')) { e.preventDefault(); return; }
     const D = b.dataset;
     if ('cat' in D) { filt.cat = D.cat; draw(); }
+    else if (D.sort) { sort = D.sort; cache.set('lib-sort', sort); draw(); }
+    else if ('allfold' in D) { const gs = X.allGroups(), shut = gs.every(g => collapsed.has(g.id)); gs.forEach(g => shut ? collapsed.delete(g.id) : collapsed.add(g.id)); saveCollapsed(); draw(); }
+    else if ('newq' in D) { filt.newName = filt.q.trim(); location.hash = `${base}/new`; }
     else if (D.tog) { collapsed.has(D.tog) ? collapsed.delete(D.tog) : collapsed.add(D.tog); saveCollapsed(); draw(); }
     else if ('newdiv' in D) {
       const name = prompt('Name the divider (e.g. Squat)'); if (!name?.trim()) return;
@@ -180,6 +224,16 @@ function detail(el, ex) {
 <div class="two"><button data-mergeopen class="${mergeOpen ? 'on' : ''}">Merge into…</button>${e.archived ? '<button data-restore>Restore</button>' : ''}</div>
 ${mergeOpen ? `<p class="mut small">Pick the exercise to keep. ${n ? `All ${n} workout${n == 1 ? '' : 's'} using “${esc(e.name)}” switch to it, with everything you logged, and “${esc(e.name)}” is deleted.` : `“${esc(e.name)}” is deleted.`} Its description, cues, photos and links are added to the one you keep where that one has none.</p><div class="mpick"></div>` : ''}</div>`;
   };
+  // your last time and best marks, so the library page answers "what did I do?"
+  const mine = e => {
+    const person = W.defaultPerson(), all = P.sessions(person).get(e.id) || [], td = Dt.today();
+    const done = all.filter(x => x.status == 'done' && x.date <= td);
+    const next = all.find(x => x.date >= td && x.status == 'planned');
+    if (!done.length && !next) return '';
+    const lt = P.lastTime(e.id, td, null, person), rec = P.records(all);
+    const best = Object.entries(rec.best).slice(0, 3).map(([k, b]) => `${P.PR[k].label} <b>${P.PR[k].fmt(b.v)}</b>`).join(' · ');
+    return `<div class="card exmine">${P.lastBox(lt)}<div class="exm"><span>${done.length}× done${best ? ` · ${best}` : ''}${next ? ` · next planned ${Dt.fmt(next.date, { weekday: 'short', month: 'short', day: 'numeric' })}` : ''}</span><a class="btn sm" href="#workout/history/ex/${e.id}">History ›</a></div></div>`;
+  };
   const draw = () => {
     const e = X.byId(ex.id) || ex;
     const cues = e.cues.split('\n').map(s => s.trim()).filter(Boolean);
@@ -187,6 +241,7 @@ ${mergeOpen ? `<p class="mut small">Pick the exercise to keep. ${n ? `All ${n} w
     el.innerHTML = `<a class="back" href="${base}">‹ Library</a>
 <div class="hrow"><h1>${esc(e.name)}</h1><a class="btn" href="${base}/${e.id}/edit">Edit</a></div>
 ${catBadge(e.category)}
+${mine(e)}
 ${e.images.length ? `<div class="photos">${e.images.map(p => `<img data-path="${esc(p)}" alt="Photo of ${esc(e.name)}">`).join('')}</div>` : ''}
 ${e.description ? `<h2>Description</h2><div class="card prose">${esc(e.description)}</div>` : ''}
 ${cues.length ? `<h2>Cues</h2><div class="card"><ul>${cues.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>` : ''}
@@ -217,7 +272,8 @@ ${cleanup(e)}`;
 // ---------- create / edit ----------
 function edit(el, orig) {
   const isNew = !orig;
-  const e = orig ? structuredClone(orig) : { id: crypto.randomUUID(), name: '', category: 'Lift', description: '', cues: '', resources: [], images: [] };
+  const e = orig ? structuredClone(orig) : { id: crypto.randomUUID(), name: filt.newName || '', category: 'Lift', description: '', cues: '', resources: [], images: [] };
+  filt.newName = '';
   if (isNew && CATS.includes(filt.cat)) e.category = filt.cat;
   const added = [], removed = [];
   let uploading = 0, busy = false;
