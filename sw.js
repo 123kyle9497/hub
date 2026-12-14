@@ -1,9 +1,9 @@
 // Lets the app open without signal: network first, falling back to the last cached copy.
-const C = 'hub-v23';
+const C = 'hub-v24';
 const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest', './css/app.css', './fonts/fraunces.woff2', './fonts/fraunces-italic.woff2', './fonts/dmsans.woff2', './fonts/dmsans-italic.woff2', './fonts/plexmono-400.woff2', './fonts/plexmono-500.woff2',
   './js/main.js', './js/db.js', './js/state.js', './js/util.js', './js/budget.js', './js/workout.js',
   './js/exercises.js', './js/library.js', './js/picker.js',
-  './js/dates.js', './js/workouts.js', './js/plan.js', './js/import-old.js', './js/today.js', './js/history.js', './js/events.js', './js/eventsview.js', './js/timer.js', './js/earmarks.js', './js/trends.js', './js/progress.js', './js/body.js', './js/worship.js', './js/study.js', './js/home.js', './data/wsc.json', './data/wcf.json'];
+  './js/dates.js', './js/workouts.js', './js/plan.js', './js/import-old.js', './js/today.js', './js/history.js', './js/events.js', './js/eventsview.js', './js/timer.js', './js/earmarks.js', './js/trends.js', './js/progress.js', './js/body.js', './js/worship.js', './js/study.js', './js/studyutil.js', './js/home.js', './data/wsc.json', './data/wcf.json'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)));
   self.skipWaiting();
