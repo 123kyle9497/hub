@@ -4,7 +4,7 @@ Read this first. It is the handoff from earlier sessions: what the app is, how i
 the rules that must not be broken, and the design system to stay consistent with.
 
 ## What it is
-A free personal/family web app with Budget, Workout, Worship and Study sections and a Home dashboard.
+A free personal/family web app with Budget, Workout, Worship, Journal and Study sections and a Home dashboard.
 It is used as an iPhone home-screen app (PWA) and on a MacBook Air.
 
 - Code: GitHub `123kyle9497/hub` (private), branch `main`.
@@ -27,7 +27,7 @@ It is used as an iPhone home-screen app (PWA) and on a MacBook Air.
 ## Shipping a change
 1. Edit files. There is no build step: plain ES modules.
 2. If any file is added, or a cached file changes, bump the cache name in `sw.js` (`const C = 'hub-vNN'`, now
-   **hub-v26**) and add new files to `SHELL` (fonts, js, data are all listed there).
+   **hub-v27**) and add new files to `SHELL` (fonts, js, data are all listed there).
 3. Commit to `main` and `git push -q origin main` (retry on network errors).
 4. Verify the deploy: poll `https://hub.ikylec.workers.dev/sw.js` until it contains the new cache name.
    It usually takes about a minute. In this environment plain `sleep` is blocked, so wait with
@@ -36,7 +36,7 @@ It is used as an iPhone home-screen app (PWA) and on a MacBook Air.
 
 ## Code map
 - `index.html`: shell (`#app`, `<nav>`, login form). `manifest.webmanifest`, icons.
-- `js/main.js`: hash router `render()`. The page is one of home|budget|workout|worship|study.
+- `js/main.js`: hash router `render()`. The page is one of home|budget|workout|worship|journal|study.
   - It sets `body[data-sec]` and `body[data-sub]`, which drive the section accent color.
   - Each page is a `<header class="crumb">` followed by the page div.
   - Also in this file: the sidebar/tab bar (`SECTIONS`, `drawNav`, foldable sections saved under the cache key
@@ -61,6 +61,12 @@ It is used as an iPhone home-screen app (PWA) and on a MacBook Air.
   - `workouts.js` (table `workouts`, `person` = me|her), `progress.js`, `events.js`/`eventsview.js`
   - `body.js` (weight/steps in `daily_log`), `timer.js`, `picker.js`
 - Worship: `worship.js` (Bible plan, Westminster Shorter Catechism and Confession from `data/*.json`).
+- Journal: `journal.js` (`S.j`). Journals with a template each: cadence (daily, certain weekdays, weekly, monthly),
+  readings (Bible or book chapters, with thoughts), prayers of a stated kind, and the journal text (a topic plus
+  sections). Routes: `#journal`, `#journal/new`, `#journal/j/<id>[/edit]`, `#journal/e/<id>/<date>[/edit]`,
+  `#journal/history[/<yyyy-mm>[/<date>]]` (month calendar of entries). A reading's next chapter is derived from the
+  latest finished entry written after the reading's `set` time. Unsaved typing is kept per device in cache `jdraft`.
+  Data shape is documented at the top of `journal.js`. Section ink is plum (`--h-journal`).
 - Study: `study.js`.
   - Routes: `#study` = This week overview. `#study/w/<date>` = another week.
   - `#study/weber` = course-load calendar. `#study/l/<loadId>/(plan/<yyyy-mm>|day/<date>|courses|c/<courseId>)`.
@@ -100,7 +106,7 @@ Paper and ink, editorial and calm, not a SaaS dashboard. Keep new UI inside this
   - Radii `--r-sm 3px`, `--r 4px`, `--r-lg 10px`. Shadows `--sh1 --sh2`. Easing `--ease`, transition `--t`.
   - Old names (`--card --card2 --line* --s1..s4 --bg`) are aliases. Don't remove them.
 - **Section inks**: `--acc` comes from `body[data-sec]`.
-  - home forest, budget ledger green, workout terracotta, worship ochre-brown, study slate, Study › Personal sage.
+  - home forest, budget ledger green, workout terracotta, worship ochre-brown, journal plum, study slate, Study › Personal sage.
   - An element can set `style="--acc:var(--h-xxx)"`; `--accbg`/`--accline` tints follow automatically.
 - **Type**:
   - Fraunces (`--serif`) for page titles (h1 ~34–48px, italic `<em>` accents in the section ink), section heads
@@ -166,6 +172,7 @@ Done and live:
 - Budget (reconcile, earmark links, trends).
 - Workouts (records, last-time defaults, body weight/steps, events, timer, Me/Hers).
 - Worship (Bible plan, catechism, confession).
+- Journal (journals with templates, entries, month history).
 - Study (This week overview, task kinds, course professor/meets, learning journal, book progress).
 - The editorial redesign and a full refinement pass.
 
