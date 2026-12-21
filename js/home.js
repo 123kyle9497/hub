@@ -7,6 +7,7 @@ import * as T from './timer.js';
 import * as Body from './body.js';
 import * as Dt from './dates.js';
 import * as Wo from './worship.js';
+import * as Jo from './journal.js';
 import { summary } from './budget.js';
 import { earBal } from './earmarks.js';
 import { isDone } from './progress.js';
@@ -40,10 +41,12 @@ export default function home(el) {
 function mast(td) {
   const d = Dt.parse(td), y = d.getFullYear(), doy = Math.round((d - new Date(y, 0, 1)) / 864e5) + 1;
   const ws = W.onDate(td), left = Wo.setup() ? Wo.readings(td).filter(r => !r.done).length : null, b = summary();
+  const jd = state.S.j ? Jo.dueToday(td).length : 0;
   const due = (state.S.st?.loads || []).reduce((n, l) => n + l.tasks.filter(k => !k.done && k.date <= td).length, 0);
   const bits = [
     ws.length ? (ws.every(isDone) ? `${esc(W.title(ws[0]))} is done` : `<a href="#workout/today">${esc(W.title(ws[0]))}</a> is on the plan`) : 'it’s a rest day',
     left == null ? '' : left ? `<a href="#worship">${plural(left, 'reading')}</a> left to read` : 'the readings are done',
+    jd ? `<a href="#journal">${plural(jd, 'journal entry').replace('entrys', 'entries')}</a> to write` : '',
     due ? `<a href="#study">${plural(due, 'study task')}</a> ${due == 1 ? 'is' : 'are'} due` : '',
     b ? (b.final > 0 ? `<a href="#budget">${money(Math.round(b.final))}</a> still needs a job` : b.final < 0 ? `the budget is <a href="#budget">${money(Math.round(-b.final))}</a> short` : 'every dollar has a job') : '',
   ].filter(Boolean);
@@ -153,6 +156,6 @@ ${books.length || open ? `<div class="night" style="--acc:var(--h-personal)"><sp
 }
 
 function linksW() {
-  const L = [['#workout/plan', 'Plan'], ['#workout/history', 'History'], ['#workout/library', 'Library'], ['#workout/body', 'Body'], ['#workout/events', 'Events'], ['#budget/earmarks', 'Earmarks'], ['#budget/trends', 'Trends'], ['#worship/catechism', 'Catechism'], ['#worship/confession', 'Confession'], ['#worship/bible', 'Bible'], ['#study/weber', 'Weber State'], ['#study/personal', 'Personal']];
+  const L = [['#workout/plan', 'Plan'], ['#workout/history', 'History'], ['#workout/library', 'Library'], ['#workout/body', 'Body'], ['#workout/events', 'Events'], ['#budget/earmarks', 'Earmarks'], ['#budget/trends', 'Trends'], ['#worship/catechism', 'Catechism'], ['#worship/confession', 'Confession'], ['#worship/bible', 'Bible'], ['#journal', 'Journal'], ['#journal/history', 'Journal history'], ['#study/weber', 'Weber State'], ['#study/personal', 'Personal']];
   return `<div class="idx"><span class="kick">Index</span><p>${L.map(([h, n]) => `<a href="${h}">${n}</a>`).join('<span aria-hidden="true"> · </span>')}</p></div>`;
 }

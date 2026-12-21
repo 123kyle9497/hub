@@ -1,7 +1,7 @@
 /* Hub, warm editorial journal.
    Paper grounds, ink text, fine rules. Fraunces for headlines, DM Sans for reading and controls,
    IBM Plex Mono for dates, labels and figures in the margins. Each section has its own ink:
-   home forest, budget ledger green, workout terracotta, worship ochre, study slate, personal sage. */
+   home forest, budget ledger green, workout terracotta, worship ochre, journal plum, study slate, personal sage. */
 @font-face{font-family:"Fraunces";src:url(../fonts/fraunces.woff2) format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
 @font-face{font-family:"Fraunces";src:url(../fonts/fraunces-italic.woff2) format("woff2");font-weight:100 900;font-style:italic;font-display:swap}
 @font-face{font-family:"DM Sans";src:url(../fonts/dmsans.woff2) format("woff2");font-weight:100 1000;font-style:normal;font-display:swap}
@@ -18,7 +18,7 @@
 --ochre:#C08E2E;--ochredk:#8A6418;--slate:#4A6582;--plum:#7A5A80;--rose:#A94C68;
 --soft-forest:#DFE6DC;--soft-terra:#F2E0D5;--soft-sage:#E4EADB;--soft-ochre:#F4E8CB;--soft-slate:#DDE4EC;
 /* section inks */
---h-home:var(--forest);--h-budget:var(--ledger);--h-workout:var(--terra);--h-worship:var(--ochredk);--h-study:var(--slate);--h-personal:var(--sagedk);
+--h-home:var(--forest);--h-budget:var(--ledger);--h-workout:var(--terra);--h-worship:var(--ochredk);--h-study:var(--slate);--h-personal:var(--sagedk);--h-journal:var(--plum);
 --acc:var(--forest);--accink:#FBF8F2;
 /* status and categories */
 --good:#4C7A43;--bad:#A8432A;--warn:var(--ochredk);
@@ -608,7 +608,7 @@ a{color:var(--acc);text-decoration-thickness:1px;text-underline-offset:3px}
 
 /* section inks: the page you are on sets the accent for everything in it */
 body[data-sec=home]{--acc:var(--h-home)}body[data-sec=budget]{--acc:var(--h-budget)}body[data-sec=workout]{--acc:var(--h-workout)}
-body[data-sec=worship]{--acc:var(--h-worship)}body[data-sec=study]{--acc:var(--h-study)}body[data-sec=study][data-sub=personal]{--acc:var(--h-personal)}
+body[data-sec=worship]{--acc:var(--h-worship)}body[data-sec=journal]{--acc:var(--h-journal)}body[data-sec=study]{--acc:var(--h-study)}body[data-sec=study][data-sub=personal]{--acc:var(--h-personal)}
 body,[style*="--acc:"]{--accbg:color-mix(in srgb,var(--acc) 9%,var(--sheet));--accline:color-mix(in srgb,var(--acc) 38%,var(--rule))}
 
 /* type scale: title (serif display) / section (serif) / subhead (sans) / body / label (mono) */
@@ -1251,6 +1251,79 @@ body[data-sec=study] .stcard{position:relative}.stcard .gchip{position:absolute;
 }
 
 @media(max-width:600px){body[data-sec=budget] .bl{padding-left:44px}}
+
+/* ---- Journal: a commonplace book. Each journal has its own ink (set inline as --c / --acc) ---- */
+.jlist{display:flex;flex-direction:column;gap:10px;margin-bottom:18px}
+.jcard{display:flex;align-items:center;gap:14px;background:var(--sheet);border:1px solid var(--rule);border-left:3px solid var(--c);border-radius:var(--r);box-shadow:var(--sh1);padding:14px 16px}
+.jcm{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;color:var(--ink);text-decoration:none}
+.jcm b{font:400 23px/1.15 var(--serif);font-variation-settings:"opsz" 48,"SOFT" 50}
+.jcm:hover b{color:var(--c)}
+.jcm small{color:var(--mut);font-size:13.5px}
+.jca{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:0 0 auto}
+.jst{font:500 10.5px/1.5 var(--mono);text-transform:uppercase;letter-spacing:.09em;border:1px solid currentColor;border-radius:2px;padding:1px 7px;color:var(--mut);white-space:nowrap}
+.jst.done{color:var(--good)}.jst.due{color:var(--acc)}.jst.draft{color:var(--ochredk);border-style:dashed}.jst.off{color:var(--faint2);border-color:var(--rule2)}
+.jstreak{font:400 11.5px/1.3 var(--mono);color:var(--mut)}
+@media(max-width:520px){.jcard{flex-direction:column;align-items:stretch}.jca{flex-direction:row;align-items:center;flex-wrap:wrap}.jca .btn{margin-left:auto}}
+.jnow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:-4px 0 8px}
+.jnow .jgo{margin-left:auto}
+.jents{padding:0 16px}
+.jent{display:flex;align-items:center;gap:12px;padding:12px 0 12px 10px;border-bottom:1px solid var(--rule);border-left:2px solid var(--c,var(--acc));color:var(--ink);text-decoration:none}
+.jent:last-child{border-bottom:0}
+a.jent:hover{background:var(--accbg)}
+.jed{flex:0 0 92px;font:400 12px/1.3 var(--mono);color:var(--mut)}
+.jex{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font:400 15.5px/1.4 var(--serif)}
+.jex b{font-weight:500}
+.jex small{font:400 12px/1.4 var(--text);color:var(--mut)}
+.jother{display:flex;align-items:flex-end;gap:10px;margin-top:14px}.jother .fl{display:flex;flex-direction:column;gap:7px;margin:0}.jother input{max-width:220px}
+.jtpl{padding:6px 18px}
+.jtr{padding:10px 0;border-bottom:1px solid var(--rule)}.jtr:last-child{border-bottom:0}
+.jtr p{margin:4px 0}.jtr b{font-weight:600}
+.jtopic{font:italic 400 18px/1.45 var(--serif);color:var(--ink2);border-left:2px solid var(--acc);padding-left:14px;margin:6px 0 14px}
+/* the template editor */
+.jedit h2 small{display:block;margin:4px 0 0;font-size:13.5px}
+.jeb{padding:6px 18px 4px;margin-bottom:10px}
+.jebh{display:flex;align-items:center;justify-content:space-between;padding-top:10px}
+.jebh .ghostb{border-color:transparent;background:none;color:var(--mut);padding:3px 8px}
+.jebh .ghostb:hover{color:var(--bad)}
+.jgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 12px}
+.jgrid .fl{margin:12px 0 6px}.jgrid .jwide{grid-column:span 2}
+@media(max-width:520px){.jgrid .jwide{grid-column:1/-1}}
+.jdays{margin-top:10px}.jdays[hidden]{display:none}
+.jedit .more{display:block;width:100%;margin:2px 0 6px}
+.jact{display:flex;gap:10px;flex-wrap:wrap;margin:26px 0 8px}.jact .danger{margin-left:auto}
+/* writing an entry */
+.jdh small{display:block;margin-top:6px}
+.jsheet{padding:6px 18px 2px;margin-bottom:12px;background:var(--sheet) repeating-linear-gradient(transparent 0 27px,color-mix(in srgb,var(--rule) 55%,transparent) 27px 28px);transition:box-shadow .2s}
+.jsheet .fl{margin:12px 0}
+.jpk{display:block;font:400 21px/1.2 var(--serif);text-transform:none;letter-spacing:-.005em;color:var(--ink);font-variation-settings:"opsz" 40}
+.jsheet .jpg{display:block;font-style:italic;color:var(--mut);margin-top:2px}
+.jsheet textarea{font:400 17px/28px var(--serif);background:color-mix(in srgb,var(--sheet) 70%,transparent);min-height:120px}
+.jsheet.miss{box-shadow:inset 3px 0 0 var(--bad),var(--sh1);border-color:color-mix(in srgb,var(--bad) 40%,var(--rule))}
+.jrh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:12px}
+.jrh .kick{flex-basis:100%}
+.jrh select,.jrh .jbk{width:auto;min-width:0;flex:1 1 160px;font:400 19px/1.2 var(--serif);padding:8px 10px;text-align:left}
+.jch{display:inline-flex;align-items:center;gap:6px}
+.jch input{width:64px;text-align:center;padding:8px 6px;font:500 14px var(--mono)}
+.jopen{white-space:nowrap}
+.jhint{margin-top:0}
+/* reading an entry */
+.jvh h1{font-style:italic}
+.jvh .btn[aria-disabled]{opacity:.35;pointer-events:none}
+.jread{max-width:680px}
+.jread h2{display:flex;align-items:center;gap:14px;font-style:italic;font-variation-settings:"opsz" 48,"SOFT" 100}
+.jread h2::after{content:"";flex:1;height:1px;background:var(--rule2)}
+.jrr{margin:0 0 22px;display:flow-root}
+.jrr h3{font:400 22px/1.25 var(--serif);margin:2px 0 6px}
+.jrr h3 a{color:var(--ink);text-decoration-color:var(--accline)}
+.jrr p{font:400 18px/1.65 var(--serif);font-variation-settings:"opsz" 18;margin:0 0 12px;max-width:62ch}
+.jpray p{font-style:italic}
+.jread>.jrr:first-of-type p:first-of-type::first-letter{float:left;font:400 3.6em/.8 var(--serif);color:var(--acc);padding:6px 9px 0 0}
+/* history */
+.jcal .pill{margin:0}
+.jcal .pill.jdraft{opacity:.5;border-left-style:dashed}
+.cal .day.picked{background:var(--accbg);box-shadow:inset 0 0 0 1.5px var(--acc)}
+@media(max-width:600px){.jcal .pill{background:var(--c);height:5px;margin-top:2px}.jcal .pill.jdraft{opacity:.4}}
+@media(max-width:520px){.jact .p{flex-basis:100%}}
 
 /* ================= Refinement pass =================
    States, motion, feedback and a few calmer surfaces. Later rules here win over the layers above. */
