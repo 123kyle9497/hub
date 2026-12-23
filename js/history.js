@@ -4,6 +4,7 @@ import * as X from './exercises.js';
 import * as Dt from './dates.js';
 import { cache } from './db.js';
 import { isCardio } from './plan.js';
+import charts from './charts.js';
 import { esc, catDot, catColor, catBadge, CATS } from './util.js';
 
 const base = '#workout/history';
@@ -33,8 +34,12 @@ const fmtV = (m, v) => (METRICS[m].fmt ? METRICS[m].fmt(v) : `${+v.toFixed(1)}`)
 // ---------- views ----------
 export default function history(el, [view, id]) {
   if (view == 'ex' && id) return detail(el, id);
+  if (view == 'charts') { el.innerHTML = `<h1>History</h1>${tabs('charts')}`; return charts(el); }
   overview(el);
 }
+
+// History has two pages: the overview and one small chart per exercise
+const tabs = on => `<div class="vt hvt">${[['', 'Overview'], ['charts', 'Charts']].map(([k, l]) => `<a class="btn${k == on ? ' on' : ''}" href="${base}${k ? '/' + k : ''}">${l}</a>`).join('')}</div>`;
 
 const RANGES = [['4w', '4 weeks'], ['3m', '3 months'], ['1y', 'This year'], ['all', 'All']];
 const rangeStart = r => { const td = Dt.today(); return r == '4w' ? Dt.addDays(Dt.mondayOf(td), -21) : r == '3m' ? Dt.addMonths(td.slice(0, 7), -2) + '-01' : r == '1y' ? td.slice(0, 4) + '-01-01' : '0000'; };
@@ -100,7 +105,7 @@ let lastQ = '';
 function overview(el) {
   const td = Dt.today(), mon = Dt.mondayOf(td);
   let range = cache.get('hist-range', '3m'), q = lastQ, cat = '', more = false, recentN = 8, found = 30;
-  el.innerHTML = `<h1>History</h1><div class="bar hsearch"><input type="search" id="hq" placeholder="Search workouts, exercises, notes, dates" value="${esc(q)}" autocomplete="off" enterkeyhint="search"></div><div class="hbody"></div>`;
+  el.innerHTML = `<h1>History</h1>${tabs('')}<div class="bar hsearch"><input type="search" id="hq" placeholder="Search workouts, exercises, notes, dates" value="${esc(q)}" autocomplete="off" enterkeyhint="search"></div><div class="hbody"></div>`;
   const body = el.querySelector('.hbody');
   const draw = () => {
     if (q.trim()) {

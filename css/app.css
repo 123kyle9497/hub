@@ -309,6 +309,20 @@ input[type=date].t{min-height:44px}
 @media(prefers-reduced-motion:reduce){.sess{transition:none}}
 button.more{width:100%;justify-content:center;margin-top:10px;padding:12px}
 
+/* History › Charts */
+.vt.hvt{display:flex;margin:-4px 0 18px}
+.pgs{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+@media(min-width:900px){.pgs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pgc{padding:14px 16px 10px;margin:0}.pgh{display:flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none}.pgh b{flex:1;min-width:0;font:600 19px/1.2 var(--serif)}.pgh small{font:400 11px/1.2 var(--mono);color:var(--mut);white-space:nowrap}
+.pgn{margin:4px 0 8px;font-size:14px;color:var(--mut)}.pgn b{color:var(--ink)}
+.pgr{min-height:20px;font-size:13.5px;line-height:1.45}
+.fig.pgf{height:200px;touch-action:pan-y;cursor:crosshair}
+.pgl2{fill:none;stroke:var(--c);stroke-width:2;stroke-linejoin:round}.pgl2.pln{stroke-dasharray:4 4;stroke-width:1.5}
+.fig .pgd{fill:var(--c);stroke:var(--c);stroke-width:1.5}.fig .pgd.pln{fill:var(--sheet)}
+.pgb{fill:var(--c)}.pgb.pln{fill:color-mix(in srgb,var(--c) 22%,var(--sheet));stroke:var(--c);stroke-width:1}
+.fig .pgv{fill:var(--ink);font-weight:500}.fig .pgev{stroke:var(--event);stroke-dasharray:4 3}.pgx{stroke:var(--ink);opacity:.35}
+.cdot.pgo{background:var(--sheet);border:1.5px solid var(--ink2)}
+
 /* events */
 .pre{white-space:pre-wrap}
 .evtext{line-height:1.5;margin:14px 2px}
@@ -816,7 +830,7 @@ nav .nsub a.on::before{content:"";position:absolute;left:-14px;top:50%;width:8px
 nav .nx{top:7px}
 #app{margin-left:236px;max-width:none;padding:34px clamp(28px,4.5vw,64px) 60px;position:relative}
 #app>*{max-width:900px;margin-left:auto;margin-right:auto}
-#app:has(.cols,.dash,.front,.emgrid,.cal,.trlines,.stgrid,.stov,.ledger,.tjournal)>*{max-width:1220px}
+#app:has(.cols,.dash,.front,.emgrid,.cal,.trlines,.pgs,.stgrid,.stov,.ledger,.tjournal)>*{max-width:1220px}
 .whobar{position:absolute;top:24px;right:max(clamp(28px,4.5vw,64px),(100% - 1220px) / 2);margin:0;padding-left:12px;background:var(--paper)}
 }
 
