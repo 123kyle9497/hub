@@ -57,36 +57,52 @@ const flat = p => p.every(x => x.v == p[0].v);
 function chartsFor(ex, l, td) {
   const e = X.byId(ex), mk = (k, name = e.name) => ({ ex, e, k, name, pts: points(l, k, td) });
   if (e.category == 'Bike') { const a = mk('time'), b = mk('miles'); return [a.pts.length >= b.pts.length ? a : b]; }
-  if (e.category == 'Run') { const f = mk('fast'), m = mk('miles'); return [f.pts.length > m.pts.length / 2 ? f : m]; }
+  if (e.category == 'Run') {
+    const f = mk('fast'), m = mk('miles'); if (f.pts.length > m.pts.length / 2) return [f];
+    const long = l.filter(s => /\blong\b/i.test(W.title(s.w)) || sum((s.done.length ? s.done : s.plan).map(r => num(r.dist)).filter(Boolean)) >= LONG);
+    return [{ ...m, name: 'Long run', pts: points(long, 'miles', td) }, { ...m, name: `${e.name}, every one` }];
+  }
   const a = mk('added', `${e.name}, weighted`), b = mk('bwreps', `${e.name}, bodyweight`);
   if (a.pts.length) return [a, b];
   const w = mk('weight'), ahead = w.pts.filter(p => !p.done), look = ahead.length > 1 ? ahead : w.pts;
   return [w.pts.length < 2 || flat(look) || l.filter(s => s.status == 'planned').length > ahead.length * 2 ? mk('reps') : w];
 }
 
+// The charts on the page, in this order. Every other exercise shows up only when searched for.
+const LONG = 8;   // a run this many miles or more is a long run, whatever the workout is called
+const PINNED = ['pin squat', 'zercher squat', 'pull ups, weighted', 'pull ups, bodyweight', 'barbell row', 'incline db press', 'incline barbell bench',
+  'single leg extension', 'single leg curl', 'long run', 'tempo run', 'ride'];
+const pin = c => PINNED.indexOf(c.name.toLowerCase());
+const ALSO = { Run: 'running cardio', Bike: 'bike biking cycling cardio' };
+const words = s => String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+const squash = s => words(s).join('');
+// "pull", "pullups", "leg cu" and "squat" match names; "upper", "lower" and "cardio" match the page's own charts
+const matches = (c, q) => {
+  const ts = words(q), name = c.name.replace(/\bDB\b/i, 'DB dumbbell');
+  if (!ts.length) return c.pin;
+  const ws = words(`${name} ${ALSO[c.e.category] || ''} ${c.pin ? c.title : ''}`);
+  return ts.every(x => ws.some(w => w.startsWith(x))) || squash(c.name).includes(squash(q));
+};
+let lastQ = '';
+
 export default function charts(el) {
   let range = cache.get('chart-range', 'plan'), person = W.defaultPerson(), list = [];
   if (!RANGES.some(r => r[0] == range)) range = 'plan';
-  const body = document.createElement('div'); el.append(body);
+  const top = document.createElement('div'), body = document.createElement('div'); el.append(top, body);
+  top.className = 'bar hsearch pgq';
+  top.innerHTML = `<input type="search" id="cq" placeholder="Search charts: squat, pull, run, upper" aria-label="Search charts" value="${esc(lastQ)}" autocomplete="off" enterkeyhint="search">`;
   const build = () => {
     const td = Dt.today(), from = range == 'plan' ? Dt.addDays(td, -56) : range == 'past' ? Dt.addDays(td, -182) : '0000', to = range == 'past' ? td : '9999';
     const S = [...sessions(person)].filter(([ex]) => X.byId(ex) && X.byId(ex).category != 'Rehab')
       .map(([ex, l]) => [ex, l.filter(s => s.date >= from && s.date <= to)]).filter(([, l]) => l.length);
-    const ahead = range == 'plan' && S.some(([, l]) => l.some(s => s.status == 'planned'));
-    const groups = new Map();
-    for (const [ex, l] of S) {
-      if (ahead && !l.some(s => s.status == 'planned')) continue;
-      for (const c of chartsFor(ex, l, td)) {
-        if (c.pts.length < 3 || flat(c.pts)) continue;   // nothing to see yet
-        const cat = c.e.category, g = cat == 'Run' || cat == 'Bike' ? 'Run and ride' : W.title(l.at(-1).w);
-        if (!groups.has(g)) groups.set(g, []);
-        groups.get(g).push(c);
-      }
+    const out = [];
+    for (const [ex, l] of S) for (const c of chartsFor(ex, l, td)) {
+      if (c.pts.length < 3 || flat(c.pts)) continue;   // nothing to see yet
+      out.push({ ...c, pin: pin(c) >= 0, title: W.title(l.at(-1).w) });
     }
-    const rank = g => (g == 'Run and ride' ? 1 : 0);
-    // exercises that climb in weight first, then the ones that only cycle through reps
-    for (const cs of groups.values()) cs.sort((a, b) => (a.k == 'reps') - (b.k == 'reps'));
-    return [...groups].sort((a, b) => rank(a[0]) - rank(b[0]) || b[1].length - a[1].length || a[0].localeCompare(b[0]));
+    // none of the usual charts (Hers, or a new library): show whatever there is
+    if (!out.some(c => c.pin)) out.forEach(c => (c.pin = true));
+    return out.sort((a, b) => b.pin - a.pin || pin(a) - pin(b) || b.pts.length - a.pts.length);
   };
   // "Now 225 lb. Plan reaches 275 lb on May 24."
   const say = c => {
@@ -98,14 +114,49 @@ export default function charts(el) {
     return `${now ? `Last <b>${K.fmt(now.v)}</b>${now.l ? ` at ${now.l}` : ''}` : 'Not done yet'}${top && top.v > (now?.v ?? -1) ? ` · plan reaches <b>${K.fmt(top.v)}</b> ${short(top.d)}` : ''}`;
   };
   const draw = () => {
-    const gs = build(); list = [];
+    list = build();
     body.innerHTML = `<div class="chips rng">${RANGES.map(([k, l]) => `<button class="chip${k == range ? ' on' : ''}" data-cr="${k}">${l}</button>`).join('')}</div>
 ${W.who() == 'both' ? `<div class="seg wseg sm">${W.PEOPLE.map(([k, l]) => `<button data-cp="${k}" class="${k == person ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}
 <p class="legend pgl"><span><i class="cdot" style="background:var(--ink2)"></i>Done</span><span><i class="cdot pgo"></i>Planned</span><span class="mut">Tap a chart to see that day's sets</span></p>
-${gs.map(([g, cs]) => `<h2>${esc(g)}</h2><div class="pgs">${cs.map(c => { const i = list.push(c) - 1; return `<section class="card pgc" style="--c:${catColor(c.e.category)}"><a class="pgh" href="${base}/ex/${c.ex}"><b>${esc(c.name)}</b><small>${KIND[c.k].unit}</small><span class="chev">›</span></a><p class="pgn">${say(c)}</p><div class="pgr" id="pr${i}" aria-live="polite"></div><div class="fig pgf" id="pf${i}" tabindex="0" role="img" aria-label="${esc(c.name)}, ${KIND[c.k].unit} by date. Left and right arrows step through the days."></div></section>`; }).join('')}</div>`).join('') || '<p class="mut">No charts yet. An exercise shows up here once it has three days with changing numbers.</p>'}`;
+<p class="mut pgm" aria-live="polite"></p>
+<div class="pgs">${list.map((c, i) => `<section class="card pgc" hidden style="--c:${catColor(c.e.category)}"><a class="pgh" href="${base}/ex/${c.ex}"><b>${esc(c.name)}</b><small>${KIND[c.k].unit}</small><span class="chev">›</span></a><p class="pgn">${say(c)}</p><div class="pgr" id="pr${i}" aria-live="polite"></div><div class="fig pgf" id="pf${i}" tabindex="0" role="img" aria-label="${esc(c.name)}, ${KIND[c.k].unit} by date. Left and right arrows step through the days."></div></section>`).join('')}</div>`;
     ro.disconnect();
     list.forEach((c, i) => { const f = body.querySelector('#pf' + i); f._c = c; f._r = body.querySelector('#pr' + i); ro.observe(f); });
+    filter(false);
   };
+  // Show the cards that match. The rest fade out and the ones left slide into place.
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const filter = (move = true) => {
+    const grid = body.querySelector('.pgs'), cards = [...grid.querySelectorAll('.pgc:not(.gone)')], on = list.map(c => matches(c, lastQ));
+    const n = on.filter(Boolean).length, box = grid.getBoundingClientRect();
+    move = move && !calm.matches;
+    const was = cards.map(k => (k.hidden ? null : k.getBoundingClientRect()));
+    grid.querySelectorAll('.gone').forEach(g => g.remove());
+    cards.forEach((k, i) => {
+      if (move && was[i] && !on[i]) {
+        const g = k.cloneNode(true), r = was[i];
+        g.classList.add('gone'); g.setAttribute('aria-hidden', 'true'); g.inert = true; g.querySelectorAll('[id]').forEach(x => x.removeAttribute('id'));
+        g.style.cssText += `;left:${r.left - box.left}px;top:${r.top - box.top}px;width:${r.width}px;height:${r.height}px`;
+        grid.append(g); g.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.96)' }], { duration: 170, easing: 'ease-out', fill: 'forwards' }).onfinish = () => g.remove();
+      }
+      k.hidden = !on[i];
+    });
+    grid.classList.toggle('one', n == 1);
+    if (move) cards.forEach((k, i) => {
+      if (!on[i]) return;
+      const r = k.getBoundingClientRect(), o = was[i], opt = { duration: 240, easing: 'cubic-bezier(.2,.7,.2,1)' };
+      if (!o) k.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], opt);
+      else if (o.left != r.left || o.top != r.top) k.animate([{ transform: `translate(${o.left - r.left}px,${o.top - r.top}px)` }, { transform: 'none' }], opt);
+    });
+    const q = lastQ.trim();
+    body.querySelector('.pgm').textContent = !list.length ? 'No charts yet. An exercise shows up here once it has three days with changing numbers.'
+      : !q ? '' : n ? `${n} chart${n == 1 ? '' : 's'}` : `No chart matches “${q}”.`;
+  };
+  const inp = top.querySelector('input');
+  inp.oninput = () => { lastQ = inp.value; filter(); };
+  inp.onkeydown = e => { if (e.key == 'Escape') { inp.value = lastQ = ''; filter(); } else if (e.key == 'Enter') inp.blur(); };
+  const slash = e => { if (!el.isConnected) return removeEventListener('keydown', slash); if (e.key == '/' && !e.target.closest('input,textarea,select')) { e.preventDefault(); inp.focus(); inp.select(); } };
+  addEventListener('keydown', slash);
   const ro = new ResizeObserver(es => es.forEach(x => plot(x.target)));
   body.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;

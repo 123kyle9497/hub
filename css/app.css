@@ -311,8 +311,10 @@ button.more{width:100%;justify-content:center;margin-top:10px;padding:12px}
 
 /* History › Charts */
 .vt.hvt{display:flex;margin:-4px 0 18px}
-.pgs{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
-@media(min-width:900px){.pgs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pgq{margin:0 0 14px}.pgm{margin:0 0 10px;font-size:14px}.pgm:empty{display:none}
+.pgc[hidden]{display:none}.pgc.gone{position:absolute;pointer-events:none;overflow:hidden}.pgs.one{grid-template-columns:minmax(0,1fr)}.pgs.one .pgf{height:300px}
+.pgs{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+@media(min-width:900px){.pgs:not(.one){grid-template-columns:repeat(2,minmax(0,1fr))}}
 .pgc{padding:14px 16px 10px;margin:0}.pgh{display:flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none}.pgh b{flex:1;min-width:0;font:600 19px/1.2 var(--serif)}.pgh small{font:400 11px/1.2 var(--mono);color:var(--mut);white-space:nowrap}
 .pgn{margin:4px 0 8px;font-size:14px;color:var(--mut)}.pgn b{color:var(--ink)}
 .pgr{min-height:20px;font-size:13.5px;line-height:1.45}
