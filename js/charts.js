@@ -70,7 +70,7 @@ function chartsFor(ex, l, td) {
 
 // The charts on the page, in this order. Every other exercise shows up only when searched for.
 const LONG = 8;   // a run this many miles or more is a long run, whatever the workout is called
-const PINNED = ['pin squat', 'zercher squat', 'pull ups, weighted', 'pull ups, bodyweight', 'barbell row', 'incline db press', 'incline barbell bench',
+const PINNED = ['pin squat', 'zercher squat', 'pin bench', 'pull ups, weighted', 'pull ups, bodyweight', 'barbell row', 'incline db press', 'incline barbell bench',
   'single leg extension', 'single leg curl', 'long run', 'tempo run', 'ride'];
 const pin = c => PINNED.indexOf(c.name.toLowerCase());
 const ALSO = { Run: 'running cardio', Bike: 'bike biking cycling cardio' };
