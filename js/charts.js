@@ -32,6 +32,13 @@ const fast = segs => {
   const q = p.filter(s => secs(s.pace) <= best + 30), l = mmss(best), d = q.map(s => num(s.dist)), same = d.every(x => x == d[0]);
   return { v: sum(d), l, best, txt: `${same && d.length > 1 ? `${d.length} × ${d[0]}` : `${+sum(d).toFixed(2)}`} mi @ ${l}` };
 };
+// minutes of the parts marked "hard", for intervals planned by time and heart rate instead of pace
+const hard = segs => {
+  const m = segs.filter(s => /^hard$/i.test(String(s.pace || '').trim())).map(s => minutes(s.time)).filter(Boolean);
+  if (!m.length) return null;
+  const l = m.every(x => x == m[0]) ? `${m.length}×${+m[0].toFixed(1)}` : `${+sum(m).toFixed(1)}`;
+  return { v: sum(m), l, txt: `${l} min hard` };
+};
 const loaded = s => num(s.weight) > 0;
 const topW = l => { const v = max(l.filter(loaded).map(s => num(s.weight))); return v == null ? null : { v }; };
 const topR = l => { const v = max(l.map(s => num(s.reps)).filter(r => r > 0)); return v == null ? null : { v }; };
@@ -42,6 +49,7 @@ const KIND = {
   bwreps: { unit: 'reps per set', fmt: v => `${v} reps`, f: l => topR(l.filter(s => s.bw && !loaded(s))) },
   miles: { unit: 'miles', bar: true, fmt: v => `${+v.toFixed(2)} mi`, f: l => { const v = sum(l.map(s => num(s.dist)).filter(d => d > 0)); return v ? { v } : null; } },
   fast: { unit: 'miles at pace', bar: true, fmt: v => `${+v.toFixed(2)} mi`, f: fast },
+  hard: { unit: 'hard minutes', bar: true, fmt: v => `${+v.toFixed(1)} min`, f: hard },
   time: { unit: 'hours', bar: true, fmt: hm, f: l => { const v = sum(l.map(s => minutes(s.time)).filter(Boolean)); return v ? { v } : null; } },
 };
 const points = (l, k, td) => l.map(s => {
@@ -56,9 +64,14 @@ const flat = p => p.every(x => x.v == p[0].v);
 // Which charts an exercise gets
 function chartsFor(ex, l, td) {
   const e = X.byId(ex), mk = (k, name = e.name) => ({ ex, e, k, name, pts: points(l, k, td) });
-  if (e.category == 'Bike') { const a = mk('time'), b = mk('miles'); return [a.pts.length >= b.pts.length ? a : b]; }
+  if (e.category == 'Bike') {
+    const a = mk('time'), b = mk('miles'), m = a.pts.length >= b.pts.length ? a : b;
+    const long = l.filter(s => /\blong\b/i.test(W.title(s.w)) || sum((s.done.length ? s.done : s.plan).map(r => minutes(r.time)).filter(Boolean)) >= LONG_RIDE);
+    return [{ ...m, name: 'Long ride', pts: points(long, m.k, td) }, { ...m, name: `${e.name}, every one` }];
+  }
   if (e.category == 'Run') {
-    const f = mk('fast'), m = mk('miles'); if (f.pts.length > m.pts.length / 2) return [f];
+    const h = mk('hard'), f = mk('fast'), m = mk('miles'); if (h.pts.length && h.pts.length >= f.pts.length) return [h];
+    if (f.pts.length > m.pts.length / 2) return [f];
     const long = l.filter(s => /\blong\b/i.test(W.title(s.w)) || sum((s.done.length ? s.done : s.plan).map(r => num(r.dist)).filter(Boolean)) >= LONG);
     return [{ ...m, name: 'Long run', pts: points(long, 'miles', td) }, { ...m, name: `${e.name}, every one` }];
   }
@@ -70,8 +83,9 @@ function chartsFor(ex, l, td) {
 
 // The charts on the page, in this order. Every other exercise shows up only when searched for.
 const LONG = 8;   // a run this many miles or more is a long run, whatever the workout is called
+const LONG_RIDE = 75;   // minutes
 const PINNED = ['pin squat', 'zercher squat', 'pin bench', 'pull ups, weighted', 'pull ups, bodyweight', 'barbell row', 'incline db press', 'incline barbell bench',
-  'single leg extension', 'single leg curl', 'long run', 'tempo run', 'ride'];
+  'single leg extension', 'single leg curl', 'long run', 'tempo run', 'long ride'];
 const pin = c => PINNED.indexOf(c.name.toLowerCase());
 const ALSO = { Run: 'running cardio', Bike: 'bike biking cycling cardio' };
 const words = s => String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
@@ -111,7 +125,7 @@ export default function charts(el) {
       const f = next.length ? next.reduce((a, p) => (p.best < a.best ? p : a)) : null;
       return `${now ? `Last <b>${esc(now.txt)}</b>` : 'Not done yet'}${f && f.best < (now?.best ?? 1e9) ? ` · plan reaches <b>${f.l}/mi</b> ${short(f.d)}` : ''}`;
     }
-    return `${now ? `Last <b>${K.fmt(now.v)}</b>${now.l ? ` at ${now.l}` : ''}` : 'Not done yet'}${top && top.v > (now?.v ?? -1) ? ` · plan reaches <b>${K.fmt(top.v)}</b> ${short(top.d)}` : ''}`;
+    return `${now ? `Last <b>${K.fmt(now.v)}</b>${now.l ? ` (${now.l})` : ''}` : 'Not done yet'}${top && top.v > (now?.v ?? -1) ? ` · plan reaches <b>${K.fmt(top.v)}</b> ${short(top.d)}` : ''}`;
   };
   const draw = () => {
     list = build();
@@ -202,7 +216,7 @@ function plot(fig) {
   }
   // name each new best, where there is room
   let best = -1, lx = -99;
-  for (const p of pts) if (p.v > best || c.k == 'fast') { const x = Xx(p.t); if (x - lx > (c.k == 'time' ? 50 : 32)) { m += `<text class="pgv" x="${Math.max(L + 10, Math.min(x, Wd - R - 6))}" y="${Y(p.v) - 8}" text-anchor="middle">${c.k == 'time' ? hm(p.v).replace(' min', 'm') : p.l || +p.v.toFixed(2)}</text>`; lx = x; } best = Math.max(best, p.v); }
+  for (const p of pts) if (p.v > best || c.k == 'fast' || c.k == 'hard') { const x = Xx(p.t); if (x - lx > (c.k == 'time' ? 50 : 32)) { m += `<text class="pgv" x="${Math.max(L + 10, Math.min(x, Wd - R - 6))}" y="${Y(p.v) - 8}" text-anchor="middle">${c.k == 'time' ? hm(p.v).replace(' min', 'm') : p.l || +p.v.toFixed(2)}</text>`; lx = x; } best = Math.max(best, p.v); }
   fig.innerHTML = `<svg viewBox="0 0 ${Wd} ${H}">${g}${m}<line class="pgx" y1="${T - 4}" y2="${H - B}" style="opacity:0"/></svg>`;
   const hair = fig.querySelector('.pgx');
   const show = i => { fig._i = Math.max(0, Math.min(n - 1, i)); const p = pts[fig._i], x = Xx(p.t); hair.style.opacity = ''; hair.setAttribute('x1', x); hair.setAttribute('x2', x); fig._r.innerHTML = `<b>${short(p.d)}</b> ${esc(p.txt)}${p.done ? '' : ' <span class="mut">planned</span>'}`; };
