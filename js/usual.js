@@ -11,7 +11,7 @@ import * as So from './sources.js';
 import * as U from './studyutil.js';
 import * as W from './workouts.js';
 import { cadText } from './journal.js';
-import { paint, paintBlock, blockTitle, nowMins } from './plansheet.js';
+import { paint, paintBlock, blockTitle, nowMins, usual } from './plansheet.js';
 import { $, $$, esc, sheet, toast } from './util.js';
 import { ic } from './icons.js';
 
@@ -38,28 +38,32 @@ function build(first) {
   const by = training(), days = f => ALL.filter(i => [...by].some(([d, l]) => D.dow(d) == i && f(l)));
   if (by.size && !used.has('wd')) for (const end of [false, true]) { const l = days(() => true).filter(i => (i > 4) == end); if (l.length) add({ on: first, refs: ['wd'], days: new Set(l), len: 60, fit: true, want: end ? 480 : 360 }); }
   const two = days(l => So.halves(l).every(x => x.length)); if (two.length && !used.has('wd2')) add({ on: first, refs: ['wd2'], days: new Set(two), len: 60, fit: true, want: 1080 });
+  // your own that repeat and need a time (what's under one of them is done along with it)
+  const under = k => !!D.parentOf(k);
+  for (const t of D.tasks()) if (t.rep && !t.done && !t.some && ['day', 'week'].includes(t.rep.f) && (t.rep.n || 1) == 1 && D.dayOf(t) && !used.has('my:' + t.id) && So.needs(t)) { const it = So.resolve('my:' + t.id); add({ on: first, refs: [it.key], area: t.area, days: new Set(daysOf(t)), len: So.lenFor(it), want: usual(it), sub: D.isParent(t) ? names((t.refs || []).filter(k => !k.startsWith('s:')).map(So.nameOf)) : null }); }
   // worship: one sitting for whatever of it isn't on the planner yet
-  const wo = s.w ? ['rd', 'wsc', 'wcf'].filter(k => !used.has(k) && !(s.w.hide || {})[k]).map(k => So.resolve(k)).filter(Boolean) : [];
+  const wo = s.w ? ['rd', 'wsc', 'wcf'].filter(k => !used.has(k) && !under(k) && !(s.w.hide || {})[k]).map(k => So.resolve(k)).filter(Boolean) : [];
   if (wo.length) add({ on: first, refs: wo.map(x => x.key), days: new Set(ALL), len: wo.reduce((n, x) => n + So.lenFor(x), 0), want: 390 });
   for (const j of s.j?.journals || []) {
-    const key = 'jr:' + j.id; if (used.has(key) || j.cadence == 'monthly') continue;
+    const key = 'jr:' + j.id; if (used.has(key) || under(key) || j.cadence == 'monthly') continue;
     const early = /morning|devotion|quiet time/i.test(`${j.name} ${j.topic}`);
     add({ on: first, refs: [key], days: new Set(j.cadence == 'days' ? j.days || [] : j.cadence == 'weekly' ? [6] : ALL), len: So.lenFor(So.resolve(key)), want: early ? 390 : 1260 });
   }
   // study: courses this term, books being read, topics with an aim or nothing else to go by
   for (const l of (s.st?.loads || []).filter(l => l.end >= td && l.start <= soon)) for (const c of l.courses) {
-    const key = `co:${l.id}:${c.id}`; if (used.has(key)) continue;
+    const key = `co:${l.id}:${c.id}`; if (used.has(key) || under(key)) continue;
     const after = (c.days || []).map(i => i + 1).filter(i => i < 6), cls = U.classTime(c);
     add({ refs: [key], days: new Set(after.length ? after : [1, 3]), len: +c.ses || So.lenFor(So.resolve(key)), want: 1140, from: l.start, until: l.end, sub: `Study time${cls && c.days?.length ? `, besides class ${c.days.map(i => Dt.DOW[i]).join(' ')}` : ''}` });
   }
   for (const t of s.st?.topics || []) {
-    const bs = t.books.filter(b => b.status == 'reading'); for (const b of bs) { const key = `bk:${t.id}:${b.id}`; if (!used.has(key)) add({ refs: [key], days: new Set(ALL), len: +b.ses || So.lenFor(So.resolve(key)), want: 1290, sub: `Reading · ${t.name}` }); }
-    if ((t.wk || !bs.length) && !used.has('tp:' + t.id)) add({ refs: ['tp:' + t.id], days: new Set([5]), len: +t.ses || So.lenFor(So.resolve('tp:' + t.id)), want: 600, sub: 'Topic' });
+    const bs = t.books.filter(b => b.status == 'reading'); for (const b of bs) { const key = `bk:${t.id}:${b.id}`; if (!used.has(key) && !under(key)) add({ refs: [key], days: new Set(ALL), len: +b.ses || So.lenFor(So.resolve(key)), want: 1290, sub: `Reading · ${t.name}` }); }
+    if ((t.wk || !bs.length) && !used.has('tp:' + t.id) && !under('tp:' + t.id)) add({ refs: ['tp:' + t.id], days: new Set([5]), len: +t.ses || So.lenFor(So.resolve('tp:' + t.id)), want: 600, sub: 'Topic' });
   }
   rows.forEach(dress); for (const r of rows) if (r.fit && !r.b) r.len = span(rows, r, r.days).mid || r.len;
   const ord = ['mine', 'workout', 'worship', 'journal', 'study', 'budget'];
   return rows.map((r, i) => [r, i]).sort((a, b) => ord.indexOf(a[0].sec) - ord.indexOf(b[0].sec) || (b[0].on - a[0].on) || a[1] - b[1]).map(x => x[0]);
 }
+const daysOf = t => (t.rep.f == 'day' ? ALL : t.rep.days?.length ? t.rep.days : [D.dow(D.dayOf(t))]);
 // what a row is called, and its color
 function dress(r) {
   const its = r.refs.map(k => So.resolve(k)).filter(Boolean), one = its[0];
@@ -147,7 +151,7 @@ export function usualWeek() {
   function save() {
     const bad = rows.find(r => r.on && (r.bad || !r.days.size || (r.own && !r.title)));
     if (bad) { toast(bad.own && !bad.title ? 'Say what it is first.' : bad.bad ? `${bad.name} has to end after it starts.` : `Pick a day for ${bad.name}, or switch it off.`); host(bad).scrollIntoView({ block: 'center' }); return false; }
-    const now = nowMins(), days = []; let off = 0;
+    const now = nowMins(), days = [], mine = new Set(); let off = 0;
     D.change('Usual week set', p => {
       for (const r of rows) {
         const b = r.b && p.blocks.find(x => x.id == r.b.id), set = [...r.days].sort((x, y) => x - y); if (r.b && !b) continue;
@@ -165,6 +169,15 @@ export function usualWeek() {
           }
         } else off++;
         if (b) { if (b.d >= start) p.blocks.splice(p.blocks.indexOf(b), 1); else b.rep = { ...b.rep, until: Dt.addDays(start, -1) }; }
+        if (r.on && r.refs.length == 1 && r.refs[0].startsWith('my:')) mine.add(r.refs[0]);
+      }
+      // a to-do of yours comes on the days it was given here
+      const by = (x, y) => x - y;
+      for (const k of mine) {
+        const t = D.taskById(k.slice(3)), set = [...new Set(rows.filter(r => r.on && r.refs.length == 1 && r.refs[0] == k).flatMap(r => [...r.days]))].sort(by);
+        if (!t?.rep || (t.rep.n || 1) > 1 || !['day', 'week'].includes(t.rep.f) || [...daysOf(t)].sort(by).join() == set.join()) continue;
+        const f = D.dayOf(t); let d = f > td ? f : td; while (!set.includes(D.dow(d))) d = Dt.addDays(d, 1);
+        D.reday(t, t.date || !t.due ? 'date' : 'due', d, { ...(set.length == 7 ? { f: 'day', n: 1 } : { f: 'week', n: 1, days: set }), ...(t.rep.until && { until: t.rep.until }) });
       }
     });
     if (!days.length && !off) { toast(first ? 'Nothing was switched on, so nothing changed.' : 'Nothing changed.'); return; }

@@ -57,7 +57,7 @@ function look() {
   const t = read(''), o = t && t !== kept && unpack(t), x = read('-sent');
   if (o) {
     const [l, k] = o, from = past.findLast(p => has(k, p[0]))?.[1], both = kept && from !== kept;   // both: it was written without knowing what this window wrote last
-    S = kept || dirty ? merge(from ? unpack(from)[0] : undefined, S, l) : l; keep(k, t); takes++; dirty ||= flag('dirty') == '1';
+    S = into(S, kept || dirty ? merge(from ? unpack(from)[0] : undefined, S, l) : l); keep(k, t); takes++; dirty ||= flag('dirty') == '1';
     if (both) store();
     setTimeout(() => onRemote());   // not in the middle of whatever is being saved here
   }
@@ -113,6 +113,15 @@ export function merge(b, l, r) {
   return clone((b === NONE ? l != null : b !== undefined && !same(l, b)) ? l : r);
 }
 
+// A copy that comes in goes into what's here already: each thing into the one with its id. So a form that's open while another device
+// changes something, or an Undo that's still on the screen, keeps hold of the real one, and what it saves isn't lost.
+function into(a, b) {
+  if (isObj(a) && isObj(b)) { for (const k of Object.keys(a)) if (!(k in b)) delete a[k]; for (const k of Object.keys(b)) a[k] = into(a[k], b[k]); return a; }
+  if (!Array.isArray(a) || !Array.isArray(b)) return b;
+  const by = new Map(a.filter(x => isObj(x) && x.id != null).map(x => [x.id, x])), l = b.map(x => { const o = isObj(x) && x.id != null && by.get(x.id); if (!o) return x; by.delete(x.id); return into(o, x); });
+  a.length = 0; for (const x of l) a.push(x); return a;
+}
+
 async function fetchRemote() {
   look(); const known = baseAt;
   const { data, error } = await ctx.sb.from('hub_state').select('data,updated_at').eq('user_id', ctx.user.id).maybeSingle();
@@ -124,10 +133,10 @@ async function fetchRemote() {
 // take in what the server has, if that isn't the copy this device already knows
 function take({ R, at }) {
   if (!R || base && when(at) == when(baseAt) && (+R._t || 0) == (+base._t || 0)) return;
-  const known = flag('pulled') == '1', was = S, own = sent.findLast(x => stamp(x) > when(baseAt) && stamp(x) == R._v?.[x.by]);
-  S = known && dirty ? merge(own?.data || base || undefined, S, R) : clone(R);   // a device's very first sync always takes the server's copy
+  const known = flag('pulled') == '1', own = sent.findLast(x => stamp(x) > when(baseAt) && stamp(x) == R._v?.[x.by]);
+  const got = known && dirty ? merge(own?.data || base || undefined, S, R) : clone(R), news = !same(S, got); S = into(S, got);   // a device's very first sync always takes the server's copy
   if (!known) setDirty(false);
-  takes++; store(); setBase(R, at); if (!same(was, S)) onRemote();
+  takes++; store(); setBase(R, at); if (news) onRemote();
 }
 const settled = () => { look(); if (!base || !same(clone(S), base)) return false; again = 0; setDirty(false); status('Synced'); return true; };
 

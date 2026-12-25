@@ -1,7 +1,7 @@
 // Lets the app open at once on any signal, or none: network first, but when the page isn't there within half a second, or one
 // of its files within two, it opens from the last copy instead, all of it: files of two versions don't work together.
 // A new version is fetched in the background either way (install, below), and main.js shows it when it's ready.
-const C = 'hub-v32', WEB = 'hub-web-1';
+const C = 'hub-v33', WEB = 'hub-web-1';
 let weak = 0, newer = false;   // weak: until then everything comes from the copy. newer: this page got a file the copy doesn't have
 const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest', './css/app.css',
   './fonts/figtree.woff2', './fonts/figtree-italic.woff2', './fonts/fraunces.woff2', './fonts/fraunces-italic.woff2',
@@ -11,7 +11,7 @@ const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest', '.
   './js/bible.js', './js/body.js', './js/budget.js', './js/charts.js', './js/earmarks.js', './js/events.js', './js/eventsview.js',
   './js/exercises.js', './js/history.js', './js/import-old.js', './js/journal.js', './js/library.js', './js/money.js', './js/picker.js',
   './js/plan.js', './js/program.js', './js/programview.js', './js/progress.js', './js/study.js', './js/studying.js', './js/studyutil.js',
-  './js/usual.js', './js/timer.js', './js/today.js', './js/trends.js', './js/workout.js', './js/workouts.js', './js/worship.js',
+  './js/under.js', './js/usual.js', './js/timer.js', './js/today.js', './js/trends.js', './js/workout.js', './js/workouts.js', './js/worship.js',
   './data/wsc.json', './data/wcf.json'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)));
@@ -32,7 +32,14 @@ self.addEventListener('fetch', e => {
   e.respondWith(answer(r, u.origin === location.origin));
 });
 // a page asks whether it was opened from the copy
-self.addEventListener('message', e => { if (e.data === 'copy?' && Date.now() < weak) e.source.postMessage('copy'); });
+self.addEventListener('message', e => { if (e.data === 'copy?' && Date.now() < weak) e.source.postMessage('copy'); if (e.data === 'check') e.waitUntil(check().catch(() => {})); });
+// A copy made while the server was still going over to a new version can hold files of both. So once per version, a while after it was
+// made, every file is asked for again, and all of them are kept together.
+async function check() {
+  const c = await caches.open(C), l = []; if (await c.match('./checked')) return;
+  for (const u of SHELL) { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) return; l.push(r); }
+  await Promise.all(l.map((r, i) => c.put(SHELL[i], r))); await c.put('./checked', new Response('1'));
+}
 const tag = res => (res.headers.get('etag') || '').replace('W/', '');
 async function answer(r, ours) {
   const page = r.mode === 'navigate', copy = await caches.match(r) || (page && await caches.match('./')) || null;

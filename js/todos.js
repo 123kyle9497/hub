@@ -4,39 +4,16 @@ import * as Dt from './dates.js';
 import * as D from './plandata.js';
 import * as So from './sources.js';
 import * as W from './workouts.js';
+import * as Wo from './worship.js';
 import { cache } from './db.js';
 import { $, esc, sheet, toast, cap } from './util.js';
 import { ic } from './icons.js';
-import { paint, paintItem, planChip, repFields, bindRep, readRep, lenField, readLen, checkItem } from './plansheet.js';
+import { paint, paintItem, planChip, checkItem, checkPart, partRows } from './plansheet.js';
+import { taskSheet, nest } from './under.js';
 import { create, say, tags } from './quick.js';
 import { parse } from './quickparse.js';
 
 const FILTERS = [['', 'Everything'], ['mine', 'My list'], ['budget', 'Budget'], ['workout', 'Workout'], ['worship', 'Worship'], ['journal', 'Journal'], ['study', 'Study']];
-
-export function taskSheet(id, after = () => {}) {
-  const t = D.taskById(id); if (!t) return;
-  let sub = structuredClone(t.sub || []);
-  const f = sheet('To-do', `<label class="fl">What<input class="t" name="title" value="${esc(t.title)}" required autocomplete="off"></label>
-<div class="two"><label class="fl">Day <small>(when you’ll do it)</small><input class="t" type="date" name="date" value="${t.date || ''}"></label><label class="fl">Deadline<input class="t" type="date" name="due" value="${t.due || ''}"></label></div>
-<div class="two"><label class="fl">Area<select name="area"><option value="">Personal</option>${D.areas().map(a => `<option value="${a.id}"${a.id == t.area ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>${lenField(t.est)}</div>
-<div class="fl">Priority<div class="picks">${[['', 'None'], [1, 'High'], [2, 'Medium'], [3, 'Low']].map(([v, n]) => `<label><input type="radio" name="pri" value="${v}"${(t.pri || '') == v ? ' checked' : ''}><span>${n}</span></label>`).join('')}</div></div>
-${repFields(t.rep, { year: true })}
-<div class="fl">Steps<div class="cl" data-steps></div><input class="t" name="step" placeholder="Add a step" autocomplete="off" aria-label="Add a step"></div>
-<label class="fl">Notes<textarea name="notes" rows="3">${esc(t.notes || '')}</textarea></label>
-<label class="check"><input type="checkbox" name="some"${t.some ? ' checked' : ''}> Someday: keep it off the list to plan</label>
-<label class="fl delchk"><input type="checkbox" name="del"> Delete this to-do</label>`, () => {
-    if (f.del.checked) { D.removeTask(id); toast('Deleted.', ['Undo', () => { D.undo(); after(); }]); after(); return; }
-    if (f.step.value.trim()) sub.push({ id: D.uid(), t: f.step.value.trim(), done: false });
-    const title = f.title.value.trim(); if (!title) return false;
-    const date = Dt.isDate(f.date.value) ? f.date.value : null, due = Dt.isDate(f.due.value) ? f.due.value : null, rep = readRep(f, date || due || Dt.today());
-    D.editTask(id, { title, date: date || (rep && !due ? Dt.today() : null), due, area: f.area.value, est: readLen(f), pri: +f.querySelector('[name=pri]:checked')?.value || null, rep, sub, notes: f.notes.value.trim(), some: f.some.checked ? 1 : null }); after();
-  });
-  const steps = () => { f.querySelector('[data-steps]').innerHTML = sub.map((s, i) => `<div class="cli2"><label><input type="checkbox" data-s="${i}"${s.done ? ' checked' : ''}><span>${esc(s.t)}</span></label><button type="button" class="icb" data-sx="${i}" aria-label="Remove ${esc(s.t)}">${ic('x')}</button></div>`).join(''); };
-  f.addEventListener('keydown', e => { if (e.target.name == 'step' && e.key == 'Enter') { e.preventDefault(); const v = e.target.value.trim(); if (v) { sub.push({ id: D.uid(), t: v, done: false }); e.target.value = ''; steps(); } } });
-  f.addEventListener('change', e => { if (e.target.dataset.s) sub[+e.target.dataset.s].done = e.target.checked; });
-  f.addEventListener('click', e => { const x = e.target.closest('[data-sx]'); if (x) { sub.splice(+x.dataset.sx, 1); steps(); } });
-  bindRep(f); steps();
-}
 
 export function areasSheet(after = () => {}) {
   let l = structuredClone(D.areas());
@@ -54,14 +31,24 @@ export function areasSheet(after = () => {}) {
   draw();
 }
 
-// One open thing in a list: tick it, open it, give it a time. Needs data-tick and data-edit handled around it.
+// One open thing in a list: tick it, open it, give it a time. What's under it stands below it, and folds away.
+// The page around it needs rowClicks(el, draw).
+const openKids = it => { const v = cache.get('plkid', {})[it.key]; return v ?? (D.isParent(it.own) ? 1 : 0); };
 export function itemRow(it) {
-  const td = Dt.today();
-  const mine = it.key.startsWith('my:'), t = mine ? D.taskById(it.key.slice(3)) : null, late = !it.done && it.when && it.when < td, st = (t?.sub || []), on = st.filter(s => s.done).length;
-  const bits = [it.when ? `<em class="${late ? 'late' : ''}">${cap(`${late ? 'was ' : ''}${it.due ? 'due ' : ''}${D.relShort(it.when)}`)}</em>` : '', it.deadline && it.deadline != it.when ? `<em>Due ${D.relShort(it.deadline)}</em>` : '', it.sub ? `<span>${esc(it.sub)}</span>` : '', it.amt ? `<span>${So.amount(it)}</span>` : '', it.rep ? `<span>${D.repText(it.rep, it.when)}</span>` : '', st.length ? `<span>${on} of ${st.length} steps</span>` : '', it.wk ? `<span>${D.dur(So.weekMins(it, td))} of ${D.dur(it.wk)} planned this week</span>` : ''].filter(Boolean).join('');
-  const body = `<b>${it.pri ? `<i class="pri p${it.pri}">${ic('flag')}</i>` : ''}${esc(it.title)}</b>${bits ? `<span class="meta">${bits}</span>` : ''}${t?.notes ? `<small>${esc(t.notes)}</small>` : ''}`;
-  return `<div class="todo${it.done ? ' done' : ''}" style="${paintItem(it)}"${mine && !it.done ? ` draggable="true" data-id="${t.id}"` : ''}>${it.kind == 'going' ? '<i class="tsq"></i>' : `<button class="tick" data-tick="${esc(it.key)}" aria-pressed="${it.done}" aria-label="${it.done ? 'Not done' : 'Done'}: ${esc(it.title)}"></button>`}${mine ? `<button class="todob" data-edit="${t.id}">${body}</button>` : `<a class="todob" href="${it.href}">${body}</a>`}${it.done ? '' : planChip(it.key)}</div>`;
+  const td = Dt.today(), t = it.own, late = !it.done && it.when && it.when < td, st = t && it.parts || [], on = st.filter(s => s.done).length, kids = st.length && !it.done, open = kids && openKids(it);
+  const bits = [it.when ? `<em class="${late ? 'late' : ''}">${cap(`${late ? 'was ' : ''}${it.due ? 'due ' : ''}${D.relShort(it.when)}`)}</em>` : '', it.deadline && it.deadline != it.when ? `<em>Due ${D.relShort(it.deadline)}</em>` : '', it.sub ? `<span>${esc(it.sub)}</span>` : '', it.amt ? `<span>${So.amount(it)}</span>` : '', it.rep ? `<span>${D.repText(it.rep, it.when)}</span>` : '', it.wk ? `<span>${D.dur(So.weekMins(it, td))} of ${D.dur(it.wk)} planned this week</span>` : ''].filter(Boolean).join('');
+  const body = `<b>${it.pri ? `<i class="pri p${it.pri}">${ic('flag')}</i>` : ''}${esc(it.title)}</b>${bits ? `<span class="meta">${bits}</span>` : ''}${t?.notes ? `<small>${esc(t.notes)}</small>` : ''}`, day = it.round ? it.when : td;
+  return `<div class="todo${it.done ? ' done' : ''}" style="${paintItem(it)}"${it.done || it.kind == 'daily' && !t ? '' : ` draggable="true" data-k="${esc(it.key)}"`}${t && !it.done ? ` data-id="${t.id}"` : ''}>${it.kind == 'going' ? '<i class="tsq"></i>' : `<button class="tick" data-tick="${esc(it.key)}" data-td="${day}" aria-pressed="${it.done}" aria-label="${it.done ? 'Not done' : 'Done'}: ${esc(it.title)}"></button>`}${t ? `<button class="todob" data-edit="${t.id}">${body}</button>` : `<a class="todob" href="${it.href}" draggable="false">${body}</a>`}${kids ? `<button class="tix" data-kids="${esc(it.key)}" data-on="${+!!open}" aria-expanded="${!!open}" aria-label="What’s in ${esc(it.title)}: ${on} of ${st.length} done">${on}/${st.length}${ic('down')}</button>` : ''}${it.done ? '' : planChip(it.key)}</div>${open ? `<div class="kids" data-kd="${day}">${partRows(it.key, it)}</div>` : ''}`;
 }
+// What the rows do when they're pressed. Returns true when it was for them.
+export function rowClick(e, draw) {
+  const q = s => e.target.closest(s); let x;
+  if ((x = q('[data-tick]'))) { const it = So.resolve(x.dataset.tick, x.dataset.td); checkItem(x.dataset.tick, x.dataset.td); if (it?.round && it.often && !it.done) toast(it.when == Dt.today() ? 'Done for today.' : 'Done.', ['Undo', () => D.undo()]); return true; }
+  if ((x = q('[data-edit]'))) { taskSheet(x.dataset.edit, draw); return true; }
+  if ((x = q('[data-kids]'))) { cache.set('plkid', { ...cache.get('plkid', {}), [x.dataset.kids]: x.dataset.on == '1' ? 0 : 1 }); draw(); return true; }
+  return false;
+}
+export const rowPart = e => { const t = e.target, k = t.dataset.part && t.closest('.kids'); if (k) checkPart(t.dataset.part, t.value, k.dataset.kd); return !!k; };
 const row = it => itemRow(it);
 const SHOW = 5;
 
@@ -75,10 +62,11 @@ export default function todos(el, only = '') {
   const by = (a, b) => String(a.when || '9').localeCompare(String(b.when || '9'));
   const draw = () => {
     if (!el.isConnected) return;
-    const all = So.everything(), mineT = D.tasks(), get = l => l.map(t => So.resolve('my:' + t.id));
-    const my = get(mineT.filter(t => !t.done && !t.some).sort(ord)), some = get(mineT.filter(t => !t.done && t.some).sort(ord)), done = get(mineT.filter(t => t.done).sort((a, b) => String(b.doneAt).localeCompare(String(a.doneAt))).slice(0, 60));
+    const all = So.everything(), mineT = D.tasks(), get = l => l.map(So.asUp), own = t => !t.sec || t.sec == 'mine' || !So.SEC[t.sec];
+    // what's under another to-do stands there; what's in a section stands in that section
+    const my = get(mineT.filter(t => !t.done && !t.some && own(t)).sort(ord)).filter(x => !So.cover(x, x.round ? x.when : td)), some = get(mineT.filter(t => !t.done && t.some).sort(ord)), done = get(mineT.filter(t => t.done).sort((a, b) => String(b.doneAt).localeCompare(String(a.doneAt))).slice(0, 60));
     // a section's things for the next two weeks come first; the rest of a long plan waits behind a button
-    const sec = s => [...all.once.filter(x => x.sec == s).sort(by), ...all.daily.filter(x => x.sec == s && !x.done), ...all.going.filter(x => x.sec == s)], near = l => l.filter(x => !x.when || x.when <= soon);
+    const sec = s => [...all.once.filter(x => x.sec == s && !x.some).sort(by), ...all.daily.filter(x => x.sec == s && !x.done), ...all.going.filter(x => x.sec == s)], near = l => l.filter(x => !x.when || x.when <= soon);
     const count = s => (s == 'mine' ? my.length : s ? near(sec(s)).length : 0);
     const head = (s, n) => `<h2 class="gh" style="${paint(s)}"><i class="sq"></i>${So.SEC[s].name} <small>${n || ''}</small><a href="#${s == 'budget' ? 'budget/tasks' : s}">Open ${So.SEC[s].name}</a></h2>`;
     const card = l => `<div class="card todos">${l.map(row).join('')}</div>`;
@@ -106,28 +94,32 @@ ${only == 'mine' ? mineH : only ? single(only) : `<div class="tdg"><div>${mineH}
     const f = e.target.closest('.nq'); if (!f) return; e.preventDefault(); const p = read(f); if (!p.title && !p.tag) return;
     if (p.at != null) p.date ||= td;
     const r = create(p); f.nq.value = ''; f.querySelector('button').hidden = f.querySelector('small').hidden = true; draw(); $('.nq', el)?.nq.focus({ preventScroll: true });
-    if (r.block) toast(`Planned ${D.relShort(r.block.d)} at ${D.clock(r.block.at)}.`, ['Show', () => { location.hash = `#planner/day/${r.block.d}/${r.block.id}`; }]); else if (p.tag && p.tag.sec != 'mine') toast(r.msg);
+    if (r.block) toast(`Planned ${D.relShort(r.block.d)} at ${D.clock(r.block.at)}.`, ['Show', () => { location.hash = `#planner/day/${r.block.d}/${r.block.id}`; }]); else if (p.date || (p.tag && p.tag.sec != 'mine')) toast(r.msg, r.act);
   });
   el.addEventListener('click', e => {
-    const q = s => e.target.closest(s); let x;
-    if ((x = q('[data-tick]'))) return checkItem(x.dataset.tick, td);
-    if ((x = q('[data-edit]'))) return taskSheet(x.dataset.edit, draw);
+    const q = s => e.target.closest(s);
+    if (rowClick(e, draw)) return;
     if (q('[data-later]')) { showLater = !showLater; draw(); }
     if (q('[data-areas]')) return areasSheet(draw);
     if (q('[data-done]')) { showDone = !showDone; draw(); }
     if (q('[data-some]')) { showSome = !showSome; draw(); }
   });
-  // put your own list in the order you want
-  let from = null;
-  el.addEventListener('dragstart', e => { const r = e.target.closest?.('[data-mine] [data-id]'); if (!r) return; from = r.dataset.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', r.textContent.trim()); r.classList.add('lift'); });
-  el.addEventListener('dragover', e => { const r = e.target.closest?.('[data-mine] [data-id]'); if (!from || !r) return; e.preventDefault(); const b = r.getBoundingClientRect(); el.querySelectorAll('.above,.below').forEach(y => y.classList.remove('above', 'below')); if (r.dataset.id != from) r.classList.add(e.clientY < b.top + b.height / 2 ? 'above' : 'below'); });
-  el.addEventListener('dragend', () => { from = null; el.querySelectorAll('.lift,.above,.below').forEach(y => y.classList.remove('lift', 'above', 'below')); });
+  el.addEventListener('change', rowPart);
+  // put your own list in the order you want; anything dropped on the middle of a to-do goes under it
+  let from = null, at = null; const mark = (r, c) => { if (at?.r == r && at?.c == c) return; at?.r.classList.remove(at.c); at = r ? { r, c } : null; r?.classList.add(c); };
+  el.addEventListener('dragstart', e => { const r = e.target.closest?.('.todo[data-k]'); if (!r) return; from = r; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', r.querySelector('b').textContent.trim()); r.classList.add('lift'); });
+  el.addEventListener('dragover', e => {
+    const r = from && e.target.closest?.('.todo[data-id]'); if (!r || r == from) return mark(null); const b = r.getBoundingClientRect(), y = (e.clientY - b.top) / b.height, sort = r.closest('[data-mine]') && from.closest('[data-mine]');
+    const c = D.canHold(r.dataset.id, from.dataset.k) && (!sort || (y > .27 && y < .73)) ? 'into' : sort ? (y < .5 ? 'above' : 'below') : null; if (!c) return mark(null); e.preventDefault(); mark(r, c);
+  });
+  el.addEventListener('dragend', () => { mark(null); from?.classList.remove('lift'); from = null; });
   el.addEventListener('drop', e => {
-    const r = el.querySelector('.above,.below'); if (!from || !r) return; e.preventDefault();
-    const ids = [...el.querySelectorAll('[data-mine] [data-id]')].map(y => y.dataset.id).filter(y => y != from); ids.splice(ids.indexOf(r.dataset.id) + (r.classList.contains('below') ? 1 : 0), 0, from);
-    D.change('List reordered', () => ids.forEach((id, i) => { D.taskById(id).ord = i; }));
+    if (!from || !at) return; e.preventDefault(); const { r, c } = at, id = from.dataset.id; if (c == 'into') return nest(from.dataset.k, r.dataset.id);
+    const ids = [...el.querySelectorAll('[data-mine] [data-id]')].map(y => y.dataset.id).filter(y => y != id); ids.splice(ids.indexOf(r.dataset.id) + (c == 'below' ? 1 : 0), 0, id);
+    D.change('List reordered', () => ids.forEach((x, i) => { const y = D.taskById(x); if (y) y.ord = i; }));
   });
   const offs = [D.onChange(re), W.onChange(re)];
   function re() { if (!el.isConnected) return offs.forEach(f => f()); draw(); }
   draw(); cache.set('plseen', td);
+  Wo.load().then(() => el.isConnected && !el.contains(document.activeElement) && draw()).catch(() => {});   // the Confession's section by name
 }

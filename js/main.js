@@ -18,6 +18,7 @@ import study from './study.js';
 import journal from './journal.js';
 
 const app = $('#app'), nav = $('#nav');
+window.hubOn = true; try { sessionStorage.removeItem('hub-tries'); } catch (e) { /* no matter */ }   // every file is here and they fit together (see index.html)
 
 // ---------- pages ----------
 // The planner is the middle of the app; every other section keeps its own things and sends them there for a time.
@@ -247,6 +248,7 @@ if (sw) {
   sw.addEventListener('message', e => { old = e.data === 'copy'; });
   sw.addEventListener('controllerchange', () => { if (old && !begun) location.reload(); });
   sw.controller?.postMessage('copy?'); sw.register('sw.js').catch(() => {});
+  setTimeout(() => sw.controller?.postMessage('check'), 75000);
 }
 
 render();

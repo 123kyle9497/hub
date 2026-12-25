@@ -12,8 +12,8 @@ import * as So from './sources.js';
 import * as Wo from './worship.js';
 import * as Jo from './journal.js';
 import * as Pg from './program.js';
-import { paint, planChip, checkItem, checkPart, dayLoad, blockTitle, paintBlock, nowMins } from './plansheet.js';
-import { itemRow, taskSheet } from './todos.js';
+import { paint, planChip, checkPart, dayLoad, blockTitle, paintBlock, nowMins } from './plansheet.js';
+import { itemRow, rowClick, rowPart } from './todos.js';
 import { openQuick } from './quick.js';
 import { summary } from './budget.js';
 import { earBal } from './earmarks.js';
@@ -31,15 +31,15 @@ export default function home(el) {
   const draw = () => {
     const td = Dt.today(), all = So.toPlan(td, { ahead: 7, all: true }).filter(g => g.id != 'free').flatMap(g => g.items), of = s => all.filter(x => x.sec == s && !x.done);
     el.innerHTML = `<div class="ov"><div class="ovt">${mast(td)}${ahead(td)}</div>
-<div class="ovg"><div>${workoutC(td, of('workout'))}${journalC(td, of('journal'))}</div><div>${worshipC(td)}${budgetC(of('budget'))}</div><div>${mineC(of('mine'))}${studyC(of('study'))}</div></div></div>`;
+<div class="ovg"><div>${workoutC(td, of('workout'))}${journalC(td, of('journal'))}</div><div>${worshipC(td, of('worship'))}${budgetC(of('budget'))}</div><div>${mineC(of('mine'))}${studyC(of('study'))}</div></div></div>`;
   };
   el.addEventListener('click', e => {
     const q = s => e.target.closest(s), td = Dt.today(); let x;
-    if ((x = q('[data-tick]'))) return checkItem(x.dataset.tick, td);
-    if ((x = q('[data-part]'))) return checkPart('rd', x.dataset.part, td);
-    if ((x = q('[data-edit]'))) return taskSheet(x.dataset.edit, draw);
+    if (rowClick(e, draw)) return;
+    if ((x = q('[data-rd]'))) return checkPart('rd', x.dataset.rd, td);
     if (q('[data-addmine]')) return openQuick();
   });
+  el.addEventListener('change', rowPart);
   draw();
   Wo.load().then(() => el.isConnected && draw()).catch(() => {});
   const offs = [D.onChange(re), W.onChange(re), X.onChange(re), E.onChange(re), Body.onChange(re)];
@@ -97,10 +97,11 @@ ${fig('#workout/body', 'Weight', lw ? lw.weight : '–', `<small>${lw && prev ? 
 ${ev ? fig(`#workout/events/e/${ev.id}`, 'Next event', en ? plural(en, 'day') : 'Today', `<small>${esc(ev.name)}</small>`) : fig('#workout/events', 'Next event', '–', '<small>Add one</small>')}`);
 }
 
-function worshipC(td) {
+function worshipC(td, items) {
   if (!Wo.setup()) return card('worship', '#worship', '<p class="mut loading">Syncing…</p>');
-  const ps = Wo.parts(td), left = ps.filter(p => !p.done).length, n = Wo.streak(td), w = state.S.w;
-  return card('worship', '#worship', ps.map(p => `<div class="ovw rdg"><button class="tick" ${['b', 'ps', 'pr'].includes(p.k) ? `data-part="${p.k}"` : `data-tick="${p.k}"`} style="--k:var(--c-worship)" aria-pressed="${p.done}" aria-label="${p.done ? 'Undo' : 'Mark done'}: ${esc(p.ref)}"></button><a href="#worship/go/${p.k}"><b>${esc(p.ref)}</b></a></div>`).join('') + `<div class="acts">${left ? `<a class="btn p sm" href="#worship/go">${left == ps.length ? 'Start' : 'Carry on'}</a>` : '<span class="mut">Done for today.</span>'}</div>`,
+  // what's under a to-do of yours (family worship, say) stands there
+  const ps = Wo.parts(td), left = ps.filter(p => !p.done).length, n = Wo.streak(td), w = state.S.w, own = items.filter(x => x.own), under = new Set(own.flatMap(x => (x.parts || []).map(p => p.id.split('|').at(-1))));
+  return card('worship', '#worship', rows(own, 'worship') + ps.filter(p => !under.has(p.k)).map(p => `<div class="ovw rdg"><button class="tick" ${['b', 'ps', 'pr'].includes(p.k) ? `data-rd="${p.k}"` : `data-tick="${p.k}"`} style="--k:var(--c-worship)" aria-pressed="${p.done}" aria-label="${p.done ? 'Undo' : 'Mark done'}: ${esc(p.ref)}"></button><a href="#worship/go/${p.k}"><b>${esc(p.ref)}</b></a></div>`).join('') + `<div class="acts">${left ? `<a class="btn p sm" href="#worship/go">${left == ps.length ? 'Start' : 'Carry on'}</a>` : '<span class="mut">Done for today.</span>'}</div>`,
   `${fig('#worship', 'In a row', plural(n, 'day'))}${fig('#worship/catechism', 'Catechism', `${Object.keys(w.known).length} of 107`)}${fig('#worship/confession', 'Confession', `${Math.min(172, w.wcf)} of 172`)}`);
 }
 

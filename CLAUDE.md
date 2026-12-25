@@ -8,7 +8,9 @@ A free personal/family web app with a Planner in the middle and Budget, Workout,
 It is used as an iPhone home-screen app (PWA, iPhone 13, 390×844) and in Safari on a MacBook Air (about 1440×820).
 
 **The model, in one line:** each section keeps its own things (a bill, a workout, a chapter, an entry, an assignment)
-and its own features; every one of them gets its *time* in the Planner, which knows what still needs a time.
+and its own features; every one of them gets its *time* in the Planner, which knows what still needs a time. A to-do can hold several of
+them (Family worship: the reading, the catechism, the confession) and is then the one thing to plan; what only needs a day, not an hour,
+waits in the "Any time" row on top of it.
 
 - Code: GitHub `123kyle9497/hub` (private), branch `main`.
 - Hosting: Cloudflare Workers static assets at https://hub.ikylec.workers.dev. It deploys on every push to `main`.
@@ -31,13 +33,16 @@ and its own features; every one of them gets its *time* in the Planner, which kn
 ## Shipping a change
 1. Edit files. There is no build step: plain ES modules.
 2. If any file is added, or a cached file changes, bump the cache name in `sw.js` (`const C = 'hub-vNN'`, now
-   **hub-v32**) and add new files to `SHELL` (fonts, js, data are all listed there). `WEB = 'hub-web-1'` is a second
+   **hub-v33**) and add new files to `SHELL` (fonts, js, data are all listed there). `WEB = 'hub-web-1'` is a second
    cache for the Bible text (`data/web/`), kept across versions; bump it only if those files change.
    Never skip the bump: on a slow signal a device opens from its own copy, and only a new name brings it the new version.
 3. Commit to `main` and `git push -q origin main` (retry on network errors).
 4. Verify the deploy: poll `https://hub.ikylec.workers.dev/sw.js` until it contains the new cache name.
    It usually takes about a minute. In this environment plain `sleep` is blocked, so wait with
-   `timeout 10 tail -f /dev/null` inside a loop.
+   `timeout 10 tail -f /dev/null` inside a loop. For about half a minute after that Cloudflare still hands out some files of the old
+   version: compare every file with the repo, and once more a minute later, before saying it's live. A device that opens the app in
+   between can get files of both, which don't start together. Since hub-v33 it says "One moment" and tries again by itself (the script in
+   `index.html`; `main.js` sets `hubOn` once everything is in), and a copy made then is put right later (`check` in `sw.js`).
 5. Commit messages end with the session's Co-Authored-By / Claude-Session lines, as the system reminder gives them.
 
 Cloudflare only builds `main`. On any other branch its check on GitHub always fails, whatever the branch holds (tried with an unchanged
@@ -68,9 +73,11 @@ copy of the app), so a red cross there says nothing and there is no preview addr
     only over the copy it was changed from (`from`), else `merge`s the two first. Moves, pastes, tags and deletions (`gone`) go that way
     too, so all of it works without a signal. On the device, `hub-wo` is what the server last had and `hub-wo-out` what it doesn't have
     yet, each window's by itself; what a closed window left there is taken over by one that's open (`tidy`, told by a Web Lock).
-  - **A form can be open while something else changes.** Give `save(x, was)` the thing as it was when the form opened (workouts, events,
+  - **A form can be open while something else changes.** In the blob, a copy that comes in goes into the objects that are here already, each
+    into the one with its id (`into` in `state.js`), so what a form or an Undo holds on to stays the real thing. Keep it that way: before
+    hub-v33 such a form saved into thin air. Give `save(x, was)` the thing as it was when the form opened (workouts, events,
     exercises), and take a workout from the list again right before changing it (`latest()` in `program.js`). Small changes send only
-    what changed (a tick on an event, a weight in `body.js`, whose steps the iPhone may have updated since).
+    what changed (a tick on an event, a weight in `body.js`, whose steps the iPhone may have updated since), and so does a to-do's form.
 - **On a weak signal, or none** (a gym, a basement) the app must open at once, never ask for the password and lose nothing:
   - `sw.js`: network first, but if the page takes over half a second or a file over two, all of it comes from the device's copy
     (two versions never mix). `main.js` shows a newer version as soon as it's here, unless you've already touched something.
@@ -104,6 +111,25 @@ Routes: `#planner[/day/<date>[/<block>]]`, `/week/<date>`, `/month/<yyyy-mm>`, `
   "When do you train?" (`slotSheet` in `programview.js`, "Put it on the planner") does the same for workouts, a time per weekday.
 - `quick.js` + `quickparse.js`: Add anything (N on a Mac, + on a phone): "Call Sam fri 3pm 30m #family".
 - `todos.js`: the unstructured list and every section's to-dos on one page. `home.js`: Overview.
+- `under.js`: a to-do's own form (`taskSheet`), "Put under something" (`underSheet`), one thing dropped onto another (`nest`), a new to-do
+  around things (`groupSheet`) and the invitation to make worship one thing (`familyInvite`).
+
+**Things under a to-do** (`refs` on the to-do, in order: keys, and `s:<id>` for its own steps). The to-do is what gets the time or the day;
+what's under it is looked after (`So.cover`), left out of the lists, and done along with it (`it.parts`, `So.togglePart`; ticking the to-do ticks
+all of it, ticking the last part ticks the to-do). One level only, and a thing is under one to-do at a time (`D.canHold`, `D.putUnder`, `D.takeOut`).
+What comes round every day goes with the to-do: on its days, on a day that's skipped, and on the days between if it comes most days. What
+has a day of its own doesn't, and a deadline that falls before the to-do's day still stands on its own. Times the things already had can
+become the to-do's (`D.inherit`, `D.takeTimes`).
+
+**Without a time**: `So.strip(day)` is the "Any time" row (three lines on a phone, then "n more"), also on top of the week, in the month
+and in the agenda. A to-do of your own with a day but no length is there by itself; `So.needs` decides: what was said (`plan`), else a length,
+a deadline without a day, or something under it that needs a time. Anything else gets there with `So.anyTime`, kept in
+`S.p.days[date][key]`: `any`, `skip` (not that day) or `done` (a book or course, for the day); `'*'` in place of the date is every time it
+comes round. Dragging works both ways: a block pulled up to the row loses its time, something pulled down from it gets one.
+
+**A to-do that repeats** is a thing of its own on each of its days (`fromMine(t, d)`), not one record that moves on when it's ticked: `hist`
+says how each day went and `ck` which steps were done. `date` is still the next of its days, so versions before hub-v33 read it as before.
+One that comes often isn't overdue when missed, it makes way for the next (`often`); a rarer one waits (`late`).
 
 A block holds things by reference (`refs: [key]`), so checking off a block checks off the workout, bill or chapter itself.
 A block on the grid shows whole lines only: `room()` gives its text a height, and css wraps what doesn't fit out of sight.
@@ -149,7 +175,8 @@ Checking off a money to-do that has a budget line offers to record the amount. `
 
 ### Worship
 `worship.js`: Today, one part at a time (`#worship/go/<part>/<date>`), Catechism (with practice), Confession, Bible
-(`#worship/bible/<book>/<chapter>`). `bible.js` loads `data/web/<book>.json`: the World English Bible, public domain
+(`#worship/bible/<book>/<chapter>`). When a to-do that comes that day holds the reading, catechism or confession (`groupOn`), the page wears its
+name, goes in its order and lists what else is in it. `bible.js` loads `data/web/<book>.json`: the World English Bible, public domain
 (format and source in `data/web/README.txt`); ESV links go to esv.org. `S.w` is documented at the top of `worship.js`.
 
 ### Journal
@@ -237,14 +264,20 @@ Nothing is committed for tests, because fixtures must not hold real data. Earlie
 - A thin adapter with Playwright's method names lets the same tests run on both. Native drag and touch can't be driven.
 
 Check:
+- To-dos: put under each other by the form, by "Put under something" and by dragging (also with things that already have a time), taken out
+  again, ticked from every place that shows them, on the days a repeating one comes and on those it doesn't; the "Any time" row with a mouse
+  and a finger; a day, a time or "any time" in quick add; undo after each. Also with a device that still runs the version before.
 - Planner: the usual week (first time and changing it later), a day with two workouts, blocks that follow the workout's length, quick add, drag, stretch, sweep, drag in from the list, repeats (one / from here / all), undo, fit into today,
   checking off a block of each section, typing in date and time boxes, a second device's change arriving mid-edit.
 - Data: open every page with data as the live version left it and compare all of it before and after (nothing may change);
   then let the live version change the new data and see that it loses nothing. Two devices can be on different versions.
-- The update itself: install the live version with its service worker, swap the files, reopen, then go offline.
+- The update itself: install the live version with its service worker, swap the files, reopen, then go offline. Also open and update it while
+  the server hands out old and new files mixed.
 - Several devices at once: run the real `state.js` and `workouts.js` in Node with a pretend server and clock, 2 or 3 devices (or two windows
   sharing storage) making random changes on signals that are slow, lose answers or are gone, closing at any moment, clocks that are off.
   In the end every change must be on the server and on every device, and what was taken out must stay out. Thousands of runs take a minute.
+  Also with forms open: something held for a while, then changed and saved. In the app: open each kind of form, let another device's change
+  come in, then save.
 - Signal: a server that answers slowly, stops halfway, never answers or is gone, with and without a new version out. The real Supabase
   library (from npm) against a pretend server, with a sign-in that ran out. Changes made while a save or a list is still on its way.
 - iPhone: a pretend `visualViewport` for the keyboard, and `47px`/`34px` in place of `env(safe-area-inset-…)` for the notch.
@@ -260,8 +293,8 @@ Check:
 Syntax-check a module with `node --check` on a `.mjs` copy.
 
 ## Where things stand
-Done: the Planner and everything feeding it, the workout plan, richer Study, Worship and Journal, money to-dos, and the
-redesign in solid colors.
+Done: the Planner and everything feeding it, the workout plan, richer Study, Worship and Journal, money to-dos, the
+redesign in solid colors, things under a to-do, and things for a day without a time.
 
 Known limits and ideas the user may raise:
 - Tried on WebKitGTK 2.52 (Safari's engine) but not on a real iPhone or Mac. Look first at dragging with a finger, the date and

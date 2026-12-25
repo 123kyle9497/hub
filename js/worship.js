@@ -12,7 +12,9 @@ import * as D from './plandata.js';
 import * as Bi from './bible.js';
 import { BOOKS, chapters, refOf, parseRef, slug, esv } from './bible.js';
 import { dueToday } from './journal.js';
-import { planStrip } from './plansheet.js';
+import { resolve } from './sources.js';
+import { planStrip, partRows, checkPart } from './plansheet.js';
+import { taskSheet, familyInvite } from './under.js';
 import { $, $$, esc, toast, sheet, toTop, ink } from './util.js';
 import { ic } from './icons.js';
 
@@ -137,13 +139,18 @@ export function wcfToggle(d) {
 }
 
 // ---------- the parts of a day, in order ----------
+// A to-do of yours can hold them (family worship, say): then they come in its order, with whatever else is in it
+export const groupOn = d => ['rd', 'wsc', 'wcf'].map(k => D.parentOf(k)).find(t => t && D.comes(t, d)) || null;
 const SHORT = { b: 'Book', ps: 'Psalm', pr: 'Proverbs', wsc: 'Catechism', wcf: 'Confession' };
 export function parts(d) {
   const q = d == Dt.today() ? wscState(d) : null, c = wcfState(d);
+  const l = groupOn(d)?.refs || [], at = k => { const i = l.indexOf(k.length < 3 ? 'rd' : k); return i < 0 ? 99 : i; };
   return [...readings(d).map(r => ({ k: r.k, ref: r.ref, done: !!r.done })),
     q && { k: 'wsc', ref: q.wait ? 'Catechism review' : `Question ${q.n}`, done: q.done },
-    c && { k: 'wcf', ref: `Confession ${c.ref || ''}`.trim(), done: c.done }].filter(Boolean).map(p => ({ ...p, name: SHORT[p.k] }));
+    c && { k: 'wcf', ref: `Confession ${c.ref || ''}`.trim(), done: c.done }].filter(Boolean).map((p, i) => ({ ...p, i, name: SHORT[p.k] })).sort((a, b) => at(a.k) - at(b.k) || a.i - b.i);
 }
+// what else is in the to-do: a hymn, a journal
+const others = (t, d) => (resolve('my:' + t.id, d)?.parts || []).filter(p => !/^(rd\||wsc$|wcf$)/.test(p.id));
 const first = () => Dt.addDays(Dt.today(), -CATCHUP);
 const dayOf = d => (Dt.isDate(d) && d < Dt.today() && d >= first() ? d : Dt.today());
 const goTo = (k, d) => `${base}/go${k ? '/' + k : ''}${d && d != Dt.today() ? `${k ? '' : '/next'}/${d}` : ''}`;
@@ -169,11 +176,15 @@ function today(el, [dArg]) {
   const td = Dt.today(), d = dayOf(dArg), isToday = d == td;
   let more = false, reveal = false, noteFor = null;   // noteFor: the entry whose note is being written
   for (const [b] of KINDS.map(([k]) => parseRef(nextRef(k)))) Bi.ready(b);   // so the next readings open at once
+  // what the to-do around it holds can change from elsewhere: the planner, another device
+  const about = () => { const g = groupOn(d); return JSON.stringify([g?.title, g && others(g, d), ['rd', 'wsc', 'wcf'].map(k => D.parentOf(k)?.id)]); }; let seen;
+  const off = D.onChange(() => { if (!el.isConnected) off(); else if (about() != seen) draw(); });
   const draw = () => {
+    seen = about();
     const w = Wd(), list = w.log[d] || [], n = streak(td), ps = parts(d), left = ps.filter(p => !p.done), q = WSC[wscDue() - 1], qs = wscState(d);
     const wcfDone = list.find(e => e.k == 'wcf'), secs = WCF.slice(wcfDone ? wcfDone.from : w.wcf, wcfDone ? wcfDone.to : w.wcf + w.wcfPace);
     const prev = Dt.addDays(d, -1), nxt = Dt.addDays(d, 1), yest = Dt.addDays(td, -1), nm = x => (x == td ? 'Today' : x == yest ? 'Yesterday' : Dt.fmt(x, { weekday: 'short', month: 'short', day: 'numeric' }));
-    const missed = isToday && !hasDay(yest) && hasDay(Dt.addDays(td, -2)), rows = [];
+    const grp = groupOn(d), also = grp ? others(grp, d) : [], missed = isToday && !hasDay(yest) && hasDay(Dt.addDays(td, -2)), rows = [];
     const note = (e, i) => (noteFor === e ? `<form class="rnote" data-note="${i}"><input class="t" name="n" value="${esc(e.note || '')}" placeholder="What stood out? (optional)" aria-label="Note on ${esc(e.ref)}" autocomplete="off"><button class="sm">Save</button></form>` : e.note ? `<button class="rnotet" data-editnote="${i}" aria-label="Edit note">${esc(e.note)}</button>` : '');
     const doneRow = (e, label) => { const i = list.indexOf(e), ok = canUndo(e); return `<div class="rdr on"><button class="tick" data-undo="${i}" aria-pressed="true" ${ok ? `aria-label="Undo: ${esc(e.ref)}"` : `disabled title="Undo the readings you logged after this one first" aria-label="Read: ${esc(e.ref)}"`}></button><a class="rdm" href="${bref(e.ref)}"><b>${esc(e.ref)}</b><small>${label}</small></a>${e.note || noteFor === e ? '' : `<button class="sm" data-editnote="${i}">${ic('note')}Note</button>`}</div>${note(e, i)}`; };
     const at = { b: `${w.ch} of ${chapters(w.book)}`, ps: `${w.ps} of 150`, pr: `${w.pr} of 31` };
@@ -183,14 +194,15 @@ function today(el, [dArg]) {
     }
     rows.push(...list.filter(e => e.k == 'x').map(e => doneRow(e, 'Also read')));
     const notes = Object.keys(w.log).sort().reverse().flatMap(x => (x == d ? [] : w.log[x].filter(e => e.note).map(e => ({ e, x })))).slice(0, 4);
-    el.innerHTML = `<section class="phero"><div class="phh"><div><small>${Dt.fmt(d, { weekday: 'long', month: 'long', day: 'numeric' })}${isToday ? '' : ', catching up'}</small><h1>${!left.length ? `Done for ${isToday ? 'today' : 'the day'}` : left.length == ps.length ? (isToday ? 'Today’s worship' : 'Nothing logged yet') : `${left.length} left ${isToday ? 'today' : 'to do'}`}</h1></div>
-<div class="pha">${left.length ? `<a class="btn" href="${goTo('', d)}">${ic('play')}${left.length == ps.length ? 'Start' : 'Carry on'}</a>` : `<a class="btn" href="${goTo('b', d)}">Read another chapter</a>`}<a class="btn icon" ${prev >= first() ? `href="${dayLink(prev)}"` : 'aria-disabled="true"'} aria-label="${nm(prev)}">${ic('left')}</a>${isToday ? '' : `<a class="btn icon" href="${dayLink(nxt)}" aria-label="${nm(nxt)}">${ic('right')}</a>`}</div></div>
+    el.innerHTML = `<section class="phero"><div class="phh"><div><small>${Dt.fmt(d, { weekday: 'long', month: 'long', day: 'numeric' })}${isToday ? '' : ', catching up'}</small><h1>${!left.length ? `Done for ${isToday ? 'today' : 'the day'}` : left.length == ps.length ? (isToday ? esc(grp?.title || 'Today’s worship') : 'Nothing logged yet') : `${left.length} left ${isToday ? 'today' : 'to do'}`}</h1></div>
+<div class="pha">${left.length ? `<a class="btn" href="${goTo('', d)}">${ic('play')}${left.length == ps.length ? 'Start' : 'Carry on'}</a>` : `<a class="btn" href="${goTo('b', d)}">Read another chapter</a>`}${grp ? `<button type="button" class="btn icon" data-ge="${grp.id}" aria-label="What’s in ${esc(grp.title)}" title="What’s in ${esc(grp.title)}">${ic('under')}</button>` : ''}<a class="btn icon" ${prev >= first() ? `href="${dayLink(prev)}"` : 'aria-disabled="true"'} aria-label="${nm(prev)}">${ic('left')}</a>${isToday ? '' : `<a class="btn icon" href="${dayLink(nxt)}" aria-label="${nm(nxt)}">${ic('right')}</a>`}</div></div>
 <div class="wparts">${ps.map(p => `<a href="${goTo(p.k, d)}" class="${p.done ? 'on' : ''}">${p.done ? ic('check') : ''}${esc(p.ref)}</a>`).join('')}</div>
-${monthBars(d)}<div class="phn"><span><b>${n}</b>${n == 1 ? 'day' : 'days'} in a row</span><a href="${base}/bible"><b>${chapters(w.book) == 1 ? '1' : `${w.ch} of ${chapters(w.book)}`}</b><span>in ${esc(w.book)}</span></a><a href="${base}/catechism"><b>${known()}</b><span>of 107 learned</span></a><a href="${base}/confession"><b>${Math.min(w.wcf, 172)}</b><span>of 172 sections</span></a></div></section>${isToday ? planStrip('worship') : ''}
+${monthBars(d)}<div class="phn"><span><b>${n}</b>${n == 1 ? 'day' : 'days'} in a row</span><a href="${base}/bible"><b>${chapters(w.book) == 1 ? '1' : `${w.ch} of ${chapters(w.book)}`}</b><span>in ${esc(w.book)}</span></a><a href="${base}/catechism"><b>${known()}</b><span>of 107 learned</span></a><a href="${base}/confession"><b>${Math.min(w.wcf, 172)}</b><span>of 172 sections</span></a></div></section>${isToday ? planStrip('worship') + familyInvite() : ''}
 ${missed ? `<p class="notice"><span>Nothing logged yesterday. Read it but forgot to check it off? <a href="${dayLink(yest)}">Log yesterday</a></span></p>` : ''}
 ${isToday ? '' : `<p class="notice"><span>You’re logging readings for ${Dt.fmt(d, { weekday: 'long', month: 'short', day: 'numeric' })}. Each check-off takes the next chapter in your plan.</span></p>`}
 <div class="cols"><div class="c1"><section class="sect" style="order:1"><div class="shead"><h2>Read</h2>${KINDS.some(([k]) => list.some(e => e.k == k)) ? `<button class="shr" data-more>${more ? 'Done for now' : `${ic('plus')}Read more`}</button>` : ''}</div><div class="card rds">${rows.join('')}</div></section>
 ${isToday ? `<section class="sect" style="order:2"><div class="shead"><h2>Catechism</h2><small>${known()} of 107 learned</small><a class="shr" href="${base}/catechism">All questions</a></div>${qcard(q, qs, reveal)}</section>` : ''}
+${also.length ? `<section class="sect" style="order:2"><div class="shead"><h2>Also in ${esc(grp.title)}</h2></div><div class="card rds">${partRows('my:' + grp.id, { parts: also, sec: 'worship' })}</div></section>` : ''}
 ${notes.length ? `<section class="sect" style="order:4"><div class="shead"><h2>What stood out</h2><a class="shr" href="${base}/bible">All notes</a></div><div class="wnotes">${notes.map(({ e, x }) => `<a class="wnt" href="${bref(e.ref)}"><p>${esc(e.note)}</p><small>${esc(e.ref)}, ${D.relShort(x)}</small></a>`).join('')}</div></section>` : ''}</div>
 <div class="c2"><section class="sect" style="order:3"><div class="shead"><h2>Confession</h2><small>${Math.min(w.wcf, 172)} of 172</small><a class="shr" href="${base}/confession">Chapters</a></div>
 <div class="card wcfc">${secs.length ? secs.map(s => `<small>${s.ref} ${esc(s.t)}</small><p class="srf">${esc(s.x)}</p>`).join('') : '<p>You finished the Confession. Start again on its own page.</p>'}
@@ -204,10 +216,12 @@ ${secs.length ? `<button class="${wcfDone ? '' : 'p '}wide" data-wcf ${wcfDone &
     if (x) { if (v) x.note = v; else delete x.note; save(); }
     noteFor = null; draw();
   });
+  el.addEventListener('change', e => { if (e.target.dataset.part) { checkPart(e.target.dataset.part, e.target.value, d); draw(); } });
   el.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || b.closest('.rnote')) return;
     const X = b.dataset, w = Wd(), list = () => w.log[d] || [];
     noteFor = null;
+    if (X.ge) return taskSheet(X.ge, draw);
     if (X.read) { const m = advance(d, X.read); if (m) toast(m); noteFor = list().at(-1); save(); }
     else if (X.undo) { if (undoEntry(d, list()[+X.undo])) save(); }
     else if (X.editnote) noteFor = list()[+X.editnote] || null;
@@ -243,11 +257,13 @@ function go(el, [k, dArg]) {
   const then = () => { const nx = next(); return nx ? `, next ${esc(nx.ref.replace(/^Question/, 'question').replace(/^Catechism/, 'catechism'))}` : ''; };
 
   if (k == 'done') {
-    const list = Wd().log[d] || [], n = streak(td), js = d == td ? dueToday() : [], left = all.filter(p => !p.done);
+    const list = Wd().log[d] || [], n = streak(td), t = groupOn(d), more = t ? others(t, d).filter(p => !p.done || p.id.startsWith('s:')) : [], js = d == td ? dueToday().filter(j => !more.some(p => p.id == 'jr:' + j.id)) : [], left = all.filter(p => !p.done);
     el.innerHTML = `${top()}<div class="rdart wdone"><span class="okc">${ic('check')}</span><h1>${left.length ? `${plural(left.length, 'part')} left` : `Done for ${d == td ? 'today' : D.relMid(d)}`}</h1><p class="mut">${n > 1 ? `${n} days in a row.` : 'A good start.'}</p>
 ${list.length ? `<div class="card rds">${list.map(e => `<div class="rdr on"><span class="okd">${ic('check')}</span><span class="rdm"><b>${esc(rname(e))}</b>${e.note ? `<small class="srf">${esc(e.note)}</small>` : ''}</span></div>`).join('')}</div>` : ''}
+${more.length ? `<h3 class="sub3">Also in ${esc(t.title)}</h3><div class="card rds">${partRows('my:' + t.id, { parts: more.filter(p => !p.id.startsWith('jr:')), sec: 'worship' })}${more.filter(p => p.id.startsWith('jr:')).map(p => `<div class="rdr"><i class="sq" style="--k:var(--c-journal)"></i><span class="rdm"><b>${esc(p.t)}</b></span><a class="btn sm" href="${p.href}">Write</a></div>`).join('')}</div>` : ''}
 ${js.length ? `<h3 class="sub3">Still to write today</h3><div class="card rds">${js.map(j => `<div class="rdr"><i class="sq" style="--k:${ink(j.color)}"></i><span class="rdm"><b>${esc(j.name)}</b></span><a class="btn sm" href="#journal/e/${j.id}/${td}/edit">Write</a></div>`).join('')}</div>` : ''}
 <div class="acts">${left.length ? `<a class="btn p" href="${goTo('', d)}">Carry on</a>` : '<a class="btn p" href="#planner">Back to the planner</a>'}<a class="btn" href="${goTo('b', d)}">Read another chapter</a></div></div>`;
+    el.addEventListener('change', e => { if (e.target.dataset.part) checkPart(e.target.dataset.part, e.target.value, d); });
     return;
   }
   if (k == 'wsc') {

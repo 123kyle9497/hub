@@ -1,6 +1,8 @@
 // Reads one typed line: "Outline paper fri 3-4:30pm #history", "Pay water bill due the 15th $62 #budget",
 // "Stretch every weekday 6am 15m". Pure: no DOM, no state.
-// parse(text, { today, tags, keep }) -> { title, date, at, len, rep, due, pri, amt, tag, spans }
+// parse(text, { today, day, tags, keep }) -> { title, date, at, any, len, rep, due, pri, amt, tag, spans }
+//   any: on its day, but without a set time ("any time", "all day")
+//   day: the day that's meant when the line doesn't say (picked beside it, or the one being looked at)
 //   tags: [{ tag, … }] names that can follow #;  keep: phrases to leave as plain words (the person un-picked them)
 //   spans: [{ s, e, type }] the parts that were understood, for highlighting
 import * as Dt from './dates.js';
@@ -60,8 +62,8 @@ function readTime(s) {
 // with no am/pm said: 7 to 11 is morning, the rest is afternoon
 const guess = t => (t.ap ? t.m : t.m >= 720 ? t.m : t.m >= 420 ? t.m : t.m + 720);
 
-export function parse(text, { today = Dt.today(), tags = [], keep = [], tag = null } = {}) {
-  const out = { title: '', date: null, at: null, len: null, rep: null, due: null, pri: null, amt: null, tag: null, spans: [] };
+export function parse(text, { today = Dt.today(), day = null, tags = [], keep = [], tag = null } = {}) {
+  const out = { title: '', date: null, at: null, any: false, len: null, rep: null, due: null, pri: null, amt: null, tag: null, spans: [] };
   let work = text;                       // understood parts are blanked out here, so positions stay put
   const kept = keep.map(k => k.toLowerCase());
   const take = (re, type, fn) => {
@@ -119,6 +121,9 @@ export function parse(text, { today = Dt.today(), tags = [], keep = [], tag = nu
   }) || take(`${B}(?:at |@ ?)(${T})${Z}`, 'time', m => { const t = readTime(m[1]); if (!t) return false; out.at = guess(t); })
     || take(`${B}(\\d{1,2}(?::\\d{2})?\\s*(?:a\\.m\\.|p\\.m\\.|am|pm)|\\d{1,2}(?::\\d{2})?[ap]|\\d{1,2}:\\d{2}|noon)${Z}`, 'time', m => { const t = readTime(m[1]); if (!t) return false; out.at = guess(t); });
 
+  // no time at all, and saying so (with a time, the words are part of the name: "Anytime Fitness at 5pm")
+  if (out.at == null) take(`${B}(?:at )?(?:any ?time|all[ -]day|no (?:set )?time|untimed)${Z}`, 'any', () => { out.any = true; });
+
   // how long
   if (out.len == null) take(`${B}(?:for )?(\\d+(?:\\.\\d+)?)\\s*(?:hours?|hrs?|h)(?:\\s*(?:and\\s*)?(\\d{1,2})\\s*(?:minutes?|mins?|m)?)?${Z}`, 'len', m => { const n = Math.round(+m[1] * 60 + (+m[2] || 0)); if (n < 5 || n > 1440) return false; out.len = n; })
     || take(`${B}(?:for )?(\\d{1,3})\\s*(?:minutes?|mins?|m)${Z}`, 'len', m => { if (+m[1] < 1) return false; out.len = +m[1]; })
@@ -127,7 +132,7 @@ export function parse(text, { today = Dt.today(), tags = [], keep = [], tag = nu
   // which day
   take(`${B}(?:on |starting |from )?(${DATE})${Z}`, 'date', m => {
     const d = readDate(m[1], today); if (!d) return false;
-    out.date = d; if (/tonight/i.test(m[1]) && out.at == null) out.at = 19 * 60;
+    out.date = d; if (/tonight/i.test(m[1]) && out.at == null && !out.any) out.at = 19 * 60;
   });
 
   take(`${B}p([1-3])${Z}`, 'pri', m => { out.pri = +m[1]; });
@@ -135,13 +140,13 @@ export function parse(text, { today = Dt.today(), tags = [], keep = [], tag = nu
 
   // the first day of a repeating thing
   if (out.rep && !out.date) {
-    let d = today; const r = out.rep;
+    let d = day || today; const r = out.rep;
     if (r.f == 'week' && r.days?.length) while (!r.days.includes(dow(d))) d = Dt.addDays(d, 1);
-    if (r.f == 'month' && r.dom) d = readDate(`the ${r.dom}th`, today) || d;
+    if (r.f == 'month' && r.dom) d = readDate(`the ${r.dom}th`, d) || d;
     out.date = d;
   }
   if (out.rep?.f == 'week' && !out.rep.days?.length) out.rep.days = [dow(out.date)];
-  if (out.at != null && !out.date) out.date = out.due && !out.rep ? out.due : today;
+  if (!out.date) out.date = day || (out.at != null || (out.any && !out.due) ? (out.due && !out.rep ? out.due : today) : null);
 
   out.title = work.replace(/\u0001+/g, ' ').replace(/\s+/g, ' ').replace(/\s+([,.;!?])/g, '$1').trim().replace(/[\s,;–-]+$/, '').replace(/\s(?:on|at|for|from|by|due)$/i, '').trim();
   out.spans.sort((a, b) => a.s - b.s);

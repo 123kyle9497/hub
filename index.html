@@ -9,5 +9,15 @@
 </head><body><main id="app"></main>
 <nav id="nav" aria-label="Sections"></nav>
 <div id="login"><form id="lform"><h1>Hub</h1><input type="email" id="lemail" autocomplete="username" placeholder="Email" required><input type="password" id="lpass" autocomplete="current-password" placeholder="Password" required><button class="p" type="submit">Sign in</button><div id="lerr"></div></form></div>
+<script>
+// For a moment after an update the server hands out old and new files together, and those don't start. Then this tries again by itself.
+addEventListener('load', function () {
+  if (window.hubOn) return;
+  var n = 99; try { n = +sessionStorage.getItem('hub-tries') || 0; sessionStorage.setItem('hub-tries', n + 1); } catch (e) {}
+  document.getElementById('app').innerHTML = '<div style="padding:38vh 24px 0;text-align:center;font:500 16px/1.5 system-ui,sans-serif;color:#4B5468">' + (n < 8 ? 'Getting the latest version. One moment…'
+    : 'Hub couldn’t start.<br><button type="button" class="p" style="margin-top:14px" onclick="sessionStorage.removeItem(\'hub-tries\');location.reload()">Try again</button>') + '</div>';
+  if (n < 8) setTimeout(function () { location.reload(); }, 3000 + n * 1500);
+});
+</script>
 <script type="module" src="js/main.js"></script>
 </body></html>

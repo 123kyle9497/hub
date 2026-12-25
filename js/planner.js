@@ -12,10 +12,11 @@ import * as E from './events.js';
 import * as Wo from './worship.js';
 import { $, $$, esc, toast, sheet, afterPress, settle, settleNow, isWhen, inUse, cap } from './util.js';
 import { ic } from './icons.js';
-import { paint, paintItem, paintBlock, blockTitle, secOfBlock, secName, prefs, nowMins, openTimes, usual, autoPlace, planSheet, checkBlock, checkItem, checkPart, moveWorkout, repFields, bindRep, readRep, dayLoad } from './plansheet.js';
+import { paint, paintItem, paintBlock, blockTitle, secOfBlock, secName, prefs, nowMins, openTimes, usual, autoPlace, planSheet, checkBlock, checkItem, checkPart, moveWorkout, repFields, bindRep, readRep, dayLoad, partRows } from './plansheet.js';
 import { openQuick, create, tags } from './quick.js';
 import { parse } from './quickparse.js';
-import todos, { taskSheet, areasSheet } from './todos.js';
+import todos, { areasSheet } from './todos.js';
+import { nest, groupSheet, taskSheet, familyInvite } from './under.js';
 import home from './home.js';
 import { usualWeek, invite } from './usual.js';
 import { wireDrag, dragging } from './plandrag.js';
@@ -117,7 +118,7 @@ function drawAll(el, first) {
   const box = $('.insp', el), now = V.sel || (V.draft ? 'new' : '');
   if (inUse(box) && box._for == now) { box._late = true; fillWhen(box); }
   else { box.innerHTML = insp(); box._for = now; box._late = false; const f = $('form', box); if (f) bindRep(f); }
-  $('.pl-fab', el).innerHTML = fab();
+  $('.pl-fab', el).innerHTML = fab(); fitAny();
   if (V.view != 'month') {
     const s = $('.pl-scroll', el);
     if (first || V.scrolled != V.view) {
@@ -147,15 +148,20 @@ const fab = () => { const n = So.toPlan(focusDay()).filter(g => ['late', 'day', 
 
 // ---------- the list of things to plan ----------
 const focusDay = () => V.view == 'day' ? V.d : V.d >= Dt.today() ? V.d : Dt.today();
-const whenText = it => it.kind == 'daily' || !it.when ? '' : it.late ? `was ${it.due ? 'due' : 'for'} ${D.relShort(it.when)}` : it.when == V.d && V.view == 'day' && !it.due ? '' : `${it.due ? 'due ' : ''}${D.relShort(it.when)}`;
+const whenText = it => (it.kind == 'daily' && !it.round) || !it.when ? '' : it.late ? `was ${it.due ? 'due' : 'for'} ${D.relShort(it.when)}` : it.when == focusDay() && !it.due ? '' : `${it.due ? 'due ' : ''}${D.relShort(it.when)}`;
 function item(it, d) {
   const p = So.plan(it, d), len = it.left ? Math.min(it.left, So.lenFor(it)) : So.lenFor(it), w = whenText(it);
-  const sub = [it.sub && it.sub != it.title ? it.sub : '', it.amt ? So.amount(it) : ''].filter(Boolean).join(' · ');
+  const own = it.own && it.parts?.length ? it : null, kids = own && (cache.get('plkids', [])).includes(it.key), n = own && it.parts.filter(p => p.done).length;
+  const sub = [it.sub && it.sub != it.title ? it.sub : '', it.amt ? So.amount(it) : '', own && !kids ? inIt(it) : ''].filter(Boolean).join(' · ');
   const aim = it.wk ? `<span class="tiaim"><i style="width:${Math.min(100, p.mins / it.wk * 100)}%"></i></span><small>${D.dur(p.mins)} of ${D.dur(it.wk)} this week</small>` : p.state == 'part' ? `<small>${D.dur(p.mins)} of ${D.dur(it.est)} planned</small>` : '';
   return `<div class="ti${it.late ? ' late' : ''}${it.big ? ' big' : ''}" data-key="${esc(it.key)}" data-kd="${d}" data-len="${len}" style="${paintItem(it)}">${it.kind == 'going' ? '<i class="tsq"></i>' : `<button class="tick" data-tick aria-label="Done: ${esc(it.title)}"></button>`}
 <button class="tib" data-item><b>${it.pri ? `<i class="pri p${it.pri}" title="Priority ${it.pri}">${ic('flag')}</i>` : ''}${esc(it.title)}</b>${w || sub ? `<span class="tim">${w ? `<em>${cap(w)}</em>` : ''}${sub ? `<span>${esc(sub)}</span>` : ''}</span>` : ''}${aim}</button>
-<button class="tau" data-auto title="Plan at the next open time" aria-label="Plan ${esc(it.title)} at the next open time">${D.dur(len)}</button></div>`;
+<span class="tir"><button class="tau" data-auto title="Plan at the next open time" aria-label="Plan ${esc(it.title)} at the next open time">${D.dur(len)}</button>${own ? `<button class="tix" data-kids aria-expanded="${!!kids}" aria-label="What’s in ${esc(it.title)}: ${n} of ${it.parts.length} done">${n}/${it.parts.length}${ic('down')}</button>` : ''}</span></div>${kids ? `<div class="tin" data-kd="${d}">${partRows(it.key, it)}</div>` : ''}`;
 }
+// what's in a to-do, in a few words
+const inIt = it => D.refsOf(it.own).map(k => (k.startsWith('s:') ? it.own.sub.find(s => 's:' + s.id == k)?.t : So.nameOf(k))).filter(Boolean).join(', ');
+// (reading, catechism and confession on their own: offer to make them one thing, right after them)
+const group = (g, d) => { const w = g.id == 'day' ? g.items.filter(i => ['rd', 'wsc', 'wcf'].includes(i.key)) : [], ask = w.length > 1 && familyInvite(); return g.items.map(i => item(i, d) + (ask && i == w.at(-1) ? ask : '')).join(''); };
 function tray() {
   const d = focusDay(), gs = So.toPlan(d), secs = [...new Set(gs.flatMap(g => g.items.map(i => i.sec)))], n = gs.flatMap(g => g.items).length;
   if (V.only && !secs.includes(V.only)) V.only = null;
@@ -164,7 +170,7 @@ function tray() {
   return `<div class="tray-h"><h2>To plan</h2><button class="icb trx" data-tray aria-label="${wide() ? 'Hide the list' : 'Close'}">${ic(wide() ? 'left' : 'x')}</button></div>
 <div class="tray-in"><button class="trayadd" data-add="list">${ic('plus')}Add something to do</button>
 ${secs.length > 1 ? `<div class="secf" role="group" aria-label="Show only">${secs.map(s => `<button data-only="${s}" class="${V.only == s ? 'on' : V.only ? 'off' : ''}" style="${paint(s)}" aria-pressed="${V.only == s}"><i></i>${So.SEC[s].name}</button>`).join('')}</div>` : ''}
-${shown.map(g => `<section class="tg tg-${g.id}"><button class="tgh" data-fold="${g.id}" aria-expanded="${!fold.has(g.id)}">${esc(g.name)}<small>${g.items.length}</small>${ic('down')}</button>${fold.has(g.id) ? '' : g.items.map(i => item(i, d)).join('')}</section>`).join('') || `<div class="empty"><b>${n ? 'Nothing here' : 'Everything has a time'}</b><p>${n ? 'Clear the filter to see the rest.' : 'New things from your budget, workouts, worship, journals and studies show up here until they’re planned.'}</p></div>`}</div>
+${shown.map(g => `<section class="tg tg-${g.id}"><button class="tgh" data-fold="${g.id}" aria-expanded="${!fold.has(g.id)}">${esc(g.name)}<small>${g.items.length}</small>${ic('down')}</button>${fold.has(g.id) ? '' : group(g, d)}</section>`).join('') || `<div class="empty"><b>${n ? 'Nothing here' : 'Everything has a time'}</b><p>${n ? 'Clear the filter to see the rest.' : 'New things from your budget, workouts, worship, journals and studies show up here until they’re planned.'}</p></div>`}</div>
 ${fill.length > 1 && d >= Dt.today() ? `<div class="tray-f"><button data-fill>${ic('fit')}Fit ${fill.length} into ${d == Dt.today() ? 'today' : Dt.fmt(d, { weekday: 'long' })}</button></div>` : ''}
 <button class="trayshow" data-tray aria-label="Show the list to plan">${ic('right')}<span>To plan</span>${n ? `<b>${n}</b>` : ''}</button>`;
 }
@@ -191,18 +197,40 @@ function blockHtml(o, h, x) {
   const long = D.dur(o.len), full = side + 6 + 7 * long.length, dur = brief || (!wide() && (size == 's' || x.w < .62)) || (V.view != 'week' && whenIn(o.at, o.end, x, full) != D.range(o.at, o.end)) ? '' : long;
   return `<div class="blk ${size}${two ? ' two' : ''}${V.view == 'week' && x.w < .62 ? ' nar' : ''}${done ? ' done' : ''}${o.id == V.sel ? ' sel' : ''}${x.over ? ' over' : ''}${x.half ? ' half' : ''}"${x.clear ? ` data-clear="${Math.round(x.clear / 60 * h)}"` : ''} data-id="${esc(o.id)}" tabindex="0" role="button" aria-label="${esc(blockTitle(o))}, ${D.range(o.at, o.end)}${done ? ', done' : ''}" style="${pos(x, h)};${paintBlock(o.b)}${size == 'm' || size == 'l' ? room(x, h) : ''}"><button class="bck" data-check aria-label="${done ? 'Not done' : 'Done'}" tabindex="-1">${ic('check')}</button><div class="bbd"><b>${esc(blockTitle(o))}</b><span class="btm"><span>${brief ? D.clock(o.at, true) : whenIn(o.at, o.end, x, dur && V.view != 'week' ? full : side)}</span>${dur && `<i>${dur}</i>`}${o.rep ? ic('repeat') : ''}</span>${size == 'l' || size == 'm' ? (meta.length ? `<span class="bme">${meta.join(' · ')}</span>` : '') : ''}${list.length ? `<ul>${list.map(([t, d]) => `<li class="${d ? 'on' : ''}">${esc(t)}</li>`).join('')}</ul>` : ''}${nl > 0 ? `<p style="-webkit-line-clamp:${nl}">${esc(o.b.notes)}</p>` : ''}</div><i class="rs" data-rs></i></div>`;
 }
+// Something on a day that has no time: tick it off, or press it for more. Drag it onto the hours to give it one.
+const anyHtml = (x, d) => { const n = x.own && x.parts?.length; return `<span class="anyc${x.done ? ' done' : ''}${x.late ? ' late' : ''}${x.big ? ' big' : ''}" data-key="${esc(x.key)}" data-kd="${d}" data-len="${So.lenFor(x)}" style="${paintItem(x)}" title="${esc(x.title)}"><button class="tick" data-atick aria-pressed="${!!x.done}" aria-label="${x.done ? 'Not done' : 'Done'}: ${esc(x.title)}"></button><button class="anyt" data-aopen>${x.tag ? `<small>${esc(x.tag)}</small>` : ''}<b>${esc(x.title)}</b>${n ? `<i>${x.parts.filter(p => p.done).length}/${n}</i>` : ''}${x.late ? `<em>${cap(D.relShort(x.when))}</em>` : ''}</button></span>`; };
+const topHtml = (f, d) => (f.it ? anyHtml({ ...f.it, tag: f.tag }, d) : f.key ? anyHtml(f, d) : flagHtml(f));
+// (what comes every day last, so it doesn't crowd out the rest; then what's done)
+const often = f => !!(f.it || f).often, openFirst = l => [...l.filter(x => !x.done && !often(x)), ...l.filter(x => !x.done && often(x)), ...l.filter(x => x.done)];
+function anyRow(d) {
+  const s = So.strip(d), l = openFirst([...s.flags, ...s.items]), td = Dt.today(); if (!l.length && d < td) return '';
+  return `<div class="alld one${V.anyAll == d ? ' all' : ''}" data-any="${d}"><span class="gut">Any time</span><div>${l.map(f => topHtml(f, d)).join('')}<button class="anym" data-anyall="${d}" hidden></button>${d >= td ? `<button class="anya" data-anyadd="${d}" aria-label="Add something for ${D.relMid(d)}, without a time">${ic('plus')}${l.length ? '' : `<span>Something for ${D.relMid(d)}, no set time</span>`}</button>` : ''}</div></div>`;
+}
+// It takes three lines at most, so the hours stay in view. The rest is behind a button, which folds it again.
+// The + gets no line to itself: below two lines or more it goes under the label.
+function fitAny() {
+  const box = $('.alld.one>div', root), more = box && $('.anym', box); if (!more) return;
+  const l = [...box.querySelectorAll('.anyc,.flg')], add = $('.anya', box), mid = x => x.offsetTop + x.offsetHeight / 2; let n = 0;
+  const rows = () => { let r = 0, y = -99; for (const x of box.children) if (!x.hidden && !x.matches('.low') && mid(x) > y + 12) { r++; y = mid(x); } return r; };
+  const low = () => { if (!add) return; add.classList.remove('low'); const all = rows(); add.classList.add('low'); if (all < 3 || rows() == all) add.classList.remove('low'); };
+  for (const x of l) x.hidden = false; more.hidden = true; low();
+  if (box.parentNode.classList.contains('all')) { if (rows() > 3) { more.hidden = false; more.textContent = 'Show less'; low(); } return; }
+  while (l.length > 1 && rows() > 3) { l.pop().hidden = true; more.hidden = false; more.textContent = `${++n} more`; low(); }
+}
+addEventListener('resize', () => root && fitAny());
 const flagHtml = f => `<a class="flg${f.done ? ' done' : ''}${f.big ? ' big' : ''}" href="${f.href}" style="${paint(f.sec, f.area)}" title="${esc(f.title)}"><small>${esc(f.tag)}</small>${esc(f.title)}</a>`;
 function timeline(days) {
-  const h = H(), td = Dt.today(), pf = prefs(), one = days.length == 1, fl = days.map(d => So.flags(d)), sum = one ? null : So.daySummary(days);
-  const want = d => sum.get(d).left.filter(x => x.kind == 'once' && !x.due).map(x => `<button class="flg want" data-key="${esc(x.key)}" data-kd="${d}" data-len="${So.lenFor(x)}" style="${paintItem(x)}" title="${esc(x.title)}: needs a time"><b>${esc(x.title)}</b></button>`);
+  const h = H(), td = Dt.today(), pf = prefs(), one = days.length == 1, sum = one ? null : So.daySummary(days);
+  const want = d => sum.get(d).left.filter(x => (x.kind == 'once' && !x.due) || x.round).map(x => `<button class="flg want" data-key="${esc(x.key)}" data-kd="${d}" data-len="${So.lenFor(x)}" style="${paintItem(x)}" title="${esc(x.title)}: needs a time"><b>${esc(x.title)}</b></button>`);
   const col = (d, i) => {
     const xs = lay([...D.on(d).map(o => ({ o, at: o.at, len: o.len })), ...So.fixed(d).map(f => ({ f, at: f.at, len: f.len }))], h);
     const draft = V.draft?.d == d ? `<div class="blk draft" style="top:${V.draft.at / 60 * h}px;height:${Math.max(MINH, V.draft.len / 60 * h) - 2}px;left:1px;right:3px"><div class="bbd"><b>New block</b><span class="btm">${D.range(V.draft.at, V.draft.at + V.draft.len)}</span></div></div>` : '';
     return `<div class="col${d == td ? ' today' : ''}${d < td ? ' past' : ''}" data-d="${d}">${xs.map(x => x.o ? blockHtml(x.o, h, x) : `<a class="fixd${x.over ? ' over' : ''}" href="${x.f.href}" style="${pos(x, h)};--dot:${x.f.dot}${room(x, h)}" title="${esc(x.f.title)}, ${D.range(x.at, x.at + x.len)}"><b>${esc(x.f.title)}</b>${one && (wide() || x.w > .62) ? `<span>${D.range(x.at, x.at + x.len)} · ${esc(x.f.sub)}</span>` : `<span>${whenIn(x.at, x.at + x.len, x)}</span><small>${esc(x.f.sub)}</small>`}</a>`).join('')}${draft}</div>`;
   };
-  const heads = one ? [] : days.map((d, i) => [...want(d), ...fl[i].map(flagHtml)]), anyFl = heads.some(l => l.length);
-  return `${one ? (fl[0].length ? `<div class="alld one"><span class="gut">All day</span><div>${fl[0].map(flagHtml).join('')}</div></div>` : '')
-    : `<div class="wkh"><span class="gut"></span>${days.map((d, i) => { const m = D.total(d); return `<div class="wkd${d == td ? ' today' : ''}${d == V.d ? ' on' : ''}"><button data-day="${d}"><small>${Dt.fmt(d, { weekday: 'short' })}</small><b>${+d.slice(8)}</b><em>${m ? D.dur(m) : ''}</em></button>${anyFl ? `<div class="wkf">${heads[i].slice(0, 3).join('')}${heads[i].length > 3 ? `<button class="wkm" data-day="${d}">+${heads[i].length - 3} more</button>` : ''}</div>` : ''}</div>`; }).join('')}</div>`}
+  // deadlines and what's open, then what still needs a time, and what's done
+  const heads = one ? [] : days.map(d => { const s = sum.get(d), l = [...s.flags, ...s.items], h = f => topHtml(f, d); return [...l.filter(x => !x.done && !often(x)).map(h), ...want(d), ...l.filter(x => !x.done && often(x)).map(h), ...l.filter(x => x.done).map(h)]; }), anyFl = heads.some(l => l.length);
+  return `${one ? anyRow(days[0])
+    : `<div class="wkh"><span class="gut"></span>${days.map((d, i) => { const m = D.total(d); return `<div class="wkd${d == td ? ' today' : ''}${d == V.d ? ' on' : ''}" data-any="${d}"><button data-day="${d}"><small>${Dt.fmt(d, { weekday: 'short' })}</small><b>${+d.slice(8)}</b><em>${m ? D.dur(m) : ''}</em></button>${anyFl ? `<div class="wkf">${heads[i].slice(0, 3).join('')}${heads[i].length > 3 ? `<button class="wkm" data-day="${d}">+${heads[i].length - 3} more</button>` : ''}</div>` : ''}</div>`; }).join('')}</div>`}
 ${invite()}<div class="pl-scroll" tabindex="-1"><div class="grid${one ? ' one' : ''}" style="--h:${h}px;height:${h * 24}px"><div class="hours" aria-hidden="true">${Array.from({ length: 24 }, (_, i) => `<span style="top:${i * h}px">${i ? D.clock(i * 60).replace(':00', '') : ''}</span>`).join('')}</div>
 <div class="cols7" style="--n:${days.length}"><i class="off" style="height:${pf.from / 60 * h}px"></i><i class="off" style="top:${pf.to / 60 * h}px;bottom:0"></i>${days.map(col).join('')}</div></div></div>
 <div class="zoomc" role="group" aria-label="Zoom"><button data-zoom="-1" aria-label="Show more hours"${cache.get('plzoom', 1) <= 0 ? ' disabled' : ''}>−</button><button data-zoom="1" aria-label="Show more detail"${cache.get('plzoom', 1) >= ZOOM.length - 1 ? ' disabled' : ''}>+</button></div>`;
@@ -222,8 +250,9 @@ function month() {
   // what happens every day, or every weekday, is only counted here, so a cell shows what sets its day apart
   const same = o => o.rep && !D.isSlot(o.b.refs?.[0]) && (o.b.rep.n || 1) == 1 && (o.b.rep.f == 'day' || (o.b.rep.f == 'week' && o.b.rep.days?.length > 4));
   const cell = d => {
-    const s = sum.get(d), all = D.on(d), same1 = all.filter(same), usual = same1.length, os = all.filter(o => !same(o)).sort((a, b) => !!a.b.rep - !!b.b.rep || a.at - b.at), once = s.left.filter(x => x.kind == 'once');
+    const s = sum.get(d), all = D.on(d), same1 = all.filter(same), usual = same1.length, os = all.filter(o => !same(o)).sort((a, b) => !!a.b.rep - !!b.b.rep || a.at - b.at), once = s.left.filter(x => x.kind == 'once' || (x.round && !x.often));
     const chips = [...s.flags.filter(f => f.tag != 'Class').map(f => `<span class="mc flag${f.done ? ' done' : ''}" style="${paint(f.sec, f.area)}">${ic('flag')}<b>${esc(f.title)}</b></span>`),
+      ...s.items.filter(x => !x.late && (x.kind != 'daily' || (x.round && !x.often))).map(x => `<span class="mc any${x.done ? ' done' : ''}" data-key="${esc(x.key)}" data-kd="${d}" data-len="${So.lenFor(x)}" style="${paintItem(x)}"><i></i><b>${esc(x.title)}</b></span>`),
       ...os.map(o => `<span class="mc${D.isDone(o) ? ' done' : ''}" data-id="${esc(o.id)}" style="${paintBlock(o.b)}"><small>${D.clock(o.at, true)}</small><b>${esc(blockTitle(o))}</b></span>`),
       ...once.filter(x => !s.flags.some(f => f.key == x.key)).map(x => `<span class="mc want" data-key="${esc(x.key)}" data-kd="${d}" data-len="${So.lenFor(x)}" style="${paintItem(x)}"><b>${esc(x.title)}</b></span>`)];
     const show = chips.length > (usual ? room : room + 1) ? room : chips.length, more = chips.length - show;
@@ -232,9 +261,9 @@ function month() {
   return `<div class="monthv"><div class="mhead">${Dt.DOW.map(x => `<span>${x}</span>`).join('')}</div><div class="mgrid" style="--w:${n / 7}">${days.map(cell).join('')}</div></div><div class="mag">${agenda(V.d)}</div>`;
 }
 function agenda(d) {
-  const os = D.on(d), fl = So.flags(d), fx = So.fixed(d);
+  const os = D.on(d), s = So.strip(d), fl = openFirst([...s.flags, ...s.items]), fx = So.fixed(d);
   const rows = [...os.map(o => [o.at, `<button class="agr" data-open="${esc(o.id)}" style="${paintBlock(o.b)}"><span class="agt">${D.clock(o.at)}<small>${D.dur(o.len)}</small></span><i></i><span class="${D.isDone(o) ? 'dn' : ''}"><b>${esc(blockTitle(o))}</b><small>${esc(secName(o.b))}</small></span></button>`]), ...fx.map(f => [f.at, `<a class="agr fx" href="${f.href}" style="--k:${f.dot}"><span class="agt">${D.clock(f.at)}<small>${D.dur(f.len)}</small></span><i></i><span><b>${esc(f.title)}</b><small>${esc(f.sub)}</small></span></a>`])].sort((a, b) => a[0] - b[0]);
-  return `<div class="agh"><h2>${D.rel(d)}${/\d/.test(D.rel(d)) ? '' : `<small>${Dt.fmt(d, { weekday: 'short', month: 'short', day: 'numeric' })}</small>`}</h2><button class="sm" data-godday="${d}">Open day</button></div>${fl.length ? `<div class="agf">${fl.map(flagHtml).join('')}</div>` : ''}${rows.map(r => r[1]).join('') || '<p class="mut">Nothing planned yet.</p>'}`;
+  return `<div class="agh"><h2>${D.rel(d)}${/\d/.test(D.rel(d)) ? '' : `<small>${Dt.fmt(d, { weekday: 'short', month: 'short', day: 'numeric' })}</small>`}</h2><button class="sm" data-godday="${d}">Open day</button></div>${fl.length ? `<div class="agf">${fl.map(f => topHtml(f, d)).join('')}</div>` : ''}${rows.map(r => r[1]).join('') || (fl.length ? '' : '<p class="mut">Nothing planned yet.</p>')}`;
 }
 
 // ---------- details ----------
@@ -280,14 +309,14 @@ const addList = v => { const x = $('.addlistw', root); if (x) x.innerHTML = comp
 function detail(o) {
   const b = o.b, done = D.isDone(o), refs = (b.refs || []).map(k => [k, So.resolve(k, o.d)]), sec = secOfBlock(b), one = refs.length == 1 && refs[0][1];
   const ref = ([k, it]) => !it ? `<div class="rf gone"><span>${esc(b.was || 'Something')} is no longer there</span><button type="button" class="icb" data-unref="${esc(k)}" aria-label="Remove">${ic('x')}</button></div>`
-    : `<div class="rf${it.done ? ' done' : ''}" style="${paintItem(it)}">${it.kind == 'going' ? '<i class="tsq"></i>' : `<button type="button" class="tick" data-reft="${esc(k)}" aria-pressed="${it.done}" aria-label="${it.done ? 'Not done' : 'Done'}: ${esc(it.title)}"></button>`}<a href="${it.href}"><b>${esc(it.title)}</b><small>${esc([it.sub, it.amt ? So.amount(it) : '', it.when && it.kind == 'once' && it.due ? `due ${D.relShort(it.when)}` : ''].filter(Boolean).join(' · '))}</small></a><a class="icb" href="${it.href}" aria-label="Open in ${So.SEC[it.sec].name}">${ic('open')}</a>${refs.length > 1 || b.title ? `<button type="button" class="icb" data-unref="${esc(k)}" aria-label="Take off this block">${ic('x')}</button>` : ''}
-${it.parts ? `<div class="rfp">${it.parts.map(p => `<label><input type="checkbox" data-part="${esc(k)}" value="${p.id}"${p.done ? ' checked' : ''}><span>${esc(p.t)}</span></label>`).join('')}</div>` : ''}${k.startsWith('bk:') && it.book ? `<div class="rfp"><button type="button" class="sm" data-pages="${esc(k)}">Log pages${it.book.pages ? ` · p. ${it.book.page || 0} of ${it.book.pages}` : ''}</button></div>` : ''}${(it.ws || (it.w ? [it.w] : [])).map((w, i, l) => `<div class="rfw">${l.length > 1 ? `<b>${esc(it.parts[i].t)}</b>` : ''}<ul>${So.lines({ w }).map(([t]) => `<li>${esc(t)}</li>`).join('')}</ul><div class="acts"><a class="btn sm" href="#workout/today/${w.date}">${it.done ? 'See the log' : 'Log it'}</a>${it.done ? '' : `<button type="button" class="sm" data-wadj="${w.id}">Adjust</button><button type="button" class="sm" data-wmiss="${w.id}">${w.date < Dt.today() ? 'Didn’t do it' : 'Can’t make it'}</button>`}</div></div>`).join('')}</div>`;
+    : `<div class="rf${it.done ? ' done' : ''}" style="${paintItem(it)}">${it.kind == 'going' ? '<i class="tsq"></i>' : `<button type="button" class="tick" data-reft="${esc(k)}" aria-pressed="${it.done}" aria-label="${it.done ? 'Not done' : 'Done'}: ${esc(it.title)}"></button>`}${it.own ? `<button type="button" class="rfo" data-edit="${it.own.id}">` : `<a class="rfo" href="${it.href}">`}<b>${esc(it.title)}</b><small>${esc([it.sub, it.amt ? So.amount(it) : '', it.when && it.kind == 'once' && it.due ? `due ${D.relShort(it.when)}` : ''].filter(Boolean).join(' · '))}</small>${it.own ? `</button><button type="button" class="icb" data-edit="${it.own.id}" aria-label="Edit ${esc(it.title)}">${ic('journal')}</button>` : `</a><a class="icb" href="${it.href}" aria-label="Open in ${So.SEC[it.sec].name}">${ic('open')}</a>`}${refs.length > 1 || b.title ? `<button type="button" class="icb" data-unref="${esc(k)}" aria-label="Take off this block">${ic('x')}</button>` : ''}
+${partRows(k, it)}${k.startsWith('bk:') && it.book ? `<div class="rfp"><button type="button" class="sm" data-pages="${esc(k)}">Log pages${it.book.pages ? ` · p. ${it.book.page || 0} of ${it.book.pages}` : ''}</button></div>` : ''}${(it.ws || (it.w ? [it.w] : [])).map((w, i, l) => `<div class="rfw">${l.length > 1 ? `<b>${esc(it.parts[i].t)}</b>` : ''}<ul>${So.lines({ w }).map(([t]) => `<li>${esc(t)}</li>`).join('')}</ul><div class="acts"><a class="btn sm" href="#workout/today/${w.date}">${it.done ? 'See the log' : 'Log it'}</a>${it.done ? '' : `<button type="button" class="sm" data-wadj="${w.id}">Adjust</button><button type="button" class="sm" data-wmiss="${w.id}">${w.date < Dt.today() ? 'Didn’t do it' : 'Can’t make it'}</button>`}</div></div>`).join('')}</div>`;
   const place = one ? `placeholder="${esc(one.title)}"` : 'placeholder="Name this block"';
   return `<form class="insp-in det" style="${paintBlock(b)}"><div class="ihc"><button type="button" class="bck" data-idone aria-pressed="${done}" aria-label="${done ? 'Not done' : 'Done'}">${ic('check')}</button><span>${done ? 'Done' : esc(secName(b))}</span><button type="button" class="icb" data-close aria-label="Close">${ic('x')}</button>
 <textarea class="ititle" name="title" rows="1" ${place} aria-label="Title">${esc(b.title || (one ? '' : refs.length ? '' : b.was || ''))}</textarea><p>${headText(o)}</p></div>
 ${b.rep ? `<div class="scope" role="radiogroup" aria-label="Changes apply to">${[['one', 'Only this day'], ['next', 'From here on'], ['all', 'Every one']].map(([k, n]) => `<button type="button" role="radio" aria-checked="${V.scope == k}" data-scope="${k}">${n}</button>`).join('')}</div>` : ''}
 ${whenRow(o.d, o.at, o.len)}
-<div class="iq">${o.d >= Dt.today() ? '<button type="button" class="sm" data-later>Next open time</button>' : '<button type="button" class="sm" data-totoday>Move to today</button>'}<button type="button" class="sm" data-tomorrow>${o.d < Dt.today() ? 'Tomorrow' : 'Next day'}</button></div>
+<div class="iq">${o.d >= Dt.today() ? '<button type="button" class="sm" data-later>Next open time</button>' : '<button type="button" class="sm" data-totoday>Move to today</button>'}<button type="button" class="sm" data-tomorrow>${o.d < Dt.today() ? 'Tomorrow' : 'Next day'}</button>${o.d >= Dt.today() ? `<button type="button" class="sm" data-toany title="Keep it on the day, without a set time">${ic('sun')}Any time</button>` : ''}</div>
 ${refs.length ? `<div class="rfs">${refs.map(ref).join('')}</div>` : ''}
 ${V.addTo ? `<div class="insp-add"><input class="t" name="addq" placeholder="Find something to add" autocomplete="off" aria-label="Find something to add"><div class="addlistw">${compItems('')}</div></div>` : `<button type="button" class="addln" data-addto>${ic('plus')}Do something else in this time too</button>`}
 <div class="fl">Steps${(b.todo || []).length ? `<div class="cl">${b.todo.map(t => `<div class="cli2"><label><input type="checkbox" data-step1="${t.id}"${D.itemDone(o, t) ? ' checked' : ''}><span>${esc(t.t)}</span></label><button type="button" class="icb" data-rmstep="${t.id}" aria-label="Remove ${esc(t.t)}">${ic('x')}</button></div>`).join('')}</div>` : ''}<div class="cladd"><input class="t" name="step" placeholder="Add a step" autocomplete="off" aria-label="Add a step" enterkeyhint="done"></div></div>
@@ -318,6 +347,14 @@ async function retime(o, patch, scope = 'one') {
 }
 // What a finished drag means. x: { mode, id | key, d, at, len, join, alt }
 function drop(x) {
+  if (x.mode == 'tray' && !wide()) V.tray = false;   // on a phone the list makes way for the day it was dropped on
+  if (x.under) return joinUp(x.key, x.under);
+  if (x.any) {
+    if (x.mode == 'move') { const o = D.byOccId(x.id); if (o) toAny(o, x.d); return; }
+    const it = So.resolve(x.key, x.kd || x.d); if (!it || So.strip(x.d).items.some(i => i.key == x.key && !i.late)) return;
+    D.change('Planned without a time', p => So.anyTime(p, x.key, x.d)); if (x.key.startsWith('wo:') && it.when != x.d) moveWorkout(x.key, x.d);
+    toast(`${it.title}: ${D.relMid(x.d)}, any time.`, ['Undo', undo]); return;
+  }
   if (x.mode == 'create') { V.sel = null; V.draft = { d: x.d, at: x.at, len: x.len }; redraw(true); if (wide()) $('.insp [name=title]', root)?.focus(); return; }
   if (x.mode == 'tray') {
     const it = So.resolve(x.key, x.kd || x.d); if (!it) return;
@@ -334,6 +371,31 @@ function drop(x) {
   if (x.mode == 'size' && o.b.refs?.length == 1) So.rememberLen(o.b.refs[0], x.len);
   retime(o, { d: x.d, at: x.at ?? o.at, ...(x.len != o.len && { len: x.len }) });
 }
+// One thing dropped onto another in the list: it goes under it. If the other isn't a to-do that can hold it, a new one goes around both.
+function joinUp(key, to) {
+  const t = to.startsWith('my:') && D.taskById(to.slice(3)), it = So.resolve(key); if (!it || key == to) return;
+  if (D.isParent(it.own)) { toast(`${it.title} has things under it already, so it can’t go under something else.`); return; }
+  if (t && D.canHold(t.id, key)) return nest(key, t.id);
+  groupSheet([to, key], redraw);
+}
+// Take a block's time away, but keep what it's for on that day. A block with a name, notes or steps of its own becomes a to-do.
+function toAny(o, d, scope = 'one') {
+  const b = o.b, every = !!b.rep && scope != 'one', name = blockTitle(o), refs = b.refs || [], plain = !refs.length || b.title || b.notes || b.todo?.length || b.place || b.url;
+  D.together(() => D.change('Time taken off', p => {
+    D.removeBlock(o, every ? 'next' : 'one');
+    const loose = refs.filter(k => !plain || D.isParent(So.resolve(k, d, true)?.own) || k.startsWith('my:') && !b.title && refs.length == 1);
+    for (const k of loose) So.anyTime(p, k, d, every && So.resolve(k, d, true)?.kind == 'daily' ? true : undefined);
+    const notes = [b.notes, b.place, b.url].filter(Boolean).join('\n'), one = loose.length == 1 && refs.length == 1 && loose[0].startsWith('my:') && D.taskById(loose[0].slice(3));
+    if (one) { if (notes) one.notes = [one.notes, notes].filter(Boolean).join('\n'); if (b.todo?.length) one.sub = [...(one.sub || []), ...b.todo.map(t => ({ id: t.id, t: t.t, done: false }))]; return; }
+    if (!plain) return;
+    const t = D.addTask({ title: name, area: b.area, sec: b.sec, notes, date: d, plan: 0, ...(every && { rep: b.rep }), sub: (b.todo || []).map(t => ({ id: t.id, t: t.t, done: !every && D.itemDone(o, t) })) });
+    for (const k of refs) if (!loose.includes(k)) D.putUnder(k, t.id);
+    if (!t.sub?.length) delete t.sub;
+  }));
+  const wo = !b.rep && d != o.d ? refs.filter(k => k.startsWith('wo:')) : []; for (const k of wo) moveWorkout(k, d);
+  if (V.sel == o.id) close(); toast(`${name}: ${every ? 'any time, from now on' : `${D.relMid(d)}, any time`}.`, ['Undo', undo]);
+}
+const openAny = (key, kd) => { const it = So.resolve(key, kd); if (!it) return; if (it.done) return it.own ? taskSheet(it.own.id, redraw) : (location.hash = it.href); planSheet(key, kd); };
 const stepDay = n => { const d = V.view == 'month' ? (m => (m == Dt.today().slice(0, 7) ? Dt.today() : m + '-01'))(Dt.addMonths(V.d.slice(0, 7), n)) : Dt.addDays(V.d, n * (V.view == 'week' ? 7 : 1)); V.mini = null; go(V.view, d); };
 function select(id) { V.draft = null; V.addTo = false; if (V.sel != id) V.scope = 'one'; V.sel = id; V.tray = false; redraw(); }
 function close() { V.sel = null; V.draft = null; V.addTo = false; if (/^#planner\/day\/[^/]+\/./.test(location.hash)) history.replaceState(null, '', hash()); redraw(); }
@@ -343,6 +405,9 @@ function clicks(e) {
   const t = e.target, q = s => t.closest(s);
   if (t.classList.contains('insp') || t.classList.contains('tray')) { if (!wide()) { V.tray = false; close(); } return; }   // the dimmed area behind a sheet
   let x;
+  if ((x = q('.anyc'))) return q('[data-atick]') ? checkItem(x.dataset.key, x.dataset.kd) : openAny(x.dataset.key, x.dataset.kd);
+  if ((x = q('[data-anyadd]'))) return openQuick({ date: x.dataset.anyadd, any: true });
+  if ((x = q('[data-anyall]'))) { V.anyAll = V.anyAll == x.dataset.anyall ? null : x.dataset.anyall; return redraw(); }
   if ((x = q('[data-check]'))) { const o = D.byOccId(q('.blk').dataset.id); if (o) checkBlock(o); return; }
   if ((x = q('.blk[data-id]'))) return select(x.dataset.id);
   if ((x = q('[data-step]'))) return stepDay(+x.dataset.step);
@@ -355,7 +420,7 @@ function clicks(e) {
   if ((x = q('[data-day]'))) { V.mini = null; return go(V.view == 'month' ? 'day' : V.view, x.dataset.day); }
   if ((x = q('[data-mday]'))) { if (wide()) return go('day', x.dataset.mday); return go('month', x.dataset.mday, true); }
   if ((x = q('.mc[data-id]'))) return wide() ? select(x.dataset.id) : go('month', q('[data-cell]').dataset.cell, true);
-  if ((x = q('.mc[data-key]')) && wide()) return planSheet(x.dataset.key, x.dataset.kd);
+  if ((x = q('.mc[data-key]')) && wide()) return openAny(x.dataset.key, x.dataset.kd);
   if ((x = q('[data-cell]'))) { if (wide()) return go('day', x.dataset.cell); return go('month', x.dataset.cell, true); }
   if ((x = q('[data-open]'))) return select(x.dataset.open);
   if (q('[data-undo]')) return undo();
@@ -371,7 +436,8 @@ function clicks(e) {
   if (ti) {
     if (q('[data-tick]')) return checkItem(ti.dataset.key, ti.dataset.kd);
     if (q('[data-auto]')) { const it = So.resolve(ti.dataset.key, ti.dataset.kd), b = it && autoPlace(it, focusDay()); if (!b) return planSheet(ti.dataset.key, ti.dataset.kd); toast(`Planned ${D.relShort(b.d)} at ${D.clock(b.at)}.`, ['Change', () => select(b.id)]); V.scroll = null; scrollTo(b); return; }
-    if (q('[data-item]')) return ti.dataset.key.startsWith('my:') && !wide() ? planSheet(ti.dataset.key, ti.dataset.kd) : planSheet(ti.dataset.key, ti.dataset.kd);
+    if (q('[data-kids]')) { const s = new Set(cache.get('plkids', [])), k = ti.dataset.key; s.has(k) ? s.delete(k) : s.add(k); cache.set('plkids', [...s]); return redraw(); }
+    if (q('[data-item]')) return planSheet(ti.dataset.key, ti.dataset.kd);
     return;
   }
   // details
@@ -385,6 +451,8 @@ function clicks(e) {
   if ((x = q('[data-scope]'))) { V.scope = x.dataset.scope; return redraw(); }
   if ((x = q('[data-len]'))) return retime(o, { len: Math.max(5, Math.min(1440 - o.at, o.len + +x.dataset.len)) }, V.scope);
   if ((x = q('[data-reft]'))) return checkItem(x.dataset.reft, o.d);
+  if ((x = q('[data-edit]'))) return taskSheet(x.dataset.edit, redraw);
+  if (q('[data-toany]')) return toAny(o, o.d, V.scope);
   if ((x = q('[data-unref]'))) { V.sel = D.editBlock(o, { refs: o.b.refs.filter(k => k != x.dataset.unref) }, V.scope); return redraw(); }
   if (q('[data-addto]')) { V.addTo = true; redraw(); $('[name=addq]', root)?.focus(); return; }
   if ((x = q('[data-rmstep]'))) { V.sel = D.editBlock(o, { todo: o.b.todo.filter(y => y.id != x.dataset.rmstep) }, V.scope); return redraw(); }
@@ -420,7 +488,8 @@ function fill() {
 }
 
 function changes(e) {
-  const t = e.target, f = t.closest('form'), id = V.sel, dr = V.draft; if (!f || swapping) return; t._owed = false;
+  const t = e.target, f = t.closest('form'), id = V.sel, dr = V.draft; if (t.dataset.part && !f && !swapping) return checkPart(t.dataset.part, t.value, t.closest('[data-kd]')?.dataset.kd || focusDay());
+  if (!f || swapping) return; t._owed = false;
   if (isWhen(t)) settle(t, () => { if (dr ? V.draft == dr : id) apply(t, f, id); }); else apply(t, f, id);
 }
 function apply(t, f, sel) {
@@ -444,7 +513,7 @@ function apply(t, f, sel) {
   if (t.dataset.step1) return D.tickItem(o, t.dataset.step1);
   if (t.dataset.part) return checkPart(t.dataset.part, t.value, o.d);
   if (['rf', 'rn', 'rd', 'ru'].includes(t.name)) {
-    const r = readRep(f, o.d); if (!r && !o.b.rep) return;
+    const r = readRep(f, o.d, o.b.rep); if (!r && !o.b.rep) return;
     follow(D.setRepeat(o, r, V.scope == 'all' ? 'all' : 'next')); redraw();
     toast(r ? `${D.repText(r, o.d)}.` : 'Stopped repeating. The days before stay.', ['Undo', undo]);
   }

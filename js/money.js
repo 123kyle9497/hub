@@ -59,7 +59,7 @@ ${repFields(x.rep, { year: true })}
 ${t ? '<label class="fl delchk"><input type="checkbox" name="del"> Delete this to-do</label>' : ''}`, f => {
     if (t && f.del.checked) { B().tasks = B().tasks.filter(y => y.id != t.id); save(); after(); return; }
     const title = f.title.value.trim(); if (!title) return false;
-    const due = Dt.isDate(f.due.value) ? f.due.value : null, rep = readRep(f, due || Dt.today());
+    const due = Dt.isDate(f.due.value) ? f.due.value : null, rep = readRep(f, due || Dt.today(), due && due == x.due ? x.rep : null);
     const v = { title, kind: f.kind.value, amt: f.amt.value.trim() ? num2(f.amt.value) : null, due: due || (rep ? Dt.today() : null), rep, line: f.line.value, est: readLen(f), url: safeUrl(f.url.value), notes: f.notes.value.trim() };
     const o = t || add({ title });
     for (const [k, y] of Object.entries(v)) (y === '' || y == null ? delete o[k] : (o[k] = y));
