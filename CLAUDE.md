@@ -196,6 +196,7 @@ Check:
 - The update itself: install the live version with its service worker, swap the files, reopen, then go offline.
 - iPhone: a pretend `visualViewport` for the keyboard, and `47px`/`34px` in place of `env(safe-area-inset-…)` for the notch.
 - No half-cut lines of text in planner blocks at any length and zoom. Pages open at the top and Back returns to the same spot.
+- Nothing misses fitting by a few pixels, sticks out of its box or lies over something else: measure every page and form at both sizes.
 - Workout plan: a miss, a short day, a day ahead, undo, putting numbers back, the hand-over to the next plan.
 - Study flows (loads, courses, tasks, quick add, journal, books). Me/Hers filtering. Sync merge. Reading check-offs.
   Budget recording. The phone tab bar staying pinned.

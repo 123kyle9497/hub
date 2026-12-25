@@ -64,8 +64,8 @@ export function planStrip(sec) {
   const p = D.P(); if (!p) return `<div data-pstrip="${sec}"></div>`;
   const { next, left } = So.forSection(sec), n = left.length;
   return `<div class="pstrip" data-pstrip="${sec}" style="${paint(sec)}"><a class="psl" href="#planner">${ic('planner')}<span>In the planner</span></a>
-<div class="psb">${next.slice(0, 4).map(o => `<a class="psc" href="#planner/day/${o.d}/${o.id}"><small>${D.relShort(o.d)} ${D.clock(o.at, true)}</small><b>${esc(blockTitle(o))}</b></a>`).join('')}
-${n ? `<a class="psn" href="#planner/list/${sec}"><b>${n}</b> without a time</a>` : next.length ? '' : '<span class="psq">Nothing to plan in the next two weeks.</span>'}</div></div>`;
+${next.length ? `<div class="psb">${next.slice(0, 4).map(o => `<a class="psc" href="#planner/day/${o.d}/${o.id}"><small>${D.relShort(o.d)} ${D.clock(o.at, true)}</small><b>${esc(blockTitle(o))}</b></a>`).join('')}</div>` : n ? '' : '<span class="psq">Nothing to plan in the next two weeks.</span>'}
+${n ? `<a class="psn" href="#planner/list/${sec}"><b>${n}</b> without a time</a>` : ''}</div>`;
 }
 D.onChange(() => {
   $$('[data-pstrip]').forEach(x => { x.outerHTML = planStrip(x.dataset.pstrip); });
