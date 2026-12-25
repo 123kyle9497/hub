@@ -5,20 +5,72 @@ import * as X from './exercises.js';
 import { esc } from './util.js';
 
 let list = cache.get('wo', []);
-// ids of workouts changed on this device and not yet saved to the server
-const outbox = new Set(cache.get('wo-outbox', []));
 // What was changed here is told from what was changed on another device by what it was before. `there` is every workout as the server last
-// had it (as text: pages change the ones in `list` in place). For one in the outbox, `from` keeps the one that was changed here, and the
-// saves that got no answer: { was, tries: [[when, what it was like here]] }.
-const there = new Map(), from = new Map(Object.entries(cache.get('wo-from', {})));
-const know = rows => rows.forEach(r => there.set(r.id, JSON.stringify(r)));
-know(list.filter(w => !outbox.has(w.id)));
-const gone = new Set(cache.get('wo-gone', []));   // deleted here, and the server may not know yet
-export const unsynced = () => outbox.size + gone.size;
-const sent = id => { outbox.delete(id); from.delete(id); gone.delete(id); if (!unsynced()) waiting('workouts', false); };
-// all of it goes to the device together, once whatever is being done is done
-let due = false;
-const keep = () => { if (!due) { due = true; queueMicrotask(() => { due = false; cache.set('wo', list); cache.set('wo-outbox', [...outbox]); cache.set('wo-from', Object.fromEntries(from)); cache.set('wo-gone', [...gone]); }); } };
+// had it (as text: pages change the ones in `list` in place). What it doesn't have yet is in `outbox` (changed here) and `gone` (deleted here).
+// For one in the outbox, `from` keeps the one that was changed here, and the saves that got no answer: { was, tries: [[when, what it was like here]] }.
+const there = new Map(), outbox = new Set(), gone = new Set(), from = new Map();
+let fresh = false;   // whether `there` has something the device doesn't
+const know = rows => rows.forEach(r => { const t = JSON.stringify(r); if (there.get(r.id) !== t) { there.set(r.id, t); fresh = true; } }), forget = id => { if (there.delete(id)) fresh = true; };
+const left = () => outbox.size + gone.size;
+const sent = id => { outbox.delete(id); from.delete(id); gone.delete(id); if (!left()) waiting('workouts', false); };
+
+// What was changed here ({ w, was, tries }) on top of another copy of the workout
+const onto = ({ w, was, tries = [] }, now) => {
+  if (!now) return { w, was: now, tries };   // gone there: what was done here brings it back
+  const own = tries.find(x => Date.parse(x[0]) == Date.parse(now.updated_at)), first = was?.items || [], has = (l, i) => l.some(x => x.id == i.id);
+  // That copy can be a save of ours whose answer got lost (own), or build on one: an exercise put in and taken out again here isn't new from elsewhere then
+  const back = own ? [] : now.items.filter(i => !has(w.items, i) && !has(first, i) && tries.some(([, x]) => x.items.some(y => same(y, i))));
+  const base = own ? own[1] : { ...was, items: [...first, ...back] };
+  return { w: merge(base, w, now), was: now, tries: tries.map(([t, x]) => [t, merge(base, x, now)]) };
+};
+
+// On the device, `wo` has the workouts as the server last had them, and `wo-out` what it doesn't have yet: { window: { id: { w, was, tries } } },
+// w: null for a deleted one. Every window of the app has its own part, so that two on one computer don't write over each other's.
+const me = crypto.randomUUID().slice(0, 8);
+const others = () => Object.entries(cache.get('wo-out', {})).filter(([w, o]) => w != me && o);
+export const unsynced = () => left() + others().reduce((n, [, o]) => n + Object.keys(o).length, 0);
+let due = false, soon = null;
+const put = taken => {   // taken: another window whose part is ours now
+  due = false; clearTimeout(soon); soon = null; const box = cache.get('wo-out', {}), mine = {}, alike = (a, b) => same({ ...a, updated_at: 0 }, { ...b, updated_at: 0 });
+  for (const id of outbox) { const w = byId(id), { was, tries = [] } = from.get(id) || {}; if (w) mine[id] = { w, was, tries: tries.map(([t, x]) => [t, alike(x, w) ? 0 : x]) }; }   // 0: the same as w
+  for (const id of gone) mine[id] = { w: null };
+  delete box[me]; delete box[taken]; if (left()) box[me] = mine;
+  if (!cache.set('wo-out', box)) return false;
+  if (fresh) fresh = !cache.text('wo', `[${[...there.values()].join()}]`);
+  return true;
+};
+const keep = () => { if (!due) { due = true; queueMicrotask(() => put()); } };   // all of it together, once whatever is being done is done
+const keepSoon = () => { soon ||= setTimeout(() => put(), 300); };   // what the server has can wait for the next ones
+// What another window has (x), together with what's here. Where both changed the same thing, what's here stays.
+const lay = (id, { w, was, tries = [] }) => {
+  const x = { w, was, tries: tries.map(([t, y]) => [t, y || structuredClone(w)]) }, t = JSON.parse(there.get(id) || 'null');
+  if (!outbox.has(id)) return t ? onto(x, t) : x;
+  const ours = { tries: [], ...from.get(id), w: structuredClone(byId(id)) }; if (!ours.was) return { w: ours.w, was, tries: [...x.tries, ...ours.tries] };
+  const y = onto(x, ours.was); return { w: merge(ours.was, ours.w, y.w), was: ours.was, tries: [...y.tries, ...ours.tries] };
+};
+const show = (id, w) => { const cur = byId(id); if (!w) list = list.filter(x => x != cur); else if (cur) Object.assign(cur, w); else list.push(w); };
+// Every window holds a lock while it's open. What a closed one still had to send is taken over and sent from here.
+const lock = w => 'hub-window-' + w;
+const closed = w => new Promise(done => {
+  if (!navigator.locks) return done(true);
+  setTimeout(() => done(true), 4000);   // no answer: better sent twice than not at all
+  navigator.locks.request(lock(w), { ifAvailable: true }, l => done(!!l)).catch(() => done(true));
+});
+async function tidy(first) {
+  for (const [win] of others()) {
+    let over = await closed(win); if (first && !over) { await new Promise(r => setTimeout(r, 800)); over = await closed(win); }   // after a reload, the page before this one can take a moment to go
+    const o = others().find(([w]) => w == win)?.[1]; if (!o) continue;   // it has sent it all, or another window was faster
+    if (over) take(win, o); else if (first) { for (const id in o) if (!outbox.has(id)) show(id, JSON.parse(there.get(id) || 'null')); emit(); }   // still open: it sends those itself
+  }
+}
+function take(win, o) {
+  for (const [id, x] of Object.entries(o)) try {
+    if (x.w) { const { w, ...f } = lay(id, x); show(id, w); outbox.add(id); gone.delete(id); from.set(id, f); }
+    else if (x.w === null && !outbox.has(id)) { show(id, null); gone.add(id); }
+    touch(id);
+  } catch (e) {}   // damaged: that one is lost, the app isn't
+  put(win); waiting('workouts', left() > 0); emit(); again(300);
+}
 // Every change made here gets a number. On a slow signal an answer can be older than what has changed since it was asked for,
 // and must not undo it.
 let count = 0, asked = 0, latest = 0;
@@ -54,13 +106,14 @@ export const loadError = () => lastLoadError;
 
 export async function refresh() {
   if (!ctx.sb || !ctx.user) return false;
+  await tidy().catch(() => {});
   const at = count, turn = ++asked, { data: all, error } = await everything('workouts', '*', 'id');
-  if (error) { lastLoadError = why(error); emit(); if (unsynced()) again(15000); return false; }
+  if (error) { lastLoadError = why(error); emit(); if (left()) again(15000); return false; }
   if (turn < latest) return true;   // overtaken by a later answer
   latest = turn; lastLoadError = ''; const data = all.filter(r => !gone.has(r.id));
   // keep what hasn't reached the server yet, and what changed here while the answer was on its way
   const mine = id => outbox.has(id) || changed.get(id) > at, here = new Map(list.map(w => [w.id, w])), had = new Set(data.map(r => r.id));
-  for (const id of [...there.keys()]) if (!mine(id)) there.delete(id);
+  for (const id of [...there.keys()]) if (!had.has(id) && !mine(id) && !gone.has(id)) forget(id);
   know(data.filter(r => !mine(r.id)));
   list = [...data.map(r => (mine(r.id) ? here.get(r.id) : r)).filter(Boolean), ...list.filter(w => !had.has(w.id) && mine(w.id))];
   emit(); flush(); return true;
@@ -88,7 +141,6 @@ const clean = w => ({
 });
 // Every change goes the same way: kept on the device at once, then sent, so it works with no signal too.
 let flushTimer = null, running = null;
-waiting('workouts', unsynced() > 0);
 const again = ms => { clearTimeout(flushTimer); flushTimer = setTimeout(flush, ms); };
 export function saveSoon(w) {
   const row = clean(w), cur = byId(row.id);
@@ -104,7 +156,7 @@ const saveAll = ws => { const l = ws.map(saveSoon); emit(); flush(); return l; }
 async function send(id) {
   if (gone.has(id)) {
     const { error } = await ctx.sb.from('workouts').delete().eq('id', id); if (error) throw error;
-    there.delete(id); if (gone.has(id)) sent(id); else if (outbox.has(id)) from.set(id, {});   // else: brought back meanwhile
+    forget(id); if (gone.has(id)) sent(id); else if (outbox.has(id)) from.set(id, {});   // else: brought back meanwhile
     touch(id); return keep();
   }
   const w = byId(id); if (!w) return sent(id);
@@ -118,16 +170,13 @@ async function send(id) {
     if (error && (was || error.code != '23505')) throw error;   // that code: there is one already
     if ((now = data?.[0])) break;
     const r = await t().select('*').eq('id', id).maybeSingle(); if (r.error) throw r.error;
-    was = r.data; const own = was && tries.find(x => Date.parse(x[0]) == Date.parse(was.updated_at)), first = f.was?.items || [], has = (l, i) => l.some(x => x.id == i.id);
-    // It can be a save of ours whose answer got lost (own), or build on one: an exercise put in and taken out again here isn't new from elsewhere then
-    const back = own || !was ? [] : was.items.filter(i => !has(mine.items, i) && !has(first, i) && tries.some(([, x]) => x.items.some(y => same(y, i))));
-    row = { ...(was ? merge(own ? own[1] : { ...f.was, items: [...first, ...back] }, mine, was) : mine), updated_at: new Date().toISOString() };   // gone there: what was done here brings it back
+    was = r.data; row = { ...onto({ w: mine, was: f.was, tries }, was).w, updated_at: new Date().toISOString() };
   }
   if (gone.has(id)) return;
   const cur = byId(id), more = changed.get(id) !== at, mixed = row !== mine;   // more: changed again meanwhile, so it goes once more
   know([now]); if (more) from.set(id, { was: now }); else sent(id);
   if (cur && mixed) Object.assign(cur, more ? merge(mine, clean(cur), now) : structuredClone(now)); else if (cur && !more) Object.assign(cur, now, { items: cur.items });
-  touch(id); if (mixed) emit(); else keep();
+  touch(id); if (mixed) emit(); else keepSoon();
 }
 // one at a time for each workout; comes back with what went wrong, if anything did
 const going = new Map();
@@ -138,12 +187,21 @@ const go = id => {
 const refused = e => /^(22|23|42(?!501)|PGRST[12])/.test(e?.code || '');   // the server won't have it. Anything else can pass: no signal, not signed in just now
 export const flush = () => (running ||= sendAll().finally(() => { running = null; }));
 async function sendAll() {
-  if (!ctx.sb || !ctx.user || !unsynced()) return;
+  if (!ctx.sb || !ctx.user || !left()) return;
   const ids = [...outbox, ...gone]; let bad = false, stop = false;
   while (ids.length && !stop) for (const e of await Promise.all(ids.splice(0, 5).map(go))) if (e) { bad = true; stop ||= !refused(e); }
-  if (unsynced()) again(bad ? 15000 : 300);
-  if (bad) waiting('workouts', unsynced() > 0);
+  if (left()) again(bad ? 15000 : 300);
+  if (bad) waiting('workouts', left() > 0);
 }
+
+// What this device still had to send when the app was last closed, or has in another window, is there at once
+for (const id of cache.get('wo-outbox', [])) if (byId(id)) { outbox.add(id); from.set(id, {}); }   // versions before hub-v32 kept only which ones
+know(list.filter(w => !outbox.has(w.id))); fresh = outbox.size > 0;
+for (const [, o] of others()) for (const id in o) try { const x = o[id]; if (x.w !== undefined) show(id, x.w && lay(id, x).w); } catch (e) {}
+if (outbox.size && put()) cache.set('wo-outbox', []);
+waiting('workouts', left() > 0);
+navigator.locks?.request(lock(me), () => new Promise(() => {})).catch(() => {});
+tidy(true).catch(() => {});
 
 // For forms: comes back once the server has it. Without a signal it's kept here and goes later, so the only error is a real refusal.
 // `was` is the workout as it was when the form opened, so that what has changed since then stays.
@@ -161,7 +219,7 @@ export async function save(w, was) {
 }
 
 export async function remove(id) {
-  const f = from.get(id), never = outbox.has(id) && !f?.was && !f?.tries;   // made here and never sent
+  const f = from.get(id), never = outbox.has(id) && f?.was === null && !f.tries?.length;   // made here and never sent
   list = list.filter(w => w.id != id); sent(id); if (!never) gone.add(id);
   touch(id); emit(); flush();
 }

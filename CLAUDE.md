@@ -40,6 +40,9 @@ and its own features; every one of them gets its *time* in the Planner, which kn
    `timeout 10 tail -f /dev/null` inside a loop.
 5. Commit messages end with the session's Co-Authored-By / Claude-Session lines, as the system reminder gives them.
 
+Cloudflare only builds `main`. On any other branch its check on GitHub always fails, whatever the branch holds (tried with an unchanged
+copy of the app), so a red cross there says nothing and there is no preview address.
+
 ## Code map
 ### Shell
 - `index.html`: `<main id="app">`, `<nav id="nav">`, login form. `manifest.webmanifest`, icons.
@@ -62,8 +65,9 @@ and its own features; every one of them gets its *time* in the Planner, which kn
     this only holds once every device has the new one.
   - Several windows on one device share `hub2`: `look()` takes in what another one kept (`_k` says who wrote what, never sent to the server).
   - Workouts do the same row by row. `workouts.js` has one way to change one: `saveSoon` keeps it on the device, `send` puts it on the server
-    only over the copy it was changed from (`from`, kept as `hub-wo-from`), else `merge`s the two first. Moves, pastes, tags and
-    deletions (`gone`) go that way too, so all of it works without a signal.
+    only over the copy it was changed from (`from`), else `merge`s the two first. Moves, pastes, tags and deletions (`gone`) go that way
+    too, so all of it works without a signal. On the device, `hub-wo` is what the server last had and `hub-wo-out` what it doesn't have
+    yet, each window's by itself; what a closed window left there is taken over by one that's open (`tidy`, told by a Web Lock).
   - **A form can be open while something else changes.** Give `save(x, was)` the thing as it was when the form opened (workouts, events,
     exercises), and take a workout from the list again right before changing it (`latest()` in `program.js`). Small changes send only
     what changed (a tick on an event, a weight in `body.js`, whose steps the iPhone may have updated since).

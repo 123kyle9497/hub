@@ -145,12 +145,12 @@ document.addEventListener('click', async e => {
   if (left()) await Promise.race([Promise.all([state.push(), W.flush()]), new Promise(r => setTimeout(r, 4000))]);
   if (!confirm(left() ? 'Some changes on this device haven’t reached your account yet. Signing out would lose them. Sign out anyway?' : 'Sign out of Hub on this device?')) return;
   await ctx.sb?.auth.signOut();
-  localStorage.clear();
-  location.reload();
+  localStorage.clear(); leave();
 });
-
+// The device is empty now. Whatever is still going on may not write anything to it until the page is a new one.
+const leave = () => { Storage.prototype.setItem = () => {}; location.reload(); };
 // signed out in another window: this one has nothing left to show either
-addEventListener('storage', e => { if (e.key === null) location.reload(); });
+addEventListener('storage', e => { if (e.key === null) leave(); });
 
 // Re-draw after new data arrives, unless the person is in the middle of editing.
 // The planner redraws itself in place, so what's open and selected stays put.

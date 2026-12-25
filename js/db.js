@@ -30,5 +30,6 @@ export async function everything(table, cols, by) {
 // Small on-device cache so the app opens instantly and works offline.
 export const cache = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem('hub-' + k)); return v ?? d; } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('hub-' + k, JSON.stringify(v)); } catch (e) {} },
+  set(k, v) { return cache.text(k, JSON.stringify(v)); },
+  text(k, t) { try { localStorage.setItem('hub-' + k, t); return true; } catch (e) { return false; } },   // false: there's no room for it
 };
