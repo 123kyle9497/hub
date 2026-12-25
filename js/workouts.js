@@ -1,5 +1,5 @@
 // Planned workouts: cached on the device, stored in the Supabase "workouts" table.
-import { ctx, cache } from './db.js';
+import { ctx, cache, everything } from './db.js';
 import * as X from './exercises.js';
 import { esc } from './util.js';
 
@@ -38,7 +38,7 @@ export const loadError = () => lastLoadError;
 
 export async function refresh() {
   if (!ctx.sb || !ctx.user) return false;
-  const { data, error } = await ctx.sb.from('workouts').select('*');
+  const { data, error } = await everything('workouts', '*', 'id');
   if (error) { lastLoadError = why(error); emit(); return false; }
   lastLoadError = '';
   // keep local changes that haven't reached the server yet

@@ -1,6 +1,6 @@
 // Body: daily steps and weight. Steps can come from an Apple Shortcut (see setup below),
 // since a web page can't read Apple Health itself.
-import { ctx, cache } from './db.js';
+import { ctx, cache, everything } from './db.js';
 import { SUPABASE_URL, SUPABASE_KEY } from '../config.js';
 import * as Dt from './dates.js';
 import { esc, toast } from './util.js';
@@ -15,7 +15,7 @@ const missing = e => /daily_log|ingest_tokens|schema cache|does not exist/i.test
 export const days = () => list;
 export async function refresh() {
   if (!ctx.sb || !ctx.user) return;
-  const { data, error } = await ctx.sb.from('daily_log').select('date,steps,weight').order('date');
+  const { data, error } = await everything('daily_log', 'date,steps,weight', 'date');
   if (error) { loadErr = missing(error) ? 'setup' : why(error); emit(); return; }
   loadErr = ''; list = data; emit();
 }

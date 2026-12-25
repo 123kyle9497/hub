@@ -11,6 +11,17 @@ export async function loadClient() {
   return ctx.sb;
 }
 
+// Every row of a table. Supabase hands out at most 1000 at a time, so keep asking until there are no more.
+export async function everything(table, cols, by) {
+  const out = new Map();
+  for (let at = 0; ; at += 1000) {
+    const { data, error } = await ctx.sb.from(table).select(cols).order(by).range(at, at + 999);
+    if (error && !(at && error.code == 'PGRST103')) return { error };   // that code: nothing past the last row
+    const had = out.size; for (const r of data || []) out.set(r[by], r);
+    if (!data || data.length < 1000 || out.size == had) return { data: [...out.values()] };
+  }
+}
+
 // Small on-device cache so the app opens instantly and works offline.
 export const cache = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem('hub-' + k)); return v ?? d; } catch (e) { return d; } },

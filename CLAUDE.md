@@ -54,7 +54,8 @@ and its own features; every one of them gets its *time* in the Planner, which kn
   ways between devices: arrays of objects with an `id` merge by id, plain objects by key, other arrays last one wins.
   `S.p` planner, `S.b` budget, `S.e` earmarks, `S.w` worship, `S.st` study, `S.j` journal, `S.wp` workout plans.
   `hub_state_history` keeps server-side backups.
-- `js/db.js` (Supabase client, `cache` = localStorage `hub-*` keys), `js/dates.js`, `js/icons.js` (`ic(name)`).
+- `js/db.js` (Supabase client, `cache` = localStorage `hub-*` keys, `everything(table)` = all rows: Supabase hands out at most
+  1000 at a time), `js/dates.js` (`fmt` keeps its formatters: `toLocaleDateString` is slow enough to notice), `js/icons.js` (`ic(name)`).
 - `js/util.js`: `$ $$ esc money sheet toast toTop safeUrl catColor ink`, plus two rules for redrawing (see below).
 
 ### Planner
@@ -65,6 +66,9 @@ Routes: `#planner[/day/<date>[/<block>]]`, `/week/<date>`, `/month/<yyyy-mm>`, `
   (`wo:<id>`, `st:<load>:<task>`, `bl:<month>:<line>`… all listed at the top) and checks them off where they live.
   A new kind of plannable thing is added here and nowhere else. An item's kind is `once` (has an end), `daily`
   (comes round again) or `going` (ongoing: a book, a course). `wd` is a standing workout time: whatever is planned that day.
+  `wd2` is the second one, for days with a morning and an evening workout (`halves()` says which goes where: by its name, else
+  the first one first). A day with only one of the two holds everything. A block with `fit` is as long as that day's workout
+  takes (`workoutMins`: the time or miles written down, else your usual for that kind); changing its length by hand fixes it.
 - `planner.js`: the page. Mac: "To plan" list, the grid, and a panel with every detail of the selected block.
   Phone: week strip, day grid, a "To plan" tray and the details as sheets. `plandrag.js`: moving, stretching, sweeping out
   a new block, dragging in from the list (a finger has to rest 260 ms first). `V` holds what is showing.
@@ -72,6 +76,7 @@ Routes: `#planner[/day/<date>[/<block>]]`, `/week/<date>`, `/month/<yyyy-mm>`, `
   `autoPlace` ("Fit into today"), `paint` (a block's color), shared repeat and length fields.
 - `usual.js`: "Your usual week" (planner menu, and an invitation on an empty planner): one sheet with everything that repeats
   weekly, its days and times and a picture of the week. Saving makes or changes repeating blocks from today on.
+  "When do you train?" (`slotSheet` in `programview.js`, "Put it on the planner") does the same for workouts, a time per weekday.
 - `quick.js` + `quickparse.js`: Add anything (N on a Mac, + on a phone): "Call Sam fri 3pm 30m #family".
 - `todos.js`: the unstructured list and every section's to-dos on one page. `home.js`: Overview.
 
@@ -102,8 +107,18 @@ Checking off a money to-do that has a budget line offers to record the amount. `
 - **Workout plan** (`#workout/program`, `/p/<plan>`, `/t/<track>`): `program.js` (logic, `S.wp` documented at the top) and
   `programview.js` (page). **The workouts in the calendar are the plan.** The page reads each exercise's progression out of
   them, so nothing is stored twice. `S.wp` only holds plan names and dates, goals, notes, a change log and dealt-with misses.
-  - A missed or short workout shows under "Needs a look" with choices (pick up where you left off, catch up, use the easy
-    week, leave the plan as it is) and the new curve before anything is saved.
+  - **How a progression is read** (`tracks()`): reps first, then weight (6, 7, 8 at one weight, then the next) is one ladder, so a
+    step counts by both (`q`). Warm-up sets, and exercises whose note starts with "Warm-up", are left out. Weeks that are lighter
+    for most lifts, or say so in their notes, are light weeks (`light`): drawn as dots, never a step down. A few numbers that keep
+    coming back (`wave`) are steady, not going up. Runs and rides go by distance, time or minutes of hard work.
+  - A missed or short workout shows under "Needs a look" with choices and the new curve before anything is saved. The advice
+    follows the plan's own light weeks: one missed lift is done in the next one, two missed weeks restart the block, a missed run
+    or ride is skipped, otherwise pick up where you left off or leave the plan as it is. One answer covers the whole workout, and
+    each exercise can still have its own. Being ahead on something offers to skip a step or move the rest up.
+  - Patterns (`rule()`): weight each time, or reps first and then weight, keeping the light weeks. New progressions use the same.
+  - Goals (`goalState`): a lift is reached when that many sets have the reps at that weight, and its bar climbs the progression's
+    ladder. "Your plan is heading for these" suggests goals from where each progression tops out.
+  - The page: this week beside the goals, then every progression across the full width, then every week and the hand-over.
   - Changing planned numbers keeps the originals in `item.plan0 = { sets | segs }`; "put it back" and Undo use it. Never drop it.
   - Two plans in a row: the first one ends where the next one starts, and "Then:" shows how each lift carries over.
 
@@ -195,7 +210,7 @@ Nothing is committed for tests, because fixtures must not hold real data. Earlie
 - A thin adapter with Playwright's method names lets the same tests run on both. Native drag and touch can't be driven.
 
 Check:
-- Planner: the usual week (first time and changing it later), quick add, drag, stretch, sweep, drag in from the list, repeats (one / from here / all), undo, fit into today,
+- Planner: the usual week (first time and changing it later), a day with two workouts, blocks that follow the workout's length, quick add, drag, stretch, sweep, drag in from the list, repeats (one / from here / all), undo, fit into today,
   checking off a block of each section, typing in date and time boxes, a second device's change arriving mid-edit.
 - Data: open every page with data as the live version left it and compare all of it before and after (nothing may change);
   then let the live version change the new data and see that it loses nothing. Two devices can be on different versions.
@@ -205,7 +220,8 @@ Check:
   but the circle opens the block. Pages open at the top and Back returns to the same spot.
 - Nothing misses fitting by a few pixels, sticks out of its box or lies over something else: measure every page and form at both sizes.
   The middle of every button must hit that button (`elementFromPoint`), and all text must pass 4.5:1.
-- Workout plan: a miss, a short day, a day ahead, undo, putting numbers back, the hand-over to the next plan.
+- Workout plan: a miss, two missed weeks, a short day, a day ahead, undo, putting numbers back, the hand-over to the next plan, for a
+  plan that adds weight each time and for one that climbs in reps first, with warm-ups and light weeks.
 - Study flows (loads, courses, tasks, quick add, journal, books). Me/Hers filtering. Sync merge. Reading check-offs.
   Budget recording. The phone tab bar staying pinned.
 

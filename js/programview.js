@@ -206,6 +206,7 @@ ${rest.length > 2 ? `<section class="sect" style="order:6"><div class="card nxt"
     if (q('[data-newgoal]')) return goalSheet(plan, null, again);
     if ((b = q('[data-idea]'))) { const g = ideasFor(plan, ts)[+b.dataset.idea]; P.saveGoal(plan, g); toast('Goal added.'); return again(); }
     if (q('[data-ideas]')) { const was = [...(plan.goals || [])], l = ideasFor(plan, ts); l.forEach(g => P.saveGoal(plan, g)); again(); return undoToast(`${plural(l.length, 'goal')} added.`, () => { plan.goals = was; state.save(); again(); }); }
+    if (q('[data-allgoals]')) { allGoals = !allGoals; return again(); }
     if ((b = q('[data-goal]'))) return goalSheet(plan, plan.goals.find(g => g.id == b.dataset.goal), again);
   };
 }
@@ -260,15 +261,21 @@ function ideasFor(plan, ts) {
   const l = P.goalIdeas(plan, ts), far = l.filter(g => ['dist', 'time'].includes(g.kind)), main = l.filter(g => !far.includes(g) && pinRank(ts.find(t => t.ex == g.ex && !t.steady)?.base || '') >= 0).slice(0, 6), key = [...main, ...far], ev = ts.length && raceIn(plan).find(e => e.date >= Dt.today() && !(plan.goals || []).some(g => g.event == e.id));
   return [...(ev ? [{ kind: 'event', event: ev.id, title: ev.name, by: ev.date }] : []), ...(key.length > 2 ? key : l)].slice(0, plan.goals?.length ? 4 : 9);
 }
+let allGoals = false;
 function goalsHtml(plan, ts) {
-  const l = plan.goals || [], ideas = ideasFor(plan, ts);
+  const l = plan.goals || [], ideas = ideasFor(plan, ts), td = Dt.today();
   const row = g => {
-    const s = P.goalState(g, plan, Body.days()), ev = g.kind == 'event' && E.byId(g.event), e = X.byId(g.ex), done = g.done || s.hit, left = (g.by || ev?.date) && D.daysBetween(Dt.today(), g.by || ev.date);
-    const sub = done ? 'Reached' : g.kind == 'event' ? `${s.doneN} of ${s.all} workouts done${left > 0 ? ` · ${left} days left` : ''}` : g.kind == 'free' ? (g.by ? `By ${short(g.by)}` : '') : `${s.now != null ? `${P.goalFmt(g, s.now)} now` : 'Not done yet'}${s.from != null && s.from != s.now ? `, from ${P.goalFmt(g, s.from)}` : ''}${g.by ? ` · by ${short(g.by)}` : ''}`;
-    const on = done || ['free', 'event', 'body'].includes(g.kind) ? '' : s.plan ? (g.by && s.plan.date > g.by ? `<p class="glw">The plan gets there ${short(s.plan.date)}, after your date.</p>` : `<p class="glo">${ic('check')}The plan gets there ${short(s.plan.date)}</p>`) : `<p class="glw">The plan tops out at ${s.peak ? P.goalFmt(g, s.peak.v) : 'less than this'}.</p>`;
-    return `<button class="gol${done ? ' hit' : ''}" data-goal="${g.id}" style="${col(e?.category || 'Event')}"><b>${esc(P.goalTitle(g))}</b>${g.kind != 'free' ? `<i class="golb"><i style="width:${Math.max(2, Math.round((done ? 1 : s.pct) * 100))}%"></i></i>` : ''}<small>${sub}</small>${on}${g.note ? `<p class="gln">${esc(g.note)}</p>` : ''}</button>`;
+    const s = P.goalState(g, plan, Body.days(), ts.find(t => !t.steady && t.ex == g.ex && P.GOAL_OF[t.k] == g.kind)), now = s.say || P.goalFmt(g, s.now), from = s.fromSay || P.goalFmt(g, s.from), by = g.kind == 'event' ? E.byId(g.event)?.date || g.by : g.by, done = g.done || s.hit, own = ['free', 'event', 'body'].includes(g.kind), late = !done && !own && (!s.plan || (g.by && s.plan.date > g.by));
+    // on the right: when the plan gets there, or the day you set
+    const when = done ? `<em class="glo">${ic('check')}Reached</em>` : g.kind == 'event' && by >= td ? `<em>${D.daysBetween(td, by) ? `${plural(D.daysBetween(td, by), 'day')}` : 'Today'}</em>` : own || late ? (by ? `<em>by ${short(by)}</em>` : '') : `<em class="glo" title="The plan gets there ${short(s.plan.date)}">${ic('check')}<span class="vh">The plan gets there </span>${short(s.plan.date)}</em>`;
+    const sub = g.kind == 'free' ? '' : g.kind == 'event' ? `${s.doneN} of ${plural(s.all, 'workout')} done` : `${now ? `${now} now` : 'Not done yet'}${from && from != now ? `, from ${from}` : ''}${!done && !own && !late && g.by && g.by != s.plan.date ? ` · by ${short(g.by)}` : ''}`;
+    const warn = !late ? '' : `<p class="glw">${s.plan ? `The plan gets there ${short(s.plan.date)}, after your date.` : `The plan tops out at ${s.peak ? P.goalFmt(g, s.peak.v) : 'less than this'}.`}</p>`;
+    return { late, html: `<button class="gol${done ? ' hit' : ''}" data-goal="${g.id}" style="${col(X.byId(g.ex)?.category || 'Event')}"><span class="glh"><b>${esc(P.goalTitle(g))}</b>${when}</span>${g.kind != 'free' ? `<i class="golb"><i style="width:${Math.max(2, Math.round((done ? 1 : s.pct) * 100))}%"></i></i>` : ''}${sub ? `<small>${sub}</small>` : ''}${warn}${g.note ? `<p class="gln">${esc(g.note)}</p>` : ''}</button>` };
   };
-  return `${l.length ? `<div class="card gls">${l.map(row).join('')}</div>` : ''}${ideas.length ? `<div class="card gli"><small>${l.length ? 'The plan is also heading for' : 'Your plan is heading for these. Pick one to make it a goal.'}</small>${ideas.map((g, i) => `<button data-idea="${i}" style="${col(X.byId(g.ex)?.category || 'Event')}">${ic('plus')}<b>${esc(P.goalTitle(g))}</b><span>${short(g.by)}</span></button>`).join('')}${ideas.length > 2 ? `<button class="gla" data-ideas>Add all ${ideas.length}</button>` : ''}</div>` : l.length ? '' : '<div class="card gli"><small>Say what you’re training for: a weight, a distance, a pace, an event.</small></div>'}`;
+  // five are enough to see at once: any that the plan falls short of, then the first ones
+  const rows = l.map(row), few = rows.length > 6 && !allGoals, show = new Set(few ? [...rows.filter(r => r.late), ...rows.filter(r => !r.late)].slice(0, 5) : rows);
+  const list = ideas.map((g, i) => `<button data-idea="${i}" style="${col(X.byId(g.ex)?.category || 'Event')}">${ic('plus')}<b>${esc(P.goalTitle(g))}</b><span>${short(g.by)}</span></button>`).join('') + (ideas.length > 2 ? `<button class="gla" data-ideas>Add all ${ideas.length}</button>` : '');
+  return `${l.length ? `<div class="card gls">${rows.filter(r => show.has(r)).map(r => r.html).join('')}${rows.length > 6 ? `<button class="gol gmr" data-allgoals aria-expanded="${!few}">${few ? `All ${rows.length} goals` : 'Show fewer'}</button>` : ''}</div>` : ''}${!ideas.length ? (l.length ? '' : '<div class="card gli"><small>Say what you’re training for: a weight, a distance, a pace, an event.</small></div>') : l.length ? `<details class="card gli"><summary>The plan is also heading for ${plural(ideas.length, 'more thing')}</summary>${list}</details>` : `<div class="card gli"><small>Your plan is heading for these. Pick one to make it a goal.</small>${list}</div>`}`;
 }
 function handHtml(a, b) {
   const h = P.handover(a, b), row = x => `<li style="${col(x.b.cat)}"><i class="cdot"></i><b>${esc(x.b.name)}</b><span>${esc(x.from)} ${ic('right')} ${esc(x.to)}</span>${x.big ? '<em>A big jump</em>' : ''}</li>`, names = l => l.slice(0, 6).map(t => esc(t.cardio ? t.name : t.e.name)).join(', ') + (l.length > 6 ? ` and ${l.length - 6} more` : '');
@@ -548,7 +555,7 @@ export function slotSheet(plan) {
 export function afterLog(w) {
   const plan = P.planFor(w); if (!plan) return '';
   const ts = P.tracks(plan).filter(t => !t.steady && t.steps.some(s => s.w.id == w.id && s.did)); if (!ts.length) return '';
-  return `<div class="plog"><b>What this did for the plan</b>${ts.map(t => { const s = t.steps.find(s => s.w.id == w.id), nx = t.steps.find(x => x.date > s.date && x.status == 'planned'), bad = t.trouble?.some(x => x.w.id == w.id), up = t.ahead?.w.id == w.id; return `<a href="${thref(t)}" style="${col(t.cat)}"><i class="cdot"></i><span><b>${esc(t.name)}</b><small>${bad ? P.advise(t).need ? 'Came up short. See the suggestion' : 'Just short. Carry on' : up ? 'Ahead of the plan' : 'On plan'}${nx && !bad ? ` · next ${esc(nx.txt)}, ${D.relShort(nx.date)}` : ''}</small></span><em>${Math.round(t.pct * 100)}%</em></a>`; }).join('')}</div>`;
+  return `<div class="plog"><b>What this did for the plan</b>${ts.map(t => { const s = t.steps.find(s => s.w.id == w.id), nx = t.steps.find(x => x.date > s.date && x.status == 'planned'), bad = t.trouble?.some(x => x.w.id == w.id), up = t.ahead?.w.id == w.id; return `<a href="${thref(t)}" style="${col(t.cat)}"><i class="cdot"></i><span><b>${esc(t.name)}</b><small>${bad ? P.advise(t).need ? 'Came up short. See the suggestion' : 'Just short. Carry on' : up ? 'Ahead of the plan' : 'On plan'}${nx && !bad ? ` · next ${esc(nx.txt)}, ${D.relShort(nx.date)}` : ''}</small></span><em>${t.pct > 0 ? `${Math.round(t.pct * 100)}%` : 'Started'}</em></a>`; }).join('')}</div>`;
 }
 // "Step 3 of 12 · 100 lb by May 1", under an exercise on Today and in the planner
 export function stepLine(w, ex, ts) {

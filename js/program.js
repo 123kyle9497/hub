@@ -15,6 +15,7 @@ import { configured } from './db.js';
 import * as Dt from './dates.js';
 import * as W from './workouts.js';
 import * as X from './exercises.js';
+import * as E from './events.js';
 import * as D from './plandata.js';
 import { sessions, num, max, sum } from './progress.js';
 import { KIND, minutes, LONG, LONG_RIDE, pinRank } from './charts.js';
@@ -540,11 +541,15 @@ const scores = {
   time: (g, r) => sum(r.map(s => minutes(s.time)).filter(Boolean)),
   pace: (g, r) => { const p = r.filter(s => (num(s.dist) || 0) >= (g.reps || 0)).map(s => paceSec(s.pace)).filter(Boolean); return p.length ? Math.min(...p) : null; },
 };
-// Where a goal stands: { now, from, pct, hit, plan: { v, date } when the plan gets there, on }
-export function goalState(g, plan, body = []) {
+// Where a goal stands: { now, from, pct, hit, plan: { v, date } when the plan gets there, on }. t = the progression it's for:
+// a lift is then measured on that one's own ladder, where more reps at the same weight are progress too
+export function goalState(g, plan, body = [], t = null) {
   if (g.done) return { pct: 1, hit: true };
   if (g.kind == 'free') return { pct: 0 };
-  if (g.kind == 'event') { const l = workoutsIn(plan), td = Dt.today(), n = l.filter(w => w.date < td || w.completed); return { pct: l.length ? l.filter(w => w.completed).length / l.length : 0, doneN: l.filter(w => w.completed).length, all: l.length, due: n.length }; }
+  if (g.kind == 'event') {   // the workouts that lead up to it
+    const all = workoutsIn(plan), z = E.byId(g.event)?.date || g.by, to = all.filter(w => !z || w.date < z), l = to.length ? to : all, n = l.filter(w => wstate(w) == 'done').length;
+    return { pct: l.length ? n / l.length : 0, doneN: n, all: l.length };
+  }
   if (g.kind == 'body') {
     const now = [...body].reverse().find(d => d.weight)?.weight ?? null, from = g.start ?? now, hit = now != null && (g.target < from ? now <= g.target : now >= g.target);
     return { now, from, hit, pct: now == null || from == g.target ? 0 : Math.max(0, Math.min(1, (now - from) / (g.target - from))) };
@@ -557,7 +562,10 @@ export function goalState(g, plan, body = []) {
   }
   from = g.start ?? from ?? f(g, l.find(s => s.date >= plan.start && s.rows.length)?.rows || []) ?? now;
   const hit = now != null && (low ? now <= g.target : now >= g.target), best = l.filter(s => s.status == 'planned').map(s => ({ v: f(g, s.rows), date: s.date })).filter(x => x.v != null).reduce((a, x) => (!a || better(x.v, a.v) ? x : a), null);
-  return { now, from, hit, pct: hit ? 1 : now == null || from == g.target ? 0 : Math.max(0, Math.min(1, (now - from) / (g.target - from))), plan: at, peak: best, on: !!at && (!g.by || at.date <= g.by) };
+  let pct = hit ? 1 : now == null || from == g.target ? 0 : Math.max(0, Math.min(1, (now - from) / (g.target - from))), say = null, fromSay = null;
+  const top = g.kind == 'lift' && !hit && t?.start && t.done.filter(s => s.gq != null).reduce((a, s) => (!a || s.gq >= a.gq ? s : a), null);
+  if (top) { const a = t.start.q, z = t.q(Array.from({ length: g.sets || 1 }, () => ({ weight: g.target, reps: g.reps || 1, bw: t.k == 'added' }))); if (z > a) { pct = Math.max(0, Math.min(.98, (top.gq - a) / (z - a))); say = top.gsay; fromSay = t.start.say; } }
+  return { now, from, hit, pct, say, fromSay, plan: at, peak: best, on: !!at && (!g.by || at.date <= g.by) };
 }
 // "Squat 100 lb, 2 × 8", "Push ups 3 × 20", "Long run 10 mi"
 export const goalTitle = g => g.title || (g.kind == 'event' ? 'Event' : g.kind == 'body' ? `Body weight ${g.target} lb` : `${g.of || X.byId(g.ex)?.name || 'Exercise'} ${g.kind == 'reps' && g.sets > 1 ? `${g.sets} × ${g.target}` : goalFmt(g, g.target)}${g.kind == 'lift' ? (g.sets > 1 ? `, ${g.sets} × ${g.reps || 1}` : g.reps > 1 ? ` × ${g.reps}` : '') : ''}`);
