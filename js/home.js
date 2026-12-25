@@ -1,4 +1,5 @@
-// Home: one screen with the day at a glance, each widget a door into its section.
+// Planner › Overview (#planner/overview): every section on one page. How full the next seven days are, what each
+// section has open, and what still has no time. Each card is a door into its section.
 import * as state from './state.js';
 import * as W from './workouts.js';
 import * as X from './exercises.js';
@@ -6,156 +7,123 @@ import * as E from './events.js';
 import * as T from './timer.js';
 import * as Body from './body.js';
 import * as Dt from './dates.js';
+import * as D from './plandata.js';
+import * as So from './sources.js';
 import * as Wo from './worship.js';
 import * as Jo from './journal.js';
+import * as Pg from './program.js';
+import { paint, planChip, checkItem, checkPart, dayLoad, blockTitle, paintBlock, nowMins } from './plansheet.js';
+import { itemRow, taskSheet } from './todos.js';
+import { openQuick } from './quick.js';
 import { summary } from './budget.js';
 import { earBal } from './earmarks.js';
 import { isDone } from './progress.js';
-import { itemStatus } from './today.js';
-import { esc, money, catColor, ink } from './util.js';
+import { $, esc, money, catDot } from './util.js';
+import { ic } from './icons.js';
 
 const hello = () => { const h = new Date().getHours(); return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'; };
-const plural = (n, w) => `${n} ${w}${n == 1 ? '' : 's'}`;
-// a section head on the front page: a small label, a rule, and a way in
-const fh = (kick, href, more) => `<div class="fh"><span class="kick">${kick}</span>${href ? `<a href="${href}">${more} <span aria-hidden="true">→</span></a>` : ''}</div>`;
+const plural = (n, w) => `${n} ${n == 1 ? w : w.endsWith('entry') ? w.slice(0, -1) + 'ies' : w + 's'}`;
+const usd = v => money(Math.round(v));
+const bar = p => `<span class="pbar"><i style="width:${Math.max(0, Math.min(100, p * 100))}%"></i></span>`;
 
 export default function home(el) {
+  el.className = 'page';
   const draw = () => {
-    const td = Dt.today(), mon = Dt.mondayOf(td);
-    el.innerHTML = `<div class="front">${mast(td)}${workoutW(td)}${worshipW(td)}${figs(td)}${weekW(td, mon)}${budgetW()}${studyW(td)}${linksW()}</div>`;
+    const td = Dt.today(), all = So.toPlan(td, { ahead: 7, all: true }).filter(g => g.id != 'free').flatMap(g => g.items), of = s => all.filter(x => x.sec == s && !x.done);
+    el.innerHTML = `<div class="ov"><div class="ovt">${mast(td)}${ahead(td)}</div>
+<div class="ovg"><div>${workoutC(td, of('workout'))}${journalC(td, of('journal'))}</div><div>${worshipC(td)}${budgetC(of('budget'))}</div><div>${mineC(of('mine'))}${studyC(of('study'))}</div></div></div>`;
   };
-  // check off a reading right here
   el.addEventListener('click', e => {
-    const b = e.target.closest('[data-read]'); if (!b) return;
-    const d = Dt.today();
-    if (Wo.readings(d).find(r => r.k == b.dataset.read)?.done) Wo.undo(d, b.dataset.read); else Wo.advance(d, b.dataset.read);
-    state.save(); draw();
+    const q = s => e.target.closest(s), td = Dt.today(); let x;
+    if ((x = q('[data-tick]'))) return checkItem(x.dataset.tick, td);
+    if ((x = q('[data-part]'))) return checkPart('rd', x.dataset.part, td);
+    if ((x = q('[data-edit]'))) return taskSheet(x.dataset.edit, draw);
+    if (q('[data-addmine]')) return openQuick();
   });
   draw();
   Wo.load().then(() => el.isConnected && draw()).catch(() => {});
-  const offs = [W.onChange(re), X.onChange(re), E.onChange(re), Body.onChange(re)];
+  const offs = [D.onChange(re), W.onChange(re), X.onChange(re), E.onChange(re), Body.onChange(re)];
   function re() { if (!el.isConnected) return offs.forEach(f => f()); draw(); }
 }
 
-// The masthead: the date like a dateline, a greeting, and the day in one sentence
+// ---------- the day in a sentence, and what's next ----------
 function mast(td) {
-  const d = Dt.parse(td), y = d.getFullYear(), doy = Math.round((d - new Date(y, 0, 1)) / 864e5) + 1;
-  const ws = W.onDate(td), left = Wo.setup() ? Wo.readings(td).filter(r => !r.done).length : null, b = summary();
-  const jd = state.S.j ? Jo.dueToday(td).length : 0;
-  const due = (state.S.st?.loads || []).reduce((n, l) => n + l.tasks.filter(k => !k.done && k.date <= td).length, 0);
+  const ws = W.onDate(td), left = Wo.setup() ? Wo.readings(td).filter(r => !r.done).length : null, b = summary(), now = nowMins();
+  const jd = state.S.j ? Jo.dueToday(td).length : 0, due = (state.S.st?.loads || []).reduce((n, l) => n + l.tasks.filter(k => !k.done && k.date <= td).length, 0);
   const bits = [
     ws.length ? (ws.every(isDone) ? `${esc(W.title(ws[0]))} is done` : `<a href="#workout/today">${esc(W.title(ws[0]))}</a> is on the plan`) : 'it’s a rest day',
     left == null ? '' : left ? `<a href="#worship">${plural(left, 'reading')}</a> left to read` : 'the readings are done',
-    jd ? `<a href="#journal">${plural(jd, 'journal entry').replace('entrys', 'entries')}</a> to write` : '',
+    jd ? `<a href="#journal">${plural(jd, 'journal entry')}</a> to write` : '',
     due ? `<a href="#study">${plural(due, 'study task')}</a> ${due == 1 ? 'is' : 'are'} due` : '',
-    b ? (b.final > 0 ? `<a href="#budget">${money(Math.round(b.final))}</a> still needs a job` : b.final < 0 ? `the budget is <a href="#budget">${money(Math.round(-b.final))}</a> short` : 'every dollar has a job') : '',
+    b && (b.cash || b.owed || b.toPay || b.after) ? (b.final > 0 ? `<a href="#budget">${usd(b.final)}</a> still needs a job` : b.final < 0 ? `the budget is <a href="#budget">${usd(-b.final)}</a> short` : 'every dollar has a job') : '',
   ].filter(Boolean);
   const dek = bits.length > 1 ? `${bits.slice(0, -1).join(', ')} and ${bits.at(-1)}.` : `${bits[0]}.`;
-  return `<header class="mast"><div class="mline"><span>${Dt.fmt(td, { weekday: 'long' })}</span><span>${Dt.fmt(td, { month: 'long', day: 'numeric', year: 'numeric' })}</span><span class="mno">No. ${doy}</span></div>
-<h1>Good <em>${hello()}</em>.</h1><p class="dek">${dek.charAt(0).toUpperCase() + dek.slice(1)}</p></header>`;
+  const os = D.on(td), rest = os.filter(o => !D.isDone(o) && o.at + o.len > now), tot = os.reduce((n, o) => n + o.len, 0), n = So.countToPlan(td), late = So.toPlan(td).find(g => g.id == 'late')?.items.length || 0;
+  return `<section class="phero ovh"><div class="phh"><div><small>${Dt.fmt(td, { weekday: 'long', month: 'long', day: 'numeric' })}</small><h1>Good ${hello()}</h1><p class="dek">${dek.charAt(0).toUpperCase() + dek.slice(1)}</p></div></div>
+<div class="ovn">${rest.length ? rest.slice(0, 3).map(o => `<a class="psc" href="#planner/day/${td}/${o.id}" style="${paintBlock(o.b)}"><small>${o.at <= now ? `Now, until ${D.clock(o.at + o.len, true)}` : D.clock(o.at, true)}</small><b>${esc(blockTitle(o))}</b></a>`).join('') : `<p>${os.length ? 'Nothing more on the planner today.' : 'Nothing on the planner yet today.'}</p>`}</div>
+<div class="phn"><a href="#planner"><b>${tot ? D.dur(tot) : '0'}</b><span>planned today</span></a><a href="#planner"><b>${n}</b><span>still without a time</span></a>${late ? `<a href="#planner/list"><b>${late}</b><span>overdue</span></a>` : ''}</div></section>`;
 }
 
-function workoutW(td) {
-  const ws = W.onDate(td);
-  if (!ws.length) {
-    const next = W.shown().filter(w => w.date > td && !isDone(w)).sort((a, b) => a.date.localeCompare(b.date))[0];
-    return `<section class="fs lead resting" style="--acc:var(--h-workout)">${fh('Training', '#workout/plan', 'Plan')}
-<h2 class="hl">A <em>rest</em> day.</h2><p class="lede">${next ? `Next on the plan: <b>${esc(W.title(next))}</b>, ${Dt.fmt(next.date, { weekday: 'long' })}.` : 'Nothing planned yet.'}</p>
-<a class="btn" href="#workout/today">Log something you did</a></section>`;
-  }
-  return `<section class="fs lead" style="--acc:var(--h-workout)">${fh('Today’s training', '#workout/today', 'Log')}
-${T.running() ? `<a class="wtimer" href="#workout/today">⏱ Timer running</a>` : ''}
-${ws.map(w => {
-    const n = w.items.length, done = w.items.filter(it => ['done', 'skipped'].includes(itemStatus(it, w))).length, cat = W.category(w);
-    return `<a class="wkw" href="#workout/today" style="--c:${catColor(cat)}"><div class="wkt"><span class="stamp">${esc(cat)}</span><span class="${w.completed ? 'ok' : 'mut'}">${w.completed ? '✓ Done' : `${done} of ${n} done`}</span></div>
-<h2 class="hl">${esc(W.title(w))}${W.whoTag(w)}</h2>
-<div class="wkbar"><i style="width:${n ? done / n * 100 : 0}%"></i></div>
-<ol>${w.items.slice(0, 7).map((it, i) => { const st = itemStatus(it, w), ex = X.byId(it.ex); return `<li class="${st}"><span class="n">${String(i + 1).padStart(2, '0')}</span><span class="x">${esc(ex?.name || 'Exercise')}</span><i></i><small>${esc(W.itemText(it, w))}</small></li>`; }).join('')}${n > 7 ? `<li class="more"><span class="n"></span><span class="x mut">and ${n - 7} more</span></li>` : ''}</ol></a>`;
-  }).join('')}</section>`;
+// How full each of the next seven days is, and with what. The list below it says the same in numbers.
+function ahead(td) {
+  const ds = Array.from({ length: 7 }, (_, i) => Dt.addDays(td, i)), ls = ds.map(dayLoad), tot = ls.map(l => l.reduce((n, x) => n + x.n, 0)), max = Math.max(480, ...tot), sum = So.daySummary(ds);
+  const by = new Map(); for (const l of ls) for (const x of l) { const y = by.get(x.name) || by.set(x.name, { ...x, n: 0 }).get(x.name); y.n += x.n; }
+  const names = [...by.values()].sort((a, b) => b.n - a.n), ord = x => names.findIndex(y => y.name == x.name), hrs = n => `${+(n / 60).toFixed(1)}h`;
+  return `<section class="card ova"><div class="shead"><h2>The next seven days</h2><a class="shr" href="#planner/week">Week</a></div>
+<div class="ovb">${ds.map((d, i) => { const n = sum.get(d).left.length, l = [...ls[i]].sort((a, b) => ord(a) - ord(b)), name = D.rel(d); return `<a href="#planner/day/${d}" class="${i ? '' : 'today'}" aria-label="${name}: ${tot[i] ? D.dur(tot[i]) + ' planned' : 'nothing planned'}${n ? `, ${n} without a time` : ''}"><span class="ovp"><em>${tot[i] ? hrs(tot[i]) : ''}</em><span class="ovs" style="height:${tot[i] / max * 100}%">${l.map(x => `<i style="${x.k};flex:${x.n}"></i>`).join('')}</span></span><small>${Dt.fmt(d, { weekday: 'short' })}</small><b>${+d.slice(8)}</b><u>${n ? `<b>${n}</b><span> to plan</span>` : ''}</u>
+<span class="ovtip" role="presentation"><b>${name}</b>${l.map(x => `<span style="${x.k}"><i></i>${esc(x.name)}<em>${D.dur(x.n)}</em></span>`).join('') || '<span>Nothing planned</span>'}</span></a>`; }).join('')}</div>
+${names.length ? `<p class="ovl">${names.map(x => `<span style="${x.k}"><i></i>${esc(x.name)} <b>${D.dur(x.n)}</b></span>`).join('')}<span class="ovk"><i></i>No time yet</span></p>` : '<p class="mut">Nothing has a time yet. <a href="#planner">Plan today</a> and it shows up here.</p>'}</section>`;
 }
 
-function worshipW(td) {
-  if (!Wo.setup()) return `<section class="fs wor" style="--acc:var(--h-worship)">${fh('Worship', '#worship', 'Open')}<p class="mut loading">Syncing…</p></section>`;
-  const rs = Wo.readings(td), n = Wo.streak(td), q = Wo.wscQuestion(), c = Wo.wcfNext();
-  const left = rs.filter(r => !r.done).length;
-  return `<section class="fs wor" style="--acc:var(--h-worship)">${fh('Worship', '#worship', 'Open')}
-<h2 class="hl">The day’s <em>reading</em></h2>
-<p class="wst"><span>${left ? `${plural(left, 'reading')} left` : '✓ All read today'}</span>${n ? `<span class="streak">${n}-day streak</span>` : ''}</p>
-${rs.map(r => `<div class="rd${r.done ? ' on' : ''}"><span class="rdl"><small>${r.label}</small><b>${esc(r.ref)}</b></span><button class="chk" data-read="${r.k}" aria-label="${r.done ? 'Undo' : 'Mark read'}: ${esc(r.ref)}">✓</button></div>`).join('')}
-${q ? `<a class="pq" href="#worship/catechism"><span class="kick">Catechism · Q${q.n}</span><q>${esc(q.q)}</q></a>` : ''}
-${c ? `<a class="wcfl" href="#worship/confession"><span class="kick">Confession ${c.ref}</span><span>${esc(c.t)}</span></a>` : ''}</section>`;
+// ---------- a card for each section ----------
+// left = how many of its things have no time in the next week
+function card(sec, href, body, foot = '') {
+  const n = So.forSection(sec, 7).left.length;
+  return `<section class="ovc" style="${paint(sec)};--fill:var(--c-${sec});--acc:var(--t-${sec});--onfill:var(--on-${sec})"><header><a href="${href}">${ic(sec)}<b>${sec == 'mine' ? 'My list' : So.SEC[sec].name}</b></a>${n ? `<a class="ovx" href="#planner/list/${sec}">${n} without a time</a>` : ''}</header><div class="ovy">${body}${foot ? `<footer>${foot}</footer>` : ''}</div></section>`;
+}
+const rows = (l, sec, max = 4) => l.slice(0, max).map(it => itemRow(it)).join('') + (l.length > max ? `<a class="morel" href="#planner/list/${sec}">${l.length - max} more</a>` : '');
+const fig = (href, k, v, note = '') => `<a href="${href}"><small>${k}</small><b>${v}</b>${note}</a>`;
+
+function workoutC(td, items) {
+  const ws = W.onDate(td), next = ws.length ? null : W.shown().filter(w => w.date > td && !isDone(w)).sort((a, b) => a.date.localeCompare(b.date))[0], p = Pg.current(), days = Body.days(), today = days.find(x => x.date == td);
+  const last7 = Array.from({ length: 7 }, (_, i) => days.find(y => y.date == Dt.addDays(td, i - 6))?.steps ?? 0), mx = Math.max(10000, ...last7), wts = days.filter(x => x.weight != null), lw = wts.at(-1), prev = [...wts].reverse().find(x => x.date <= Dt.addDays(td, -30));
+  const ev = E.upcoming().find(x => x.date && x.status != 'skipped'), en = ev && E.daysTo(ev.date), others = items.filter(x => !(x.key.startsWith('wo:') && x.when == td) && x.key != 'wd');
+  const one = w => { const it = So.resolve('wo:' + w.id), l = it ? So.lines(it) : [], n = 5; return `<div class="ovw"><button class="tick" data-tick="wo:${w.id}" style="--k:var(--c-workout)" aria-pressed="${isDone(w)}" aria-label="${isDone(w) ? 'Not done' : 'Done'}: ${esc(W.title(w))}"></button><a href="#workout/today"><b>${esc(W.title(w))}${W.whoTag(w)}</b><small>${catDot(W.category(w))} ${esc(W.category(w))}</small></a>${isDone(w) ? '' : planChip('wo:' + w.id)}</div>${l.length ? `<ul class="ovi">${l.slice(0, n).map(x => `<li>${esc(x[0])}</li>`).join('')}${l.length > n ? `<li class="mut">and ${l.length - n} more</li>` : ''}</ul>` : ''}`; };
+  const live = p && p.start <= td && p.end >= td;
+  return card('workout', '#workout/today', `${T.running() ? '<a class="notice" href="#workout/today">Timer running</a>' : ''}${ws.length ? ws.map(one).join('') : `<p class="ovr"><b>Rest day.</b> ${next ? `Next is <a href="#workout/today/${next.date}">${esc(W.title(next))}</a>, ${D.relMid(next.date)}.` : 'Nothing planned yet.'}</p>`}${rows(others, 'workout', 2)}
+${p ? `<a class="ovpl" href="#workout/program"><span><b>${esc(p.name || 'Workout plan')}</b><small>${live ? `Week ${Pg.weekNo(p)} of ${Pg.weeksOf(p)}` : p.start > td ? `Starts ${D.relMid(p.start)}` : 'Finished'}</small></span>${bar(live ? Pg.weekNo(p) / Pg.weeksOf(p) : p.start > td ? 0 : 1)}</a>` : ''}`,
+  `${fig('#workout/body', 'Steps today', today?.steps != null ? today.steps.toLocaleString() : '–', `<span class="spark" aria-label="The last seven days">${last7.map((v, i) => `<i style="height:${Math.max(6, v / mx * 100)}%" class="${v >= 10000 ? 'hit' : ''}${i == 6 ? ' now' : ''}"></i>`).join('')}</span>`)}
+${fig('#workout/body', 'Weight', lw ? lw.weight : '–', `<small>${lw && prev ? `${lw.weight > prev.weight ? '+' : '−'}${Math.abs(+(lw.weight - prev.weight).toFixed(1))} in 30 days` : lw ? 'lb' : 'Log it in Body'}</small>`)}
+${ev ? fig(`#workout/events/e/${ev.id}`, 'Next event', en ? plural(en, 'day') : 'Today', `<small>${esc(ev.name)}</small>`) : fig('#workout/events', 'Next event', '–', '<small>Add one</small>')}`);
 }
 
-// Figures: the numbers worth glancing at, set like a newspaper's market row
-function figs(td) {
-  const b = summary(), d = Body.days(), today = d.find(x => x.date == td);
-  const last7 = Array.from({ length: 7 }, (_, i) => Dt.addDays(td, i - 6)).map(x => d.find(y => y.date == x)?.steps ?? 0);
-  const wts = d.filter(x => x.weight != null), lw = wts.at(-1), prev = [...wts].reverse().find(x => x.date <= Dt.addDays(td, -30));
-  const mx = Math.max(10000, ...last7), e = state.S.e;
-  const tot = e ? e.items.reduce((a, it) => a + earBal(it), 0) : 0, g = e?.items.find(it => it.goal && earBal(it) < it.goal.amt);
-  const ev = E.upcoming().find(x => x.date && x.status != 'skipped'), en = ev && E.daysTo(ev.date);
-  const f = (cls, acc, href, kick, big, note) => `<a class="fg${cls}" style="--acc:var(--h-${acc})" href="${href}"><span class="kick">${kick}</span><b>${big}</b>${note}</a>`;
-  return `<div class="figs">${[
-    f(b && b.over < 0 ? ' bad' : '', 'budget', '#budget', 'Left over', b ? money(Math.round(b.over)) : '—', `<small>${b ? esc(b.month) : 'Budget'}</small>`),
-    f(b && b.final < 0 ? ' bad' : '', 'budget', '#budget', 'After plans', b ? money(Math.round(b.final)) : '—', `<small>${b ? (b.final < 0 ? 'short, trim a plan' : b.final > 0 ? 'not planned yet' : 'every dollar has a job') : ''}</small>`),
-    e ? f('', 'budget', '#budget/earmarks', 'Earmarked', money(Math.round(tot)), `<small>${g ? `${esc(g.name)}: ${Math.round(earBal(g) / g.goal.amt * 100)}% of goal` : plural(e.items.length, 'earmark')}</small>${g ? `<span class="blbar"><i style="width:${Math.min(100, earBal(g) / g.goal.amt * 100)}%"></i></span>` : ''}`)
-      : f('', 'budget', '#budget/earmarks', 'Earmarks', '—', '<small>Set up in Budget</small>'),
-    f('', 'workout', '#workout/body', 'Steps today', today?.steps != null ? today.steps.toLocaleString() : '—', `<span class="spark">${last7.map((v, i) => `<i style="height:${Math.max(4, v / mx * 100)}%" class="${v >= 10000 ? 'hit' : ''}${i == 6 ? ' now' : ''}"></i>`).join('')}</span>`),
-    f('', 'workout', '#workout/body', 'Weight', lw ? lw.weight : '—', `<small>${lw && prev ? `${lw.weight - prev.weight > 0 ? '+' : ''}${+(lw.weight - prev.weight).toFixed(1)} lb in 30 days` : lw ? `lb · ${Dt.fmt(lw.date, { month: 'short', day: 'numeric' })}` : 'Log it in Body'}</small>`),
-    ev ? f(' ev', 'workout', `#workout/events/e/${ev.id}`, 'Next event', en, `<small>day${en == 1 ? '' : 's'} to <span class="ink">${esc(ev.name)}</span></small>`)
-      : f(' ev', 'workout', '#workout/events', 'Next event', '—', '<small>Add a race or goal</small>'),
-  ].join('')}</div>`;
+function worshipC(td) {
+  if (!Wo.setup()) return card('worship', '#worship', '<p class="mut loading">Syncing…</p>');
+  const ps = Wo.parts(td), left = ps.filter(p => !p.done).length, n = Wo.streak(td), w = state.S.w;
+  return card('worship', '#worship', ps.map(p => `<div class="ovw rdg"><button class="tick" ${['b', 'ps', 'pr'].includes(p.k) ? `data-part="${p.k}"` : `data-tick="${p.k}"`} style="--k:var(--c-worship)" aria-pressed="${p.done}" aria-label="${p.done ? 'Undo' : 'Mark done'}: ${esc(p.ref)}"></button><a href="#worship/go/${p.k}"><b>${esc(p.ref)}</b></a></div>`).join('') + `<div class="acts">${left ? `<a class="btn p sm" href="#worship/go">${left == ps.length ? 'Start' : 'Carry on'}</a>` : '<span class="mut">Done for today.</span>'}</div>`,
+  `${fig('#worship', 'In a row', plural(n, 'day'))}${fig('#worship/catechism', 'Catechism', `${Object.keys(w.known).length} of 107`)}${fig('#worship/confession', 'Confession', `${Math.min(172, w.wcf)} of 172`)}`);
 }
 
-// The week as a planner spread: one column per day with workouts, coursework and events written in
-function weekW(td, mon) {
-  const days = Array.from({ length: 7 }, (_, i) => Dt.addDays(mon, i));
-  const ws = W.shown().filter(w => w.date >= mon && w.date <= days[6]);
-  const done = ws.filter(isDone), secs = done.reduce((a, w) => a + (w.duration_sec || 0), 0);
-  const tasks = [];
-  for (const l of state.S.st?.loads || []) for (const k of l.tasks) if (k.date >= mon && k.date <= days[6]) tasks.push({ k, c: l.courses.find(c => c.id == k.course) });
-  const range = `${Dt.fmt(mon, { month: 'short', day: 'numeric' })} – ${Dt.fmt(days[6], mon.slice(5, 7) == days[6].slice(5, 7) ? { day: 'numeric' } : { month: 'short', day: 'numeric' })}`;
-  return `<section class="fs week" style="--acc:var(--h-home)">${fh('The week', '#workout/plan', 'Plan')}
-<h2 class="hl">${range}</h2>
-<div class="plan7">${days.map(d => {
-    const xs = W.onDate(d), ks = tasks.filter(t => t.k.date == d), es = E.onDate(d);
-    const items = [...es.map(e => `<li class="pe">⚑ ${esc(e.name)}</li>`),
-      ...xs.map(w => `<li class="pw${isDone(w) ? ' ok' : ''}" style="--c:${catColor(W.category(w))}"><i></i>${esc(W.title(w))}</li>`),
-      ...ks.map(({ k, c }) => `<li class="ps${k.done ? ' ok' : ''}" style="--c:${ink(c?.color)}"><i></i>${esc(k.title)}</li>`)];
-    return `<a href="#workout/today/${d}" class="pd${d == td ? ' today' : ''}${d < td ? ' past' : ''}"><span class="pdh"><small>${Dt.fmt(d, { weekday: 'short' })}</small><b>${+d.slice(8)}</b></span><ul>${items.join('') || '<li class="none">—</li>'}</ul></a>`;
-  }).join('')}</div>
-<p class="wfoot">${ws.length ? `<b>${done.length}</b> of ${plural(ws.length, 'workout')} done` : 'No workouts planned'}${secs ? ` · ${Math.round(secs / 60)} min trained` : ''}${tasks.length ? ` · <b>${tasks.filter(t => t.k.done).length}</b> of ${plural(tasks.length, 'study task')} done` : ''}</p></section>`;
+function budgetC(items) {
+  const b = summary(); if (!b) return card('budget', '#budget', rows(items, 'budget') || '<p class="mut">Syncing…</p>');
+  const ls = b.lines.filter(l => l.plan > 0 || l.spent > 0).map(l => ({ ...l, p: l.plan ? l.spent / l.plan : 2 })).filter(l => l.p > 0 && (l.p < 1 || l.spent > l.plan)).sort((x, y) => (y.spent > y.plan) - (x.spent > x.plan) || y.p - x.p).slice(0, 3);
+  const e = state.S.e, tot = e ? e.items.reduce((a, it) => a + earBal(it), 0) : 0, g = e?.items.find(it => it.goal && earBal(it) < it.goal.amt);
+  return card('budget', '#budget', `<a class="ovbig${b.final < 0 ? ' bad' : ''}" href="#budget"><b>${usd(b.final)}</b><span>${b.final < 0 ? 'short after plans' : b.final > 0 ? 'left after plans' : 'every dollar has a job'}<small>${esc(b.month)}${tot ? `, ${usd(tot)} earmarked` : ''}</small></span></a>
+${ls.map(l => `<a class="ovpl${l.spent > l.plan ? ' over' : ''}" href="#budget"><span><b>${esc(l.name)}</b><small>${usd(l.spent)} of ${usd(l.plan)}</small></span>${bar(l.p)}</a>`).join('')}${rows(items, 'budget', 3)}`,
+  `${fig('#budget', 'Cash on hand', usd(b.cash))}${fig('#budget', 'Owed on cards', usd(b.owed))}${g ? fig('#budget/earmarks', g.name, `${Math.round(earBal(g) / g.goal.amt * 100)}%`, `<small>of ${usd(g.goal.amt)}</small>`) : fig('#budget', 'Still to pay', usd(b.toPay))}`);
 }
 
-// The budget as a page from a ledger: balances with leaders, then the lines to watch
-function budgetW() {
-  const b = summary(); if (!b) return '';
-  const ls = b.lines.filter(l => l.plan > 0 || l.spent > 0).map(l => ({ ...l, p: l.plan ? l.spent / l.plan : 2 }))
-    .filter(l => l.p < 1 || l.spent > l.plan).sort((a, b2) => (b2.spent > b2.plan) - (a.spent > a.plan) || b2.p - a.p).slice(0, 5);
-  const lr = (n, v, cls = '') => `<div class="lr${cls}"><span>${n}</span><i></i><b>${money(Math.round(v))}</b></div>`;
-  return `<section class="fs ledger" style="--acc:var(--h-budget)">${fh('The ledger', '#budget', 'Budget')}
-<h2 class="hl">${esc(b.month)}</h2>
-<div class="lgr">${lr('Cash on hand', b.cash)}${lr('Owed on cards', b.owed)}${lr('Still to pay', b.toPay)}${lr('After plans', b.final, ' tot' + (b.final < 0 ? ' neg' : ''))}</div>
-<span class="kick wl">Lines to watch</span>
-${ls.map(l => `<div class="bml${l.spent > l.plan ? ' over' : ''}"><div><span>${esc(l.name)}</span><small>${money(Math.round(l.spent))} of ${money(Math.round(l.plan))}</small></div><div class="blbar"><i style="width:${Math.min(100, l.p * 100)}%"></i></div></div>`).join('') || '<p class="mut">Everything is paid for this month.</p>'}</section>`;
+function studyC(items) {
+  const st = state.S.st, books = (st?.topics || []).flatMap(t => t.books.filter(b => b.status == 'reading').map(b => ({ b, t }))), td = Dt.today();
+  const ex = (st?.loads || []).flatMap(l => l.tasks.filter(k => !k.done && ['exam', 'quiz'].includes(k.kind) && k.date >= td)).sort((a, b) => a.date.localeCompare(b.date))[0];
+  const going = So.going(td).filter(x => x.wk), aim = going.reduce((n, x) => n + x.wk, 0), did = going.reduce((n, x) => n + So.weekSplit(x, td).all, 0), one = books[0];
+  return card('study', '#study', rows(items, 'study', 5) || '<p class="ovr">Nothing due in the next week.</p>',
+  `${aim ? fig('#study', 'This week', D.dur(did), `<small>of ${D.dur(aim)}</small>`) : fig('#study', 'Reading', books.length)}${ex ? fig('#study', 'Next exam', D.relShort(ex.date).replace(/^./, c => c.toUpperCase()), `<small>${esc(ex.title)}</small>`) : fig('#study/week', 'Next exam', 'None')}${one ? fig(`#study/b/${one.t.id}/${one.b.id}`, 'Reading', one.b.pages ? `${Math.round((one.b.page || 0) / one.b.pages * 100)}%` : 'Now', `<small>${esc(one.b.title)}</small>`) : ''}`);
 }
 
-// Study: what's due this week across course loads, and what's on the nightstand
-function studyW(td) {
-  const st = state.S.st; if (!st) return '';
-  const rows = [];
-  for (const l of st.loads) for (const k of l.tasks) if (!k.done && k.date <= Dt.addDays(td, 6)) rows.push({ k, l, c: l.courses.find(c => c.id == k.course) });
-  rows.sort((a, b) => a.k.date.localeCompare(b.k.date));
-  const open = st.topics.reduce((n, t) => n + t.tasks.filter(k => !k.done).length, 0);
-  const books = st.topics.flatMap(t => t.books.filter(b => b.status == 'reading').map(b => ({ b, t }))).slice(0, 3);
-  const when = d => (d < td ? 'Late' : d == td ? 'Today' : Dt.fmt(d, { weekday: 'short' }));
-  return `<section class="fs study" style="--acc:var(--h-study)">${fh('Coursework', '#study', 'This week')}
-<h2 class="hl">Due this <em>week</em></h2>
-${rows.slice(0, 6).map(({ k, l, c }) => `<a class="stw" href="#study/l/${l.id}/day/${k.date}" style="--c:${ink(c?.color)}"><em class="${k.date < td ? 'late' : k.date == td ? 'now' : ''}">${when(k.date)}</em><span><b>${esc(k.title)}</b><small><i></i>${esc(c?.name || '')}</small></span></a>`).join('') || '<p class="mut wempty">Nothing due this week.</p>'}
-${books.length || open ? `<div class="night" style="--acc:var(--h-personal)"><span class="kick">On my own</span>${books.map(({ b, t }) => `<a href="#study/personal/${t.id}"><b>${esc(b.title)}</b>${b.author ? `<small>${esc(b.author)}</small>` : ''}</a>`).join('')}${open ? `<a class="nopen" href="#study/personal">${plural(open, 'personal task')} open →</a>` : ''}</div>` : ''}</section>`;
+function journalC(td, items) {
+  const js = state.S.j?.journals || [], es = js.flatMap(j => (j.entries || []).map(e => ({ j, e }))).filter(x => x.e.done).sort((a, b) => b.e.date.localeCompare(a.e.date)), last = es[0], text = last && [...(last.e.sections || []).map(x => x.text), ...(last.e.prayers || []).map(x => x.text), ...(last.e.readings || []).map(x => x.thoughts)].find(x => String(x || '').trim());
+  return card('journal', '#journal', `${js.length ? rows(items, 'journal') || '<p class="ovr">All written for today.</p>' : '<p class="ovr">No journals yet. <a href="#journal/new">Start one</a>.</p>'}${text ? `<a class="ovq" href="#journal/e/${last.j.id}/${last.e.date}"><span class="srf cut3">${esc(text)}</span><small>${esc(last.j.name)}, ${D.relShort(last.e.date)}</small></a>` : ''}`);
 }
 
-function linksW() {
-  const L = [['#workout/plan', 'Plan'], ['#workout/history', 'History'], ['#workout/library', 'Library'], ['#workout/body', 'Body'], ['#workout/events', 'Events'], ['#budget/earmarks', 'Earmarks'], ['#budget/trends', 'Trends'], ['#worship/catechism', 'Catechism'], ['#worship/confession', 'Confession'], ['#worship/bible', 'Bible'], ['#journal', 'Journal'], ['#journal/history', 'Journal history'], ['#study/weber', 'Weber State'], ['#study/personal', 'Personal']];
-  return `<div class="idx"><span class="kick">Index</span><p>${L.map(([h, n]) => `<a href="${h}">${n}</a>`).join('<span aria-hidden="true"> · </span>')}</p></div>`;
-}
+const mineC = items => card('mine', '#planner/list/mine', (rows(items, 'mine', 6) || '<p class="ovr">Nothing on your list.</p>') + `<button type="button" class="ovadd" data-addmine>${ic('plus')}Add something to do</button>`);

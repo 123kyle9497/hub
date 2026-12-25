@@ -3,10 +3,11 @@
   "short_name": "Hub",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#F3EDE1",
-  "theme_color": "#F3EDE1",
+  "background_color": "#F2F4F8",
+  "theme_color": "#15171F",
   "icons": [
     { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
-  ]
+  ],
+  "description": "Planner, budget, workouts, worship, journal and study in one place."
 }

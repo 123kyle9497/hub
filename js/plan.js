@@ -1,3 +1,4 @@
+import { blocksFollow } from './plansheet.js';
 import * as W from './workouts.js';
 import * as E from './events.js';
 import * as X from './exercises.js';
@@ -51,8 +52,8 @@ async function paste(d) {
   if (clip.mode == 'move') {
     const from = ws.map(w => [w, w.date]);
     if (ws.every(w => w.date == d)) { clip = null; return; }
-    await W.moveTo(ws, d); clip = null;
-    remember(`Moved ${names(ws)} to ${short(d)}`, () => Promise.all(from.map(([w, at]) => W.moveTo([W.byId(w.id)].filter(Boolean), at))));
+    await W.moveTo(ws, d); clip = null; const follow = l => blocksFollow(l.map(w => W.byId(w.id)).filter(Boolean)); follow(ws);
+    remember(`Moved ${names(ws)} to ${short(d)}`, async () => { await Promise.all(from.map(([w, at]) => W.moveTo([W.byId(w.id)].filter(Boolean), at))); follow(from.map(x => x[0])); });
   } else {
     const made = await W.copyTo(ws, d);
     remember(`Copied ${names(ws)} to ${short(d)}`, () => Promise.all(made.map(w => W.remove(w.id))));
@@ -92,9 +93,9 @@ function month(el, m) {
     const last = Dt.addDays(Dt.addMonths(m, 1) + '-01', -1);
     const days = []; for (let d = start; d <= last || days.length % 7; d = Dt.addDays(d, 1)) days.push(d);
     sel = new Set([...sel].filter(id => W.byId(id)));
-    el.innerHTML = `<div class="hrow"><h1>Plan</h1></div>${loadWarn()}
+    el.innerHTML = `${loadWarn()}
 ${hasOldPlan() ? `<div class="notice"><span>Bring this week's sessions from the old view into the planner?</span><button class="p" data-import>Import</button></div>` : ''}
-<div class="calhead"><a class="btn icon" href="${base}/month/${Dt.addMonths(m, -1)}" aria-label="Previous month">‹</a><h2>${Dt.monthName(m)}</h2><a class="btn icon" href="${base}/month/${Dt.addMonths(m, 1)}" aria-label="Next month">›</a>${m != td.slice(0, 7) ? `<a class="btn sm" href="${base}/month/${td.slice(0, 7)}">Today</a>` : ''}</div>
+<div class="calhead"><a class="btn icon" href="${base}/month/${Dt.addMonths(m, -1)}" aria-label="Previous month">‹</a><h1>${Dt.monthName(m)}</h1><a class="btn icon" href="${base}/month/${Dt.addMonths(m, 1)}" aria-label="Next month">›</a>${m != td.slice(0, 7) ? `<a class="btn sm" href="${base}/month/${td.slice(0, 7)}">Today</a>` : ''}</div>
 <div class="cal wcal${clip ? ' pasting' : ''}">${Dt.DOW.map(d => `<div class="dow">${d}</div>`).join('')}${days.map(d => {
       const ws = W.onDate(d);
       return `<a class="day${d.slice(0, 7) != m ? ' out' : ''}${d == td ? ' today' : ''}" href="${base}/day/${d}" data-d="${d}"><span class="dn">${+d.slice(8)}</span>${E.onDate(d).map(e => `<span class="pill evp">⚑ ${esc(e.name)}</span>`).join('')}${ws.map(w => `<span class="pill${w.completed ? ' done' : ''}${sel.has(w.id) ? ' sel' : ''}${clip?.mode == 'move' && clip.ids.includes(w.id) ? ' cut' : ''}" data-wid="${w.id}" style="--c:${catColor(W.category(w))}">${W.who() == 'both' && W.personOf(w) == 'her' ? '<i class="pw">H</i>' : ''}${esc(W.title(w))}</span>`).join('')}</a>`;
@@ -340,9 +341,9 @@ function blankSeg() { return { dist: null, pace: '', zone: '', time: '' }; }
 
 function edit(el, orig, id, date, eventId) {
   if (id && !orig) {
-    el.innerHTML = `<a class="back" href="${base}">‹ Plan</a><p class="mut loading">Loading…</p>`;
+    el.innerHTML = `<a class="back" href="${base}">‹ Calendar</a><p class="mut loading">Loading…</p>`;
     const off = W.onChange(() => { off(); if (el.isConnected) plan(el, ['w', id]); });
-    setTimeout(() => { if (el.isConnected && !W.byId(id)) el.innerHTML = `<a class="back" href="${base}">‹ Plan</a><p class="mut">That workout wasn't found.</p>`; }, 4000);
+    setTimeout(() => { if (el.isConnected && !W.byId(id)) el.innerHTML = `<a class="back" href="${base}">‹ Calendar</a><p class="mut">That workout wasn't found.</p>`; }, 4000);
     return;
   }
   const isNew = !orig;

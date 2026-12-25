@@ -121,7 +121,7 @@ export function lastTime(exId, date, skip, person = 'me') {
   const did = s.cardio ? s.done.map(x => ({ dist: num(x.dist), pace: x.pace || '', zone: x.zone || '', time: x.time || '' })) : s.done.map(x => ({ reps: num(x.reps), weight: num(x.weight), bw: !!x.bw, hold: num(x.hold) }));
   return { s, did, date: s.date, days: Math.round((Dt.parse(date) - Dt.parse(s.date)) / 864e5), notes, ...suggest(s) };
 }
-const RES = { exceeded: ['▲', 'Beat the plan'], met: ['●', 'Met the plan'], below: ['▼', 'Under the plan'], extra: ['+', 'Added on the day'] };
+const RES = { exceeded: ['▲', 'Beat the plan'], met: ['✓', 'Met the plan'], below: ['▼', 'Under the plan'], extra: ['+', 'Added on the day'] };
 // The one-line "last time" strip shown in Today and the planner:
 //   LAST  Dec 3 · 2 wk   3 × 5 @ 225 ▲   Next +5 lb  [Use]
 // mode true (planner): Use puts next time's targets in the plan.

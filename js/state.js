@@ -22,7 +22,7 @@ export const setOnRemote = f => (onRemote = f);
 
 export const isReady = () => ready;
 export const getStatus = () => statusText;
-export function status(t) { statusText = t; const x = document.getElementById('sync'); if (x) x.textContent = t; }
+export function status(t) { statusText = t; document.querySelectorAll('[data-sync]').forEach(x => { x.textContent = t; }); }
 const setDirty = v => { dirty = v; flag('dirty', v ? '1' : '0'); };
 const setBase = v => { base = clone(v); try { localStorage.setItem(KEY + '-base', JSON.stringify(base)); } catch (e) {} };
 export const store = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };

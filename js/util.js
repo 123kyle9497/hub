@@ -18,12 +18,14 @@ export const safeUrl = u => {
 // Back to the top of the page. On a phone the content area scrolls, not the window (see app.css).
 export function toTop() { scrollTo(0, 0); document.getElementById('app')?.scrollTo(0, 0); }
 
+// A short message at the bottom. act = [label, fn] adds a button to it (Undo, Record $40, …).
 let toastTimer;
-export function toast(msg) {
+export function toast(msg, act) {
   let t = $('#toast');
-  if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.append(t); }
-  t.textContent = msg; t.hidden = false;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), 3200);
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.append(t); }
+  t.replaceChildren(Object.assign(document.createElement('span'), { textContent: msg })); t.hidden = false;
+  if (act) { const b = Object.assign(document.createElement('button'), { type: 'button', textContent: act[0] }); b.addEventListener('click', () => { t.hidden = true; act[1](); }); t.append(b); }
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), act ? 7000 : 3200);
 }
 
 export function lightbox(src) {
@@ -37,6 +39,15 @@ export function lightbox(src) {
 export const money = n => { const v = Math.round((+n || 0) * 100) / 100; return (v < 0 ? '−$' : '$') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 }); };
 export const num2 = v => Math.round((parseFloat(String(v ?? '').replace(/[$,\s]/g, '')) || 0) * 100) / 100;
 
+// Leaving a text box by pressing a button fires the box's change in the middle of the press. Redrawing right
+// then would throw the button away and lose the click, so afterPress(f) runs f once the press is over.
+let pressing = false; const waiting = new Set();
+const flush = () => { pressing = false; const l = [...waiting]; waiting.clear(); l.forEach(f => f()); };
+for (const t of ['pointerdown', 'mousedown']) addEventListener(t, () => { pressing = true; }, true);
+for (const t of ['pointerup', 'mouseup', 'pointercancel', 'dragend']) addEventListener(t, () => setTimeout(flush), true);
+addEventListener('click', () => { pressing = false; }, true);
+export const afterPress = f => { if (!pressing) return f(); if (!waiting.size) setTimeout(flush, 700); waiting.add(f); };
+
 // A small form that slides up from the bottom. onSubmit(form) returns false to keep it open.
 export function sheet(title, body, onSubmit, ok = 'Save') {
   const d = document.createElement('div');
@@ -48,10 +59,18 @@ export function sheet(title, body, onSubmit, ok = 'Save') {
   d.addEventListener('click', e => { if (e.target == d || e.target.closest('[data-x]')) close(); });
   f.addEventListener('submit', e => { e.preventDefault(); if (onSubmit(f) !== false) close(); });
   document.body.append(d);
-  setTimeout(() => { const x = f.querySelector('input:not([type=radio]):not([type=checkbox]),select,textarea'); x?.focus(); x?.select?.(); }, 50);
+  // on a phone, only an empty text box is worth opening the keyboard for
+  setTimeout(() => {
+    const x = f.querySelector('[data-first]') || f.querySelector('input:not([type=radio]):not([type=checkbox]),select,textarea'); if (!x || f.contains(document.activeElement)) return;
+    if (matchMedia('(pointer:coarse)').matches && !x.matches('[data-first]') && !(x.matches('input:not([type]),input[type=text],textarea') && !x.value)) return;
+    x.focus(); x.select?.();
+  }, 50);
   return f;
 }
 
-// Course colors were first picked for a dark screen; show each as its paper-friendly ink.
-const INKS = { '#5ccbb9': '#2F6B5E', '#f2b866': '#B07D22', '#8fb3ff': '#45607C', '#ff9c86': '#B8573A', '#c39bff': '#7D5A86', '#93d98f': '#5E7F4F', '#ff8fc4': '#A84865', '#e6d77a': '#8A6A3F' };
+// The colors to pick from for courses and journals, solid enough for white text.
+export const COLORS = ['#0E8074', '#C4501B', '#2563C9', '#A16207', '#7C4DCE', '#4D7C0F', '#C0306F', '#7A5C43'];
+// Colors saved under the two earlier looks (dark screen, then paper) keep their place in the list.
+const WAS = [['#5ccbb9', '#2f6b5e'], ['#ff9c86', '#b8573a'], ['#8fb3ff', '#45607c'], ['#f2b866', '#b07d22'], ['#c39bff', '#7d5a86', '#7a5a80'], ['#93d98f', '#5e7f4f'], ['#ff8fc4', '#a84865'], ['#e6d77a', '#8a6a3f']];
+const INKS = Object.fromEntries(WAS.flatMap((l, i) => l.map(c => [c, COLORS[i]])));
 export const ink = c => INKS[String(c || '').toLowerCase()] || c || 'var(--acc)';

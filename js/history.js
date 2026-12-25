@@ -9,7 +9,7 @@ import { esc, catDot, catColor, catBadge, CATS } from './util.js';
 
 const base = '#workout/history';
 const dur = s => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`; };
-const RES = { exceeded: ['Exceeded', '▲'], met: ['Met', '●'], below: ['Below', '▼'] };
+const RES = { exceeded: ['Exceeded', '▲'], met: ['Met', '✓'], below: ['Below', '▼'] };
 
 import { sessions, isDone, records, num, max, sum, e1rm, PR, prText } from './progress.js';
 export { isDone };

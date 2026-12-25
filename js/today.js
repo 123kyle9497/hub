@@ -1,4 +1,6 @@
 // Today: log what you actually did. Saves on the device first, syncs in the background.
+import * as Pv from './programview.js';
+import * as Pg from './program.js';
 import * as W from './workouts.js';
 import * as E from './events.js';
 import * as X from './exercises.js';
@@ -7,6 +9,7 @@ import { picker } from './picker.js';
 import * as T from './timer.js';
 import { isCardio } from './plan.js';
 import * as P from './progress.js';
+import { planChip } from './plansheet.js';
 import { $, esc, catDot, catColor, toast } from './util.js';
 
 const base = '#workout/today';
@@ -43,7 +46,7 @@ export default function today(el, [date]) {
     T.attach();
     const ws = W.onDate(d), td = Dt.today(), mon = Dt.mondayOf(d);
     el.innerHTML = `<div class="cols"><div class="c2"><section style="order:1">${d == td || T.running() ? T.html() : ''}${(p => p && p.date == d && !W.onDate(d).length ? `<p class="mut small">⏱ ${T.fmt(p.sec * 1000)} timed. It'll be saved to the first workout you log for this day.</p>` : '')(T.pending())}</section>
-${d == td ? `<section style="order:9"><h2>Plate calculator</h2><div class="card"><div class="row"><span>Total weight (lb)</span><input type="number" inputmode="numeric" id="pw" value="225"></div><div class="row"><span id="pr">${plates(225)}</span></div></div></section>` : ''}</div>
+${next(d)}${d == td ? `<section style="order:9"><h2>Plate calculator</h2><div class="card"><div class="row"><span>Total weight (lb)</span><input type="number" inputmode="numeric" id="pw" value="225"></div><div class="row"><span id="pr">${plates(225)}</span></div></div></section>` : ''}</div>
 <div class="c1"><section style="order:2"><div class="eyebrow">${d == td ? 'Today' : d < td ? 'Logging a past day' : 'Upcoming'}</div>
 <div class="calhead"><a class="btn icon" href="${base}/${Dt.addDays(d, -1)}" aria-label="Previous day">‹</a><h1 style="margin:0">${Dt.fmt(d, { weekday: 'long' })}<small class="mut">${Dt.fmt(d, { month: 'long', day: 'numeric' })}</small></h1><a class="btn icon" href="${base}/${Dt.addDays(d, 1)}" aria-label="Next day">›</a></div>
 <div class="strip">${Array.from({ length: 7 }, (_, i) => Dt.addDays(mon, i)).map(x => {
@@ -55,16 +58,22 @@ ${ws.map(card).join('') || `<div class="card restday"><p><b>Nothing planned${d =
     for (const w of ws) mountPicker(w);
   };
 
+  // what's after this day, each with its time in the planner
+  const next = d => { const l = W.shown().filter(w => w.date > d && w.date >= Dt.today() && !w.completed && !Pg.isSkipped(w)).sort((a, b) => a.date.localeCompare(b.date) || (a.sort || 0) - (b.sort || 0)).slice(0, 5);
+    return l.length ? `<section style="order:8"><div class="shead"><h2>Coming up</h2><a class="shr" href="#workout/program">Plan</a></div><div class="card cup">${l.map(w => `<div class="row"><a href="${base}/${w.date}"><small>${Dt.fmt(w.date, { weekday: 'short', month: 'short', day: 'numeric' })}</small><b>${catDot(W.category(w))}${esc(W.title(w))}${W.whoTag(w)}</b></a>${W.personOf(w) == 'me' ? planChip('wo:' + w.id) : ''}</div>`).join('')}</div></section>` : ''; };
+  const started = w => !w.items.length || w.items.some(i => [...(i.actual?.sets || []), ...(i.actual?.segs || [])].some(a => a.done));
+  let steps = [];
   const card = w => {
+    steps = Pv.tracksFor(w);
     const done = w.items.filter(it => itemStatus(it, w) == 'done').length;
     return `<section class="lw${w.completed ? ' completed' : ''}" data-w="${w.id}" style="--c:${catColor(W.category(w))}">
-<div class="lwh"><div><h2>${esc(W.title(w))}${W.whoTag(w)}</h2><small class="mut">${w.is_circuit ? `Circuit${w.rounds ? ` · ${w.rounds} rounds` : ''} · ` : ''}${done} of ${w.items.length} done${w.completed ? ' · Completed ✓' : ''}</small>${w.duration_sec ? `<button class="dur" data-dur aria-label="Change workout time">⏱ ${T.fmt(w.duration_sec * 1000)}</button>` : ''}${(e => e ? `<a class="evtag" href="#workout/events/e/${e.id}">⚑ ${esc(e.name)} · ${E.countdown(e.date)}</a>` : '')(w.event_id && E.byId(w.event_id))}</div><a class="btn sm" href="#workout/plan/w/${w.id}">Edit plan</a></div>
+<div class="lwh"><div><h2>${esc(W.title(w))}${W.whoTag(w)}</h2><small class="mut">${w.is_circuit ? `Circuit${w.rounds ? ` · ${w.rounds} rounds` : ''} · ` : ''}${done} of ${w.items.length} done${w.completed ? ' · Completed ✓' : ''}</small>${w.duration_sec ? `<button class="dur" data-dur aria-label="Change workout time">⏱ ${T.fmt(w.duration_sec * 1000)}</button>` : ''}${(e => e ? `<a class="evtag" href="#workout/events/e/${e.id}">⚑ ${esc(e.name)} · ${E.countdown(e.date)}</a>` : '')(w.event_id && E.byId(w.event_id))}</div><div class="lwa">${W.personOf(w) == 'me' ? planChip('wo:' + w.id) : ''}${w.completed || started(w) ? '' : `<button class="sm" data-adjust>Adjust</button><button class="sm" data-miss>${d < Dt.today() ? 'Didn’t do it' : 'Can’t make it'}</button>`}<a class="btn sm" href="#workout/plan/w/${w.id}">Edit</a></div></div>
 ${w.notes ? `<p class="mut plannote">${esc(w.notes)}</p>` : ''}
 ${w.is_circuit ? `<div class="rlog"><span>Rounds done</span><button data-rd="-1" aria-label="One fewer round">−</button><b>${w.rounds_done ?? 0}</b><button data-rd="1" aria-label="One more round">+</button>${w.rounds ? `<span class="mut">of ${w.rounds}</span>` : ''}</div>` : ''}
 ${w.items.map((it, i) => item(w, it, i)).join('')}
 <div class="addpick" data-pick="${w.id}"></div>
 <textarea data-lognote rows="2" placeholder="How did it go?">${esc(w.log_notes || '')}</textarea>
-${w.completed ? `<div class="donebar"><span>✓ Completed</span><button class="sm" data-reopen>Reopen</button></div>` : `<button class="p wide" data-finish>Finish workout</button>`}
+${w.completed ? `${Pv.afterLog(w)}<div class="donebar"><span>✓ Completed</span><button class="sm" data-reopen>Reopen</button></div>` : `<button class="p wide" data-finish>Finish workout</button>`}
 </section>`;
   };
 
@@ -82,6 +91,7 @@ ${w.completed ? `<div class="donebar"><span>✓ Completed</span><button class="s
 <div class="lih">${catDot(ex?.category)}<b>${esc(ex?.name || 'Removed exercise')}</b>${it.unplanned ? '<small class="tag">added</small>' : ''}<span class="mut pt">${esc(planText)}</span></div>
 ${pr ? `<div class="prb">🏆 New record! ${esc(P.prText(pr))}</div>` : ''}
 ${it.note ? `<p class="mut plannote">${esc(it.note)}</p>` : ''}
+${st == 'skipped' ? '' : Pv.stepLine(w, it.ex, steps)}
 ${st == 'skipped' || w.completed ? '' : P.lastBox(P.lastTime(it.ex, d, w.id, W.personOf(w)), 'log')}
 ${st == 'skipped' ? '' : rows}
 <div class="liact">${st == 'skipped' ? '' : `<button class="sm" data-all>✓ All as planned</button>`}<button class="sm" data-skip>${st == 'skipped' ? 'Undo skip' : 'Skip'}</button>${st == 'skipped' || w.is_circuit ? '' : `<button class="sm" data-addset>+ ${cardio ? 'Segment' : 'Set'}</button>`}</div>
@@ -165,6 +175,8 @@ ${st == 'skipped' ? '' : rows}
         for (const [f, x] of Object.entries(v)) if (x != null && x !== '' && x !== false && (a[f] == null || a[f] === '' || a[f] === false)) a[f] = x;
       });
     }
+    else if ('adjust' in D) return Pv.adjustSheet(w);
+    else if ('miss' in D) return Pv.missSheet(w);
     else if ('skip' in D) it.status = it.status == 'skipped' ? null : 'skipped';
     else if ('addset' in D) r.act.push(r.cardio ? blankSeg() : blankSet());
     else if (D.rd) w.rounds_done = Math.max(0, (w.rounds_done || 0) + +D.rd);

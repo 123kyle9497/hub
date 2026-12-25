@@ -27,14 +27,36 @@ export function courseGrade(c, tasks) {
   return { p, letter: letter(p), cats, weighted, n: ks.length, unweighted: weighted ? cats.filter(x => !x.w) : [] };
 }
 
+// What the part of the course with no scores yet has to average for each letter still in reach.
+// Only when the course has weights: they are what says how much is left.
+export function needFor(c, tasks) {
+  const g = courseGrade(c, tasks); if (!g?.weighted) return null;
+  const w = c.weights, total = Object.values(w).reduce((n, x) => n + (+x || 0), 0), got = g.cats.filter(x => x.w), left = total - got.reduce((n, x) => n + x.w, 0);
+  if (left <= 0) return null;
+  const have = got.reduce((n, x) => n + x.p * x.w, 0);
+  const rows = LETTERS.map(([m, l]) => ({ l, need: Math.round((m * total - have) / left) })).filter(x => x.need > 0 && x.need <= 100).slice(0, 3);
+  return rows.length ? { rows, what: GCATS.filter(([k]) => +w[k] && !got.some(x => x.kind == k)).map(x => x[1].toLowerCase()) } : null;
+}
+
 // ---------- class days ----------
 // c.days holds weekday numbers with Monday = 0, the same order as Dt.DOW.
 export const dow = d => (Dt.parse(d).getDay() + 6) % 7;
 export const meetsOn = (c, d) => Array.isArray(c.days) && c.days.includes(dow(d));
 export function classTime(c) {
-  const f = t => { if (!/^\d{1,2}:\d{2}$/.test(t || '')) return ''; let [h, m] = t.split(':').map(Number); const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return `${h}${m ? ':' + String(m).padStart(2, '0') : ''}${ap}`; };
+  const f = t => { if (!/^\d{1,2}:\d{2}$/.test(t || '')) return ''; let [h, m] = t.split(':').map(Number); const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; return `${h}${m ? ':' + String(m).padStart(2, '0') : ''} ${ap}`; };
   const a = f(c.time), b = f(c.until);
-  return a && b ? `${a}–${b}` : a;
+  return a && b ? `${a.slice(-2) == b.slice(-2) ? a.slice(0, -3) : a} – ${b}` : a;
+}
+// the next day a course meets, today included until class starts
+export function nextClass(l, c, td, hm = '00:00') {
+  for (let i = 0, d = td < l.start ? l.start : td; i < 21 && d <= l.end; i++, d = Dt.addDays(d, 1)) if (classesOn(l, d).includes(c) && (d > td || !c.time || c.time.padStart(5, '0') > hm)) return d;
+  return null;
+}
+// Every week of a course load and what's due in it
+export function termWeeks(l) {
+  const out = [];
+  for (let d = Dt.mondayOf(l.start); d <= l.end; d = Dt.addDays(d, 7)) { const z = Dt.addDays(d, 6), ks = l.tasks.filter(k => k.date >= d && k.date <= z); out.push({ d, z, n: ks.length, done: ks.filter(k => k.done).length, big: ks.filter(k => ['quiz', 'exam'].includes(k.kind)) }); }
+  return out;
 }
 // classes held on a day of a course load, by start time
 export const classesOn = (l, d) => d < l.start || d > l.end || (l.off || []).includes(d) ? [] : l.courses.filter(c => meetsOn(c, d)).sort((a, b) => String(a.time || '99').padStart(5, '0').localeCompare(String(b.time || '99').padStart(5, '0')));
@@ -46,6 +68,12 @@ export function repeatDates(from, until, days) {
   if (!Dt.isDate(from) || !Dt.isDate(until) || !days.length) return out;
   for (let d = from; d <= until && out.length < 200; d = Dt.addDays(d, 1)) if (days.includes(dow(d))) out.push(d);
   return out;
+}
+
+// "Read chapter 1-12" -> Read chapter 1, Read chapter 2, … (for a repeating task). null when there's no range to count through.
+export function numbered(title) {
+  const m = title.match(/(\d{1,3})\s*(?:-|–|—|to)\s*(\d{1,3})/); if (!m || +m[2] <= +m[1] || +m[2] - +m[1] > 200) return null;
+  return Array.from({ length: +m[2] - +m[1] + 1 }, (_, i) => title.replace(m[0], String(+m[1] + i)));
 }
 
 // ---------- syllabus ----------
@@ -116,6 +144,14 @@ export function pace(b, td) {
   if (!pages) return null;
   const perDay = pages / 14, left = (b.pages || 0) - (b.page || 0);
   return { perDay, eta: b.pages && left > 0 ? Dt.addDays(td, Math.ceil(left / perDay)) : null };
+}
+// Finishing a book by a day (b.by): the pages left, spread over the reading times planned before then, or over the days
+// when none are planned. to(d) is the page to reach by the end of day d. It spreads out again whenever the bookmark moves.
+export function readingGoal(b, td, planned = []) {
+  const left = (b.pages || 0) - (b.page || 0); if (!b.by || left <= 0) return null;
+  const ds = [...new Set(planned)].filter(d => d >= td && d <= b.by).sort(), days = Math.max(1, Math.round((Dt.parse(b.by) - Dt.parse(td)) / 864e5) + 1), n = ds.length || days, per = left / n;
+  const at = d => Math.min(n, ds.length ? ds.filter(x => x <= d).length : Math.round((Dt.parse(d) - Dt.parse(td)) / 864e5) + 1);
+  return { left, n, per, planned: ds.length > 0, late: b.by < td, to: d => Math.min(b.pages, Math.ceil((b.page || 0) + per * Math.max(1, at(d)))) };
 }
 // "Mon Wed Fri" style, or "" when the course has no class days
 export const daysText = c => (Array.isArray(c.days) && c.days.length ? [...c.days].sort().map(i => Dt.DOW[i]).join(' ') : '');

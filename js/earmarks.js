@@ -2,6 +2,7 @@
 // Balances come from a log of adds and takes, so every change can be undone.
 import * as state from './state.js';
 import * as Dt from './dates.js';
+import { ic } from './icons.js';
 import { esc, money, num2, sheet, toast } from './util.js';
 
 const uid = () => crypto.randomUUID().slice(0, 8);
@@ -23,14 +24,16 @@ export function monthlyFor(it, monthKey) {
 const ML = k => Dt.fmt(k + '-01', { month: 'short', year: 'numeric' });
 const bal = (it, part) => r2(it.log.filter(l => part === undefined || (l.part || null) == part).reduce((a, l) => a + l.amt, 0));
 
+// the savings balance, one piece for each earmark and the rest
+const split = () => { const e = E(), l = e.items.map(it => ({ n: it.name, v: Math.max(0, bal(it)) })).filter(x => x.v).sort((a, b) => b.v - a.v), free = e.bal - l.reduce((a, x) => a + x.v, 0); return l.map(x => `<i class="s2" style="flex:${x.v}" title="${esc(x.n)}: ${money(x.v)}"></i>`).join('') + (free > 0 ? `<i class="s0" style="flex:${free}" title="Not earmarked: ${money(free)}"></i>` : ''); };
+
 export default function earmarks(el) {
   const open = new Set();
   const draw = () => {
     const e = E(), total = r2(e.items.reduce((a, it) => a + bal(it), 0)), free = r2(e.bal - total);
-    el.innerHTML = `<h1>Earmarks</h1>
-<div class="tiles two-t"><div class="tile"><b data-t="total">${money(total)}</b><span>Earmarked</span></div><div class="tile hl"><b data-t="free" class="${free < 0 ? 'neg' : ''}">${money(free)}</b><span>Not earmarked</span></div></div>
-<div class="card" style="margin-top:8px"><div class="row"><span>Savings balance</span><input inputmode="decimal" data-sbal value="${e.bal}" aria-label="Savings balance"></div></div>
-<p class="mut small">The money in the account your earmarks live in. “Not earmarked” is what's in it that isn't set aside for anything yet.</p>
+    el.innerHTML = `<section class="phero"><div class="phh"><div><small>Savings balance</small><label class="bsbal"><span>$</span><input inputmode="decimal" data-sbal value="${e.bal}" aria-label="Savings balance"></label><p>The account your earmarks live in.</p></div><div class="pha"><button data-newem>${ic('plus')}Earmark</button></div></div>
+<div class="bsplit" aria-hidden="true">${split()}</div>
+<div class="phn"><span><b data-t="total">${money(total)}</b><span>earmarked</span></span><span><b data-t="free" class="${free < 0 ? 'neg' : ''}">${money(free)}</b><span>not set aside for anything yet</span></span></div></section>
 <div class="emgrid">${e.items.map(it => {
       const t = bal(it), gen = bal(it, null), hist = open.has(it.id);
       return `<section class="em" data-id="${it.id}">
@@ -44,12 +47,12 @@ ${it.parts.length ? `<div class="emp">${it.parts.map(p => `<div class="row"><spa
 <div class="emf"><button class="sm p" data-add>+ Add</button><button class="sm" data-take>− Take</button><button class="sm" data-newpart>+ Part</button><button class="sm ghostb" data-hist aria-expanded="${hist}">${hist ? 'Hide history' : 'History'}</button></div>
 ${hist ? `<div class="evl">${it.log.length ? [...it.log].reverse().map(l => `<div class="evr"><span>${Dt.fmt(l.d, { month: 'short', day: 'numeric' })}</span><span class="${l.amt < 0 ? 'neg' : ''}">${l.amt < 0 ? '−' : '+'}${money(Math.abs(l.amt))}${l.part ? ` · ${esc(it.parts.find(p => p.id == l.part)?.name || '')}` : ''}${l.note ? ` · ${esc(l.note)}` : ''}</span><button class="sm" data-undo="${l.id}">Undo</button></div>`).join('') : '<p class="mut small">No history yet.</p>'}</div>` : ''}
 </section>`;
-    }).join('') || '<p class="mut">No earmarks yet.</p>'}</div>
-<button class="more" data-newem>+ New earmark</button>`;
+    }).join('') || '<div class="empty"><b>What are you saving for?</b><p>A trip, a new roof, next year’s insurance. Give each one its share of the savings, and a goal if it has one.</p><button class="p" data-newem>Add an earmark</button></div>'}</div>`;
   };
   const paint = () => {
     const e = E(), total = r2(e.items.reduce((a, it) => a + bal(it), 0)), free = r2(e.bal - total);
     const f = el.querySelector('[data-t=free]'); f.textContent = money(free); f.classList.toggle('neg', free < 0);
+    el.querySelector('.bsplit').innerHTML = split();
   };
   const itemOf = n => E().items.find(it => it.id == n.closest('[data-id]')?.dataset.id);
   const partRadios = (it, sel) => it.parts.length ? `<div class="fl">Part<div class="radios"><label><input type="radio" name="part" value=""${sel ? '' : ' checked'}><span>Not in a part</span></label>${it.parts.map(p => `<label><input type="radio" name="part" value="${p.id}"${p.id == sel ? ' checked' : ''}><span>${esc(p.name)}</span></label>`).join('')}</div></div>` : '';

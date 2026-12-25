@@ -42,11 +42,13 @@ const hard = segs => {
 const loaded = s => num(s.weight) > 0;
 const topW = l => { const v = max(l.filter(loaded).map(s => num(s.weight))); return v == null ? null : { v }; };
 const topR = l => { const v = max(l.map(s => num(s.reps)).filter(r => r > 0)); return v == null ? null : { v }; };
-const KIND = {
+const reps = v => `${v} rep${v == 1 ? '' : 's'}`;
+export const KIND = {
   weight: { unit: 'lb', fmt: v => `${+v.toFixed(1)} lb`, f: topW },
   added: { unit: 'lb added', fmt: v => `+${+v.toFixed(1)} lb`, f: l => topW(l.filter(s => s.bw)) },
-  reps: { unit: 'reps per set', fmt: v => `${v} reps`, f: topR },
-  bwreps: { unit: 'reps per set', fmt: v => `${v} reps`, f: l => topR(l.filter(s => s.bw && !loaded(s))) },
+  reps: { unit: 'reps per set', fmt: reps, f: topR },
+  hold: { unit: 'seconds', fmt: v => `${v} s`, f: l => { const v = max(l.map(s => num(s.hold)).filter(Boolean)); return v == null ? null : { v }; } },
+  bwreps: { unit: 'reps per set', fmt: reps, f: l => topR(l.filter(s => s.bw && !loaded(s))) },
   miles: { unit: 'miles', bar: true, fmt: v => `${+v.toFixed(2)} mi`, f: l => { const v = sum(l.map(s => num(s.dist)).filter(d => d > 0)); return v ? { v } : null; } },
   fast: { unit: 'miles at pace', bar: true, fmt: v => `${+v.toFixed(2)} mi`, f: fast },
   hard: { unit: 'hard minutes', bar: true, fmt: v => `${+v.toFixed(1)} min`, f: hard },
@@ -82,11 +84,12 @@ function chartsFor(ex, l, td) {
 }
 
 // The charts on the page, in this order. Every other exercise shows up only when searched for.
-const LONG = 8;   // a run this many miles or more is a long run, whatever the workout is called
-const LONG_RIDE = 75;   // minutes
+export const LONG = 8;   // a run this many miles or more is a long run, whatever the workout is called
+export const LONG_RIDE = 75;   // minutes
 const PINNED = ['pin squat', 'zercher squat', 'pin bench', 'pull ups, weighted', 'pull ups, bodyweight', 'barbell row', 'incline db press', 'incline barbell bench',
   'single leg extension', 'single leg curl', 'long run', 'tempo run', 'long ride'];
-const pin = c => PINNED.indexOf(c.name.toLowerCase());
+export const pinRank = name => PINNED.indexOf(name.toLowerCase());
+const pin = c => pinRank(c.name);
 const ALSO = { Run: 'running cardio', Bike: 'bike biking cycling cardio' };
 const words = s => String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 const squash = s => words(s).join('');

@@ -120,7 +120,7 @@ const planOnly = it => {
   const x = { ...structuredClone(it), id: crypto.randomUUID() };
   const did = k => (it.actual?.[k] || []).filter(a => a.done).map(({ done, ...v }) => v);
   if (it.unplanned) { x.sets = it.sets?.length ? x.sets : did('sets'); x.segs = it.segs?.length ? x.segs : did('segs'); }
-  delete x.actual; delete x.status; delete x.lognote; delete x.unplanned;
+  delete x.actual; delete x.status; delete x.lognote; delete x.unplanned; delete x.plan0;
   return x;
 };
 const dupePlan = (w, date) => {
