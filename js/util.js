@@ -67,6 +67,17 @@ addEventListener('input', e => { const x = e.target; if (!isWhen(x)) return; sai
 addEventListener('change', e => { const x = e.target; if (!isWhen(x)) return; if (e.isTrusted && said.get(x) === x.value) e.stopImmediatePropagation(); else said.set(x, x.value); }, true);
 
 // A small form that slides up from the bottom. onSubmit(form) returns false to keep it open.
+// On a phone the keyboard lies over the page. --kb is how much of the bottom it covers and --vt how far the page is pushed up,
+// so that a form fills just what can still be seen, with its buttons on top of the keyboard and the box being typed in in view.
+const vv = window.visualViewport, html = document.documentElement;
+function keyboard() {
+  const on = matchMedia('(max-width:859px)').matches && vv.scale < 1.02, h = on ? Math.round(Math.max(innerHeight, html.clientHeight) - vv.height - vv.offsetTop) : 0, up = h > 40;
+  html.style.setProperty('--kb', (up ? h : 0) + 'px'); html.style.setProperty('--vt', (up ? Math.round(vv.offsetTop) : 0) + 'px'); html.classList.toggle('kbd', up);
+  const x = document.activeElement, s = up && x?.closest?.('.sheet,.insp,.tray'); if (!s) return;
+  const r = x.getBoundingClientRect(), b = s.querySelector('.actions')?.getBoundingClientRect(); if (r.bottom > (b ? b.top : vv.offsetTop + vv.height) - 6 || r.top < vv.offsetTop + 50) x.scrollIntoView({ block: 'center' });
+}
+vv?.addEventListener('resize', keyboard); vv?.addEventListener('scroll', keyboard);
+
 export function sheet(title, body, onSubmit, ok = 'Save') {
   const d = document.createElement('div');
   d.className = 'sheetbg';

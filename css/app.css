@@ -1245,7 +1245,9 @@ body{display:flex;flex-direction:column;height:100dvh;font-size:16px}
 #nav .nt i{display:grid;place-items:center;width:44px;height:28px;border-radius:14px}
 #nav .nt .ic{width:21px;height:21px}
 #nav .ns.on .nt{color:var(--ink)}#nav .ns.on .nt i{background:var(--h);color:var(--hon)}
-.band{padding:12px 16px 10px}
+/* where the page reaches under the clock and the notch, the section's color stays behind them (no height anywhere else) */
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--fill);z-index:9}body.focus::before{background:var(--bg)}
+.band{padding:calc(12px + env(safe-area-inset-top,0px)) 16px 10px}
 .bandh{justify-content:space-between;margin-bottom:9px}.bandt{font-size:23px}
 .bandadd{width:36px;height:36px;padding:0;justify-content:center;border-radius:50%}.bandadd span{display:none}
 .tabs{margin:0 -16px;padding:0 14px}.tabs a{height:36px;padding:0 11.5px;font-size:15px}
@@ -1255,6 +1257,8 @@ h1{font-size:27px}
 .phead{gap:12px}.phead h1{font-size:25px}.phead p{font-size:14.5px}
 #toast{bottom:calc(76px + env(safe-area-inset-bottom,0px));width:max-content}
 .uwg{display:flex;flex-direction:column-reverse}.uws{margin:0 0 6px}.uwb{padding-left:0}.uwt{gap:6px}.uwt input{width:auto;min-width:0;flex:1 1 0;max-width:136px;padding-inline:9px;font-size:16px}.uwt small{flex:0 0 auto;min-width:46px;text-align:center}.uwt .icb{margin-left:auto}.usc{margin:10px 10px 4px;padding:13px 14px}.usc>i{display:none}
+/* what the keyboard leaves of the screen (util.js) */
+.kbd :is(.sheetbg,.qabg,.pl.trayopen .tray,.pl.open .insp){inset:var(--vt,0px) 0 var(--kb,0px)}.kbd .sheet{max-height:calc(100% - 12px)}.kbd .sheet .actions{padding-bottom:12px}.kbd :is(.pl.trayopen .tray,.pl.open .insp){padding-top:12px}
 .sheet{padding:18px 16px 0}.sheet .actions{margin-inline:-16px;padding-inline:16px}
 .day{min-height:62px;padding:3px 2px}.cal .pill{height:7px;padding:0;font-size:0;border-radius:3px}.cal .mk{font-size:10px;padding:1px 3px}
 .icb{width:40px;height:40px}.chip,.seg button,.radios span,.picks span,.dpick span,.jkinds span,.opt{min-height:42px}
@@ -1295,7 +1299,7 @@ body.focus #nav,body.focus .band,body.focus #foot{display:none}body.focus .page{
 
 /* planner */
 .grid.one .nowl::after{right:calc(100% + 5px);padding:2px 4px;font-size:10.5px}
-.pl-top{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px 2px;align-items:center;padding:8px 8px 10px 16px}
+.pl-top{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px 2px;align-items:center;padding:calc(8px + env(safe-area-inset-top,0px)) 8px 10px 16px}
 .pl-nav{grid-column:1;grid-row:1}.pl-nav h1{order:-1;margin:0;font-size:22px;flex:0 1 auto}.pl-nav .icb{width:36px;height:40px}.pl[data-view=day] .pl-nav .icb{display:none}
 .tdb{margin-left:6px;padding:8px 12px}.tdb:disabled{display:none}
 .segl{display:flex!important}.agr .agt{flex-basis:74px;white-space:nowrap}

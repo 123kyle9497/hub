@@ -163,6 +163,7 @@ section that it wears everywhere: its bar, its buttons and its blocks in the pla
   `.cols` = one column on phones (order with `style="order:n"`), two from 1100px.
 - **Phone** (<860px): `html, body` don't scroll, `#app` is the scroller, so the tab bar stays pinned on iPhone. Use `toTop()`.
   Inputs are 16px (Safari zooms in on anything smaller) and touch targets about 40px.
+  With the keyboard open, `keyboard()` in `util.js` sets `--kb` and `--vt`, and forms fill what's left of the screen.
 - **Safari**: selects, dates and search boxes are reset (`appearance:none`) and drawn by us. Needs Safari 16.2+.
 - **CSS order in `app.css`** (later wins): tokens, base, shell; controls, sheets, charts; planner; budget, workout; shared
   section pieces, workout plan; overview; worship, journal; study; phone, motion and print, which must stay last.
@@ -190,6 +191,11 @@ Nothing is committed for tests, because fixtures must not hold real data. Earlie
 Check:
 - Planner: the usual week (first time and changing it later), quick add, drag, stretch, sweep, drag in from the list, repeats (one / from here / all), undo, fit into today,
   checking off a block of each section, typing in date and time boxes, a second device's change arriving mid-edit.
+- Data: open every page with data as the live version left it and compare all of it before and after (nothing may change);
+  then let the live version change the new data and see that it loses nothing. Two devices can be on different versions.
+- The update itself: install the live version with its service worker, swap the files, reopen, then go offline.
+- iPhone: a pretend `visualViewport` for the keyboard, and `47px`/`34px` in place of `env(safe-area-inset-…)` for the notch.
+- No half-cut lines of text in planner blocks at any length and zoom. Pages open at the top and Back returns to the same spot.
 - Workout plan: a miss, a short day, a day ahead, undo, putting numbers back, the hand-over to the next plan.
 - Study flows (loads, courses, tasks, quick add, journal, books). Me/Hers filtering. Sync merge. Reading check-offs.
   Budget recording. The phone tab bar staying pinned.

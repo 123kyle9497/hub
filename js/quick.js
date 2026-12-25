@@ -94,10 +94,7 @@ export function openQuick(pre = {}) {
     u.innerHTML = ac.map((x, n) => `<li><button type="button" data-ac="${n}" class="${n == acAt ? 'on' : ''}" style="${paint(x.sec, x.area)}"><i class="sq"></i>${esc(x.name)}</button></li>`).join('');
   };
   const pickTag = n => { const x = ac[n]; if (!x) return; const c = q.selectionStart ?? q.value.length, a = q.value.slice(0, c).replace(/#[^#]*$/, '#' + x.tag + ' '); q.value = a + q.value.slice(c); q.focus(); q.setSelectionRange(a.length, a.length); acAt = 0; draw(); };
-  // on a phone, sit right on top of the keyboard
-  const vv = window.visualViewport, sit = () => { d.style.bottom = matchMedia('(max-width:859px)').matches && vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) + 'px' : ''; };
-  vv?.addEventListener('resize', sit); vv?.addEventListener('scroll', sit);
-  const close = () => { d.remove(); document.removeEventListener('keydown', key, true); vv?.removeEventListener('resize', sit); vv?.removeEventListener('scroll', sit); openNow = null; };
+  const close = () => { d.remove(); document.removeEventListener('keydown', key, true); openNow = null; };
   openNow = close;
   const key = e => {
     if (e.key == 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
