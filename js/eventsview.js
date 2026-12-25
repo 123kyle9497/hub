@@ -131,7 +131,7 @@ ${links.length ? `<h2>Links</h2><div class="card">${links.map(l => `<div class="
 function edit(el, id) {
   const orig = id && E.byId(id);
   if (id && !orig) { el.innerHTML = `<a class="back" href="${base}">‹ Events</a><p class="mut loading">Loading…</p>`; const off = E.onChange(() => { off(); if (el.isConnected && E.byId(id)) edit(el, id); }); return; }
-  const e = orig ? structuredClone(orig) : { name: '', date: '', location: '', distance: '', status: 'signed_up', description: '', training_plan: '', equipment: [], tasks: [], links: [], result: '' };
+  const was = orig && structuredClone(orig), e = orig ? structuredClone(orig) : { name: '', date: '', location: '', distance: '', status: 'signed_up', description: '', training_plan: '', equipment: [], tasks: [], links: [], result: '' };
   const lines = l => l.map(x => x.t).join('\n');
   const fromLines = (txt, old) => txt.split('\n').map(t => t.trim()).filter(Boolean).map(t => ({ t, done: !!old.find(o => o.t == t)?.done }));
   let busy = false;
@@ -167,7 +167,7 @@ function edit(el, id) {
     else if (D.lr) { e.links.splice(+D.lr, 1); drawLinks(); }
     else if ('save' in D) {
       if (busy) return; busy = true; b.disabled = true; b.textContent = 'Saving…';
-      try { const s = await E.save(e); location.hash = `${base}/e/${s.id}`; }
+      try { const s = await E.save(e, was); location.hash = `${base}/e/${s.id}`; }
       catch (err) { toast(err.message); busy = false; b.disabled = false; b.textContent = 'Save'; }
     }
     else if ('del' in D) {

@@ -191,7 +191,7 @@ ${rest.length > 2 ? `<section class="sect" style="order:6"><div class="card nxt"
     const q = s => e.target.closest(s), again = () => page(el, person, planId); let b;
     if ((b = q('[data-do]'))) { const i = +b.closest('[data-look]').dataset.look, c = ls[i]; return resolveLook(plan, c, chosen(c.as, sels[i])); }
     if ((b = q('[data-didit]'))) { const w = W.byId(b.closest('[data-w]').dataset.w), was = structuredClone(w); P.checkOff(w); D.emit(); return undoToast('Logged as planned.', () => { W.saveSoon(was); D.emit(); }); }
-    if ((b = q('[data-didall]'))) { const l = ls[+b.closest('[data-look]').dataset.look].many.filter(w => P.wstate(w) == 'missed'), was = l.map(w => structuredClone(w)); l.forEach(w => P.checkOff(w)); D.emit(); return undoToast(`${plural(l.length, 'workout')} logged as planned.`, () => { was.forEach(w => W.saveSoon(w)); D.emit(); }); }
+    if ((b = q('[data-didall]'))) { const l = ls[+b.closest('[data-look]').dataset.look].many.filter(w => P.wstate(w) == 'missed'), was = l.map(P.latest); l.forEach(w => P.checkOff(w)); D.emit(); return undoToast(`${plural(l.length, 'workout')} logged as planned.`, () => { was.forEach(w => W.saveSoon(w)); D.emit(); }); }
     if ((b = q('[data-another]'))) return missSheet(W.byId(b.closest('[data-w]').dataset.w), { move: true });
     if ((b = q('[data-doup]'))) { const p = chosen([ups[+b.closest('[data-up]').dataset.up]], [+b.dataset.doup]), undo = P.apply(plan, p); return undoToast(p[0].option.set.size ? 'Plan updated.' : 'Kept as it is.', undo); }
     if (q('[data-doups]')) { const p = chosen(ups, usel), undo = P.apply(plan, p); return undoToast(p.some(x => x.option.set.size) ? 'Plan updated.' : 'Kept as it is.', undo); }
@@ -218,7 +218,7 @@ function resolveLook(plan, c, picks) {
   undoToast(picks.some(p => p.option.set.size) ? 'Plan updated.' : 'Kept the plan as it is.', () => { [...u2].reverse().forEach(f => f()); u1(); });
 }
 async function tick(w) {
-  const on = P.wstate(w) != 'done', was = structuredClone(w); P.checkOff(w, on); D.emit();
+  const on = P.wstate(w) != 'done', was = P.latest(w); P.checkOff(w, on); D.emit();
   if (on) toast('Done as planned.', ['Change what I did', () => { location.hash = `#workout/today/${w.date}`; }]); else if (P.wstate(W.byId(w.id)) == 'done') { W.saveSoon(was); D.emit(); toast('It has sets logged. Open it to change them.', ['Open it', () => { location.hash = `#workout/today/${w.date}`; }]); }
 }
 
@@ -342,7 +342,7 @@ export function workoutSheet(id) {
     const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
     f.querySelector('.actions [data-x]').click();
     if (a == 'adjust') adjustSheet(w); if (a == 'miss') missSheet(w);
-    if (a == 'did') { const was = structuredClone(w); P.checkOff(w); D.emit(); undoToast('Logged as planned.', () => { W.saveSoon(was); D.emit(); }); }
+    if (a == 'did') { const was = P.latest(w); P.checkOff(w); D.emit(); undoToast('Logged as planned.', () => { W.saveSoon(was); D.emit(); }); }
     if (a == 'unskip') undoToast('Back in the plan.', P.skip(w, false));
   });
 }

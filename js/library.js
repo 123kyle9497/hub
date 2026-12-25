@@ -272,7 +272,7 @@ ${cleanup(e)}`;
 // ---------- create / edit ----------
 function edit(el, orig) {
   const isNew = !orig;
-  const e = orig ? structuredClone(orig) : { id: crypto.randomUUID(), name: filt.newName || '', category: 'Lift', description: '', cues: '', resources: [], images: [] };
+  const was = orig && structuredClone(orig), e = orig ? structuredClone(orig) : { id: crypto.randomUUID(), name: filt.newName || '', category: 'Lift', description: '', cues: '', resources: [], images: [] };
   filt.newName = '';
   if (isNew && CATS.includes(filt.cat)) e.category = filt.cat;
   const added = [], removed = [];
@@ -339,7 +339,7 @@ ${X.allGroups().length ? `<label class="fl">Divider<select data-g style="display
       if (uploading) { toast('Wait for the photos to finish uploading.'); return; }
       busy = true; b.disabled = true; b.textContent = 'Saving…';
       try {
-        const saved = await X.save(e);
+        const saved = await X.save(e, was);
         X.removePhotos(removed);
         location.hash = `${base}/${saved.id}`;
       } catch (err) { toast(err.message); busy = false; b.disabled = false; b.textContent = 'Save'; }

@@ -21,19 +21,14 @@ export async function refresh() {
   if (error) { loadErr = missing(error) ? 'setup' : why(error); emit(); return; }
   loadErr = ''; list = data; emit();
 }
+// Only what was changed goes to the server: the iPhone may have sent newer steps for that day in the meantime.
 async function put(date, patch) {
   if (!ctx.sb || !ctx.user) throw new Error('Not connected. Check your signal and try again.');
-  const old = list.find(x => x.date == date) || { date, steps: null, weight: null };
-  const row = { ...old, ...patch, date, updated_at: new Date().toISOString() };
-  if (row.steps == null && row.weight == null) {
-    const { error } = await ctx.sb.from('daily_log').delete().eq('date', date);
-    if (error) throw new Error(why(error));
-    list = list.filter(x => x.date != date);
-  } else {
-    const { error } = await ctx.sb.from('daily_log').upsert(row);
-    if (error) throw new Error(missing(error) ? 'Run supabase/007_body.sql in Supabase first.' : why(error));
-    list = [...list.filter(x => x.date != date), { date, steps: row.steps, weight: row.weight }].sort((a, b) => a.date.localeCompare(b.date));
-  }
+  const { data: row, error } = await ctx.sb.from('daily_log').upsert({ date, ...patch, updated_at: new Date().toISOString() }).select('date,steps,weight').single();
+  if (error) throw new Error(missing(error) ? 'Run supabase/007_body.sql in Supabase first.' : why(error));
+  const none = row.steps == null && row.weight == null;
+  if (none) { const { error } = await ctx.sb.from('daily_log').delete().eq('date', date); if (error) throw new Error(why(error)); }
+  list = [...list.filter(x => x.date != date), ...(none ? [] : [{ date, steps: row.steps, weight: row.weight }])].sort((a, b) => a.date.localeCompare(b.date));
   emit();
 }
 async function loadToken() {
@@ -105,16 +100,19 @@ Request Body <b>JSON</b>, three fields:${field('p_token (Text)', token)}<div cla
   el.addEventListener('submit', async e => {
     e.preventDefault(); const f = e.target, d = f.d.value;
     if (!Dt.isDate(d)) return toast('Pick a day.');
-    // saves exactly what's in the boxes; an empty box clears that number for the day
-    const patch = { weight: null, steps: null };
-    if (f.w.value.trim() !== '') { const w = parseFloat(f.w.value.replace(',', '.')); if (!(w > 50 && w < 700)) return toast('That weight looks off.'); patch.weight = Math.round(w * 10) / 10; }
-    if (f.s.value.trim() !== '') { const s = parseInt(f.s.value.replace(/[,\s]/g, '')); if (!(s >= 0 && s < 200000)) return toast('That step count looks off.'); patch.steps = s; }
-    const had = list.find(x => x.date == d);
-    if (patch.weight == null && patch.steps == null && !had) return toast('Enter a weight or steps.');
-    if (patch.weight == null && patch.steps == null && !confirm(`Clear ${Dt.fmt(d, { month: 'short', day: 'numeric' })}?`)) return;
-    try { await put(d, patch); toast('Saved'); } catch (err) { toast(err.message); }
+    // saves what's in the boxes; an empty box clears that number for the day, and one you left alone stays as it is
+    const now = { weight: null, steps: null }, patch = {};
+    if (f.w.value.trim() !== '') { const w = parseFloat(f.w.value.replace(',', '.')); if (!(w > 50 && w < 700)) return toast('That weight looks off.'); now.weight = Math.round(w * 10) / 10; }
+    if (f.s.value.trim() !== '') { const s = parseInt(f.s.value.replace(/[,\s]/g, '')); if (!(s >= 0 && s < 200000)) return toast('That step count looks off.'); now.steps = s; }
+    const had = list.find(x => x.date == d), none = now.weight == null && now.steps == null;
+    if (none && !had) return toast('Enter a weight or steps.');
+    if (none && !confirm(`Clear ${Dt.fmt(d, { month: 'short', day: 'numeric' })}?`)) return;
+    if (none || f.w.value != f.w.defaultValue) patch.weight = now.weight;
+    if (none || f.s.value != f.s.defaultValue) patch.steps = now.steps;
+    try { if (Object.keys(patch).length) await put(d, patch); toast('Saved'); } catch (err) { toast(err.message); }
   });
-  el.addEventListener('change', e => { if (e.target.name == 'd') { const f = e.target.form, x = list.find(r => r.date == e.target.value); f.w.value = x?.weight ?? ''; f.s.value = x?.steps ?? ''; } });
+  const fill = (f, date) => { const x = list.find(r => r.date == date); f.w.value = f.w.defaultValue = x?.weight ?? ''; f.s.value = f.s.defaultValue = x?.steps ?? ''; };
+  el.addEventListener('change', e => { if (e.target.name == 'd') fill(e.target.form, e.target.value); });
   el.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
     const D = b.dataset;
@@ -128,8 +126,7 @@ Request Body <b>JSON</b>, three fields:${field('p_token (Text)', token)}<div cla
     }
     else if (D.copy != null) { try { await navigator.clipboard.writeText(D.copy); toast('Copied'); } catch { toast('Copy failed; press and hold to copy.'); } }
     else if (D.edit) {
-      const x = list.find(r => r.date == D.edit); if (!x) return;
-      const f = el.querySelector('.bodyform'); f.d.value = x.date; f.w.value = x.weight ?? ''; f.s.value = x.steps ?? '';
+      const f = el.querySelector('.bodyform'); f.d.value = D.edit; fill(f, D.edit);
       f.scrollIntoView({ behavior: 'smooth', block: 'center' }); f.w.focus();
     }
   });

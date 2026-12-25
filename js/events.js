@@ -1,5 +1,6 @@
 // Events (races, goals): cached on the device, stored in the Supabase "events" table.
 import { ctx, cache, says } from './db.js';
+import { merge } from './state.js';
 import * as Dt from './dates.js';
 
 let list = cache.get('ev', []);
@@ -48,9 +49,10 @@ const clean = e => ({
   updated_at: new Date().toISOString(),
 });
 
-export async function save(e) {
+// was: the event as it was when its form opened, so that what has changed since then, on another device too, stays
+export async function save(e, was) {
   need();
-  const row = clean(e);
+  const row = clean(was && byId(e.id) ? merge(was, e, byId(e.id)) : e);
   if (!row.name) throw new Error('Give the event a name.');
   const at = edits, { data, error } = await inLine(() => ctx.sb.from('events').upsert(row).select().single());
   if (error) throw new Error(`Could not save: ${why(error)}`);
@@ -59,11 +61,14 @@ export async function save(e) {
   emit(); return data;
 }
 
-// tick an equipment or task item: shows at once, saves in the background
+// Tick an equipment or task item: shows at once, saves in the background. Only that list goes to the server.
 export async function toggle(id, key, i) {
   const e = byId(id); if (!e?.[key]?.[i]) return;
   e[key][i].done = !e[key][i].done; emit();
-  try { await save(e); } catch (err) { e[key][i].done = !e[key][i].done; emit(); throw err; }
+  try {
+    need(); const { error } = await inLine(() => ctx.sb.from('events').update({ [key]: items(byId(id)?.[key]), updated_at: new Date().toISOString() }).eq('id', id));
+    if (error) throw new Error(`Could not save: ${why(error)}`);
+  } catch (err) { const x = byId(id)?.[key]?.[i]; if (x) x.done = !x.done; emit(); throw err; }
 }
 
 export async function remove(id) {

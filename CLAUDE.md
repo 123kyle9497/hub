@@ -61,12 +61,18 @@ and its own features; every one of them gets its *time* in the Planner, which kn
     window a copy builds on) shows when a save whose answer got lost did arrive. Versions before hub-v32 save without asking, so
     this only holds once every device has the new one.
   - Several windows on one device share `hub2`: `look()` takes in what another one kept (`_k` says who wrote what, never sent to the server).
+  - Workouts do the same row by row. `workouts.js` has one way to change one: `saveSoon` keeps it on the device, `send` puts it on the server
+    only over the copy it was changed from (`from`, kept as `hub-wo-from`), else `merge`s the two first. Moves, pastes, tags and
+    deletions (`gone`) go that way too, so all of it works without a signal.
+  - **A form can be open while something else changes.** Give `save(x, was)` the thing as it was when the form opened (workouts, events,
+    exercises), and take a workout from the list again right before changing it (`latest()` in `program.js`). Small changes send only
+    what changed (a tick on an event, a weight in `body.js`, whose steps the iPhone may have updated since).
 - **On a weak signal, or none** (a gym, a basement) the app must open at once, never ask for the password and lose nothing:
   - `sw.js`: network first, but if the page takes over half a second or a file over two, all of it comes from the device's copy
     (two versions never mix). `main.js` shows a newer version as soon as it's here, unless you've already touched something.
   - `boot()`: a sign-in that couldn't be renewed for lack of signal isn't a missing one. It goes on with the saved copy and tries
     again: every 20 s, when the app comes back, when the phone is online again.
-  - What's logged is kept on the device first and sent afterwards (`saveSoon`, `flush`, `state.save`), until it has arrived.
+  - What's changed is kept on the device first and sent afterwards (`saveSoon`, `flush`, `state.save`), until it has arrived.
     An answer can be older than what changed here since it was asked for: `workouts.js` numbers every change (`touch`, `count`), the
     other lists ask again (`edits`), `state.pull` too (`sentN`). Keep to this in anything new that loads or saves.
 - `js/db.js` (Supabase client, `cache` = localStorage `hub-*` keys, `everything(table)` = all rows: Supabase hands out at most
@@ -232,6 +238,9 @@ Check:
 - Data: open every page with data as the live version left it and compare all of it before and after (nothing may change);
   then let the live version change the new data and see that it loses nothing. Two devices can be on different versions.
 - The update itself: install the live version with its service worker, swap the files, reopen, then go offline.
+- Several devices at once: run the real `state.js` and `workouts.js` in Node with a pretend server and clock, 2 or 3 devices (or two windows
+  sharing storage) making random changes on signals that are slow, lose answers or are gone, closing at any moment, clocks that are off.
+  In the end every change must be on the server and on every device, and what was taken out must stay out. Thousands of runs take a minute.
 - Signal: a server that answers slowly, stops halfway, never answers or is gone, with and without a new version out. The real Supabase
   library (from npm) against a pretend server, with a sign-in that ran out. Changes made while a save or a list is still on its way.
 - iPhone: a pretend `visualViewport` for the keyboard, and `47px`/`34px` in place of `env(safe-area-inset-…)` for the notch.

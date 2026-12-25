@@ -347,7 +347,7 @@ function edit(el, orig, id, date, eventId) {
     return;
   }
   const isNew = !orig;
-  const w = orig ? structuredClone(orig) : { id: null, date, person: W.defaultPerson(), name: '', notes: '', is_circuit: false, rounds: null, items: [], event_id: E.byId(eventId) ? eventId : null };
+  const was = orig && structuredClone(orig), w = orig ? structuredClone(orig) : { id: null, date, person: W.defaultPerson(), name: '', notes: '', is_circuit: false, rounds: null, items: [], event_id: E.byId(eventId) ? eventId : null };
   let busy = false, copying = false;
   const back = () => `${base}/day/${(orig || w).date}`;
 
@@ -452,7 +452,7 @@ ${P.lastBox(P.lastTime(it.ex, w.date || Dt.today(), w.id, W.personOf(w)), true)}
       if (busy) return;
       if (!Dt.isDate(w.date)) { toast('Pick a date.'); return; }
       busy = true; b.disabled = true; b.textContent = 'Saving…';
-      try { const saved = await W.save(w); location.hash = `${base}/day/${saved.date}`; }
+      try { const saved = await W.save(w, was); location.hash = `${base}/day/${saved.date}`; }
       catch (err) { toast(err.message); busy = false; b.disabled = false; b.textContent = 'Save'; }
     }
     else if ('del' in D) {

@@ -1,13 +1,24 @@
 // Planned workouts: cached on the device, stored in the Supabase "workouts" table.
 import { ctx, cache, everything, says } from './db.js';
-import { waiting } from './state.js';
+import { waiting, merge, same } from './state.js';
 import * as X from './exercises.js';
 import { esc } from './util.js';
 
 let list = cache.get('wo', []);
 // ids of workouts changed on this device and not yet saved to the server
 const outbox = new Set(cache.get('wo-outbox', []));
-const keepOutbox = () => cache.set('wo-outbox', [...outbox]);
+// What was changed here is told from what was changed on another device by what it was before. `there` is every workout as the server last
+// had it (as text: pages change the ones in `list` in place). For one in the outbox, `from` keeps the one that was changed here, and the
+// saves that got no answer: { was, tries: [[when, what it was like here]] }.
+const there = new Map(), from = new Map(Object.entries(cache.get('wo-from', {})));
+const know = rows => rows.forEach(r => there.set(r.id, JSON.stringify(r)));
+know(list.filter(w => !outbox.has(w.id)));
+const gone = new Set(cache.get('wo-gone', []));   // deleted here, and the server may not know yet
+export const unsynced = () => outbox.size + gone.size;
+const sent = id => { outbox.delete(id); from.delete(id); gone.delete(id); if (!unsynced()) waiting('workouts', false); };
+// all of it goes to the device together, once whatever is being done is done
+let due = false;
+const keep = () => { if (!due) { due = true; queueMicrotask(() => { due = false; cache.set('wo', list); cache.set('wo-outbox', [...outbox]); cache.set('wo-from', Object.fromEntries(from)); cache.set('wo-gone', [...gone]); }); } };
 // Every change made here gets a number. On a slow signal an answer can be older than what has changed since it was asked for,
 // and must not undo it.
 let count = 0, asked = 0, latest = 0;
@@ -37,19 +48,21 @@ export const whoTag = w => (who() == 'both' && personOf(w) == 'her' ? '<span cla
 // the database column comes from 009_people.sql; until it exists, only 'me' workouts can be saved
 const hasPerson = () => list.some(r => 'person' in r);
 export function onChange(f) { subs.add(f); return () => subs.delete(f); }
-const emit = () => { cache.set('wo', list); subs.forEach(f => f()); };
+const emit = () => { keep(); subs.forEach(f => f()); };
 let lastLoadError = '';
 export const loadError = () => lastLoadError;
 
 export async function refresh() {
   if (!ctx.sb || !ctx.user) return false;
-  const at = count, turn = ++asked, { data, error } = await everything('workouts', '*', 'id');
-  if (error) { lastLoadError = why(error); emit(); if (outbox.size) again(15000); return false; }
+  const at = count, turn = ++asked, { data: all, error } = await everything('workouts', '*', 'id');
+  if (error) { lastLoadError = why(error); emit(); if (unsynced()) again(15000); return false; }
   if (turn < latest) return true;   // overtaken by a later answer
-  latest = turn; lastLoadError = '';
+  latest = turn; lastLoadError = ''; const data = all.filter(r => !gone.has(r.id));
   // keep what hasn't reached the server yet, and what changed here while the answer was on its way
-  const mine = id => outbox.has(id) || changed.get(id) > at, here = new Map(list.map(w => [w.id, w])), there = new Set(data.map(r => r.id));
-  list = [...data.map(r => (mine(r.id) ? here.get(r.id) : r)).filter(Boolean), ...list.filter(w => !there.has(w.id) && mine(w.id))];
+  const mine = id => outbox.has(id) || changed.get(id) > at, here = new Map(list.map(w => [w.id, w])), had = new Set(data.map(r => r.id));
+  for (const id of [...there.keys()]) if (!mine(id)) there.delete(id);
+  know(data.filter(r => !mine(r.id)));
+  list = [...data.map(r => (mine(r.id) ? here.get(r.id) : r)).filter(Boolean), ...list.filter(w => !had.has(w.id) && mine(w.id))];
   emit(); flush(); return true;
 }
 
@@ -73,55 +86,85 @@ const clean = w => ({
   ...('duration_sec' in w ? { duration_sec: +w.duration_sec > 0 ? Math.round(+w.duration_sec) : null } : {}),
   updated_at: new Date().toISOString(),
 });
-// at: the count when these rows were sent. One that has changed here since then stays as it is here.
-const put = (rows, at = count) => { for (const r of rows) { if (changed.get(r.id) > at) continue; const i = list.findIndex(x => x.id == r.id); if (i < 0) list.push(r); else list[i] = r; touch(r.id); } emit(); };
-
-export async function save(w) {
-  need();
-  const row = clean(w);
-  if (!row.date) throw new Error('Pick a date.');
-  const at = count, { data, error } = await ctx.sb.from('workouts').upsert(row).select().single();
-  if (error) throw new Error(`Could not save: ${why(error)}`);
-  put([data], at); return data;
-}
-
-// Logging saves to the device first and syncs in the background, so it works with no signal.
-let flushTimer = null, flushing = false;
-waiting('workouts', outbox.size > 0);
+// Every change goes the same way: kept on the device at once, then sent, so it works with no signal too.
+let flushTimer = null, running = null;
+waiting('workouts', unsynced() > 0);
 const again = ms => { clearTimeout(flushTimer); flushTimer = setTimeout(flush, ms); };
-export const unsynced = () => outbox.size;
 export function saveSoon(w) {
   const row = clean(w), cur = byId(row.id);
+  if (!outbox.has(row.id)) from.set(row.id, { was: JSON.parse(there.get(row.id) || 'null') });
   if (cur) Object.assign(cur, row); else list.push(row);
-  cache.set('wo', list); touch(row.id);
-  outbox.add(row.id); keepOutbox(); again(700);
+  touch(row.id); outbox.add(row.id); gone.delete(row.id); keep(); again(700);
   return cur || row;
 }
-export async function flush() {
-  if (flushing || !ctx.sb || !ctx.user || !outbox.size) return;
-  flushing = true; let bad = false;
-  try {
-    for (const id of [...outbox]) {
-      const w = byId(id), at = changed.get(id);
-      if (!w) { outbox.delete(id); continue; }
-      const { error } = await ctx.sb.from('workouts').upsert(clean(w));
-      if (error) { bad = true; break; }
-      if (changed.get(id) === at) outbox.delete(id);   // if it changed again meanwhile, it goes once more
-    }
-  } catch (e) { bad = true; } finally { flushing = false; keepOutbox(); }
-  if (outbox.size) again(bad ? 15000 : 300);
-  if (bad || !outbox.size) waiting('workouts', bad);
+const saveAll = ws => { const l = ws.map(saveSoon); emit(); flush(); return l; };
+
+// Sends one workout. It only goes through if the server still has the one that was changed here. If another device has changed that one
+// since, the two are put together first: sets logged on the phone and numbers changed on the Mac both stay.
+async function send(id) {
+  if (gone.has(id)) {
+    const { error } = await ctx.sb.from('workouts').delete().eq('id', id); if (error) throw error;
+    there.delete(id); if (gone.has(id)) sent(id); else if (outbox.has(id)) from.set(id, {});   // else: brought back meanwhile
+    touch(id); return keep();
+  }
+  const w = byId(id); if (!w) return sent(id);
+  const at = changed.get(id), mine = structuredClone(clean(w)), f = from.get(id) || {}, t = () => ctx.sb.from('workouts');
+  let row = mine, was = f.was, now;
+  for (let n = 0; !now; n++) {
+    if (gone.has(id)) return;   // deleted here meanwhile
+    if (n > 9) throw new Error('it keeps changing on another device');
+    const tries = f.tries || []; f.tries = [...tries.slice(-3), [row.updated_at, mine]]; from.set(id, f); keep();
+    const q = was ? t().update(row).eq('id', id) : t().insert(row), { data, error } = await (was && n < 5 ? q.eq('updated_at', was.updated_at) : q).select();
+    if (error && (was || error.code != '23505')) throw error;   // that code: there is one already
+    if ((now = data?.[0])) break;
+    const r = await t().select('*').eq('id', id).maybeSingle(); if (r.error) throw r.error;
+    was = r.data; const own = was && tries.find(x => Date.parse(x[0]) == Date.parse(was.updated_at)), first = f.was?.items || [], has = (l, i) => l.some(x => x.id == i.id);
+    // It can be a save of ours whose answer got lost (own), or build on one: an exercise put in and taken out again here isn't new from elsewhere then
+    const back = own || !was ? [] : was.items.filter(i => !has(mine.items, i) && !has(first, i) && tries.some(([, x]) => x.items.some(y => same(y, i))));
+    row = { ...(was ? merge(own ? own[1] : { ...f.was, items: [...first, ...back] }, mine, was) : mine), updated_at: new Date().toISOString() };   // gone there: what was done here brings it back
+  }
+  if (gone.has(id)) return;
+  const cur = byId(id), more = changed.get(id) !== at, mixed = row !== mine;   // more: changed again meanwhile, so it goes once more
+  know([now]); if (more) from.set(id, { was: now }); else sent(id);
+  if (cur && mixed) Object.assign(cur, more ? merge(mine, clean(cur), now) : structuredClone(now)); else if (cur && !more) Object.assign(cur, now, { items: cur.items });
+  touch(id); if (mixed) emit(); else keep();
+}
+// one at a time for each workout; comes back with what went wrong, if anything did
+const going = new Map();
+const go = id => {
+  if (!going.has(id)) going.set(id, send(id).then(() => {}, e => e).finally(() => going.delete(id)));
+  return going.get(id);
+};
+const refused = e => /^(22|23|42(?!501)|PGRST[12])/.test(e?.code || '');   // the server won't have it. Anything else can pass: no signal, not signed in just now
+export const flush = () => (running ||= sendAll().finally(() => { running = null; }));
+async function sendAll() {
+  if (!ctx.sb || !ctx.user || !unsynced()) return;
+  const ids = [...outbox, ...gone]; let bad = false, stop = false;
+  while (ids.length && !stop) for (const e of await Promise.all(ids.splice(0, 5).map(go))) if (e) { bad = true; stop ||= !refused(e); }
+  if (unsynced()) again(bad ? 15000 : 300);
+  if (bad) waiting('workouts', unsynced() > 0);
+}
+
+// For forms: comes back once the server has it. Without a signal it's kept here and goes later, so the only error is a real refusal.
+// `was` is the workout as it was when the form opened, so that what has changed since then stays.
+export async function save(w, was) {
+  if (!w.date) throw new Error('Pick a date.');
+  const cur = byId(w.id), old = cur && structuredClone(cur), had = outbox.has(w.id);
+  const { id } = saveSoon(cur && was ? merge(was, w, cur) : structuredClone(w)); let e;
+  if (ctx.sb && ctx.user) await Promise.race([new Promise(r => setTimeout(r, 4000)), (async () => { for (let n = 0; n < 5 && !e && outbox.has(id); n++) e = await go(id); })()]);
+  if (refused(e)) {
+    if (old) Object.assign(byId(id), old); else list = list.filter(x => x.id != id);
+    if (!had) sent(id);
+    touch(id); emit(); throw new Error(`Could not save: ${why(e)}`);
+  }
+  emit(); return byId(id);
 }
 
 export async function remove(id) {
-  need();
-  const { error } = await ctx.sb.from('workouts').delete().eq('id', id);
-  if (error) throw new Error(`Could not delete: ${why(error)}`);
-  list = list.filter(w => w.id != id); touch(id); emit();
+  const f = from.get(id), never = outbox.has(id) && !f?.was && !f?.tries;   // made here and never sent
+  list = list.filter(w => w.id != id); sent(id); if (!never) gone.add(id);
+  touch(id); emit(); flush();
 }
-
-const dupe = (w, date) => clean({ ...structuredClone(w), id: null, date, sort: undefined,
-  items: w.items.map(i => ({ ...structuredClone(i), id: crypto.randomUUID() })) });
 
 // A copy is a fresh plan: what was logged stays on the original. An exercise that was
 // only added while logging becomes planned as it was done.
@@ -143,60 +186,33 @@ export async function copy(w, date) { return save(dupePlan(w, date)); }
 
 // Several workouts copied onto one date (paste), as plans.
 export async function copyTo(ws, date) {
-  need();
-  if (!ws.length) return [];
   const rows = [];
   for (const w of ws) { const r = dupePlan(w, date); r.sort = (rows.at(-1)?.sort ?? Math.max(0, ...onDateAll(date, personOf(w)).map(x => x.sort || 0))) + 1; rows.push(r); }
-  const { data, error } = await ctx.sb.from('workouts').upsert(rows).select();
-  if (error) throw new Error(`Could not copy: ${why(error)}`);
-  put(data); return data;
+  return saveAll(rows);
 }
 
-// Move workouts to another date, keeping everything logged. Shows the move at once.
+// Move workouts to another date, keeping everything logged.
 export async function moveTo(ws, date) {
-  need();
-  const before = ws.map(w => structuredClone(w));
   const ids = new Set(ws.map(w => w.id)), top = {};
-  const rows = ws.map(w => {
-    const p = personOf(w);
+  return saveAll(ws.map(x => {
+    const w = byId(x.id) || x, p = personOf(w);
     top[p] ??= Math.max(0, ...onDateAll(date, p).filter(x => !ids.has(x.id)).map(x => x.sort || 0));
-    return clean({ ...w, date, sort: w.date == date ? w.sort : ++top[p] });
-  });
-  put(rows);
-  const at = count, { data, error } = await ctx.sb.from('workouts').upsert(rows).select();
-  if (error) { put(before, at); throw new Error(`Could not move: ${why(error)}`); }
-  put(data, at); return data;
-}
-
-export async function copyMany(ws, dayShift) {
-  need();
-  if (!ws.length) return [];
-  const { addDays } = await import('./dates.js');
-  const rows = ws.map(w => dupe(w, addDays(w.date, dayShift)));
-  const { data, error } = await ctx.sb.from('workouts').upsert(rows).select();
-  if (error) throw new Error(`Could not copy: ${why(error)}`);
-  put(data); return data;
+    return { ...w, date, sort: w.date == date ? w.sort : ++top[p] };
+  }));
 }
 
 // Switch every workout from one exercise to another, keeping plans and what was logged.
 export const usesExercise = exId => list.filter(w => (w.items || []).some(i => i.ex == exId));
-export async function replaceExercise(from, to) {
-  need();
-  const rows = usesExercise(from).map(w => clean({ ...w, items: w.items.map(i => (i.ex == from ? { ...i, ex: to } : i)) }));
-  if (!rows.length) return [];
-  const { data, error } = await ctx.sb.from('workouts').upsert(rows).select();
-  if (error) throw new Error(`Could not merge: ${why(error)}`);
-  put(data); return data;
+export async function replaceExercise(old, to) {
+  need(); await refresh();
+  const ws = saveAll(usesExercise(old).map(w => ({ ...w, items: w.items.map(i => (i.ex == old ? { ...i, ex: to } : i)) })));
+  for (const w of ws) { let e; for (let n = 0; n < 5 && !e && outbox.has(w.id); n++) e = await go(w.id); if (e) throw new Error(`Could not merge: ${why(e)}`); }
+  return ws;
 }
 
 // Tag (or untag, with null) several workouts to an event at once.
 export async function tagMany(ids, eventId) {
-  need();
-  const rows = ids.map(byId).filter(Boolean).map(w => clean({ ...w, event_id: eventId || null }));
-  if (!rows.length) return [];
-  const { data, error } = await ctx.sb.from('workouts').upsert(rows).select();
-  if (error) throw new Error(`Could not tag: ${why(error)}`);
-  put(data); return data;
+  return saveAll(ids.map(byId).filter(Boolean).map(w => ({ ...w, event_id: eventId || null })));
 }
 export const forEvent = id => list.filter(w => w.event_id == id).sort((a, b) => a.date.localeCompare(b.date) || bySort(a, b));
 

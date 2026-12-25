@@ -87,7 +87,7 @@ ${w.completed ? `${Pv.afterLog(w)}<div class="donebar"><span>✓ Completed</span
       return `<div class="ls${a.done ? ' on' : ''}" data-s="${j}"><span class="sn">${w.is_circuit ? 'Each' : j + 1}</span><input data-a="reps" inputmode="numeric" placeholder="${W.rng(p.reps, p.rmax) || 'reps'}" value="${a.reps ?? ''}"><span class="x">×</span><input data-a="weight" inputmode="decimal" placeholder="${p.bw ? 'BW' + (p.weight ? '+' + W.rng(p.weight, p.wmax) : '') : W.rng(p.weight, p.wmax) || 'lb'}" value="${a.weight ?? ''}">${hold ? `<input data-a="hold" inputmode="numeric" placeholder="${p.hold ? p.hold + 's' : 'sec'}" value="${a.hold ?? ''}">` : ''}<button class="chk" data-chk aria-label="Set done">✓</button></div>`;
     }).join('');
     const pr = P.records(P.sessions(W.personOf(w)).get(it.ex) || []).prs.get(w.id);
-    return `<div class="li ${st}" data-i="${i}">
+    return `<div class="li ${st}" data-i="${i}" data-it="${esc(it.id || '')}">
 <div class="lih">${catDot(ex?.category)}<b>${esc(ex?.name || 'Removed exercise')}</b>${it.unplanned ? '<small class="tag">added</small>' : ''}<span class="mut pt">${esc(planText)}</span></div>
 ${pr ? `<div class="prb">🏆 New record! ${esc(P.prText(pr))}</div>` : ''}
 ${it.note ? `<p class="mut plannote">${esc(it.note)}</p>` : ''}
@@ -120,7 +120,8 @@ ${st == 'skipped' ? '' : rows}
   };
   const ctxOf = t => {
     const sec = t.closest('[data-w]'); if (!sec) return {};
-    const w = W.byId(sec.dataset.w), li = t.closest('[data-i]'), it = li ? w.items[+li.dataset.i] : null;
+    const w = W.byId(sec.dataset.w), li = t.closest('[data-i]'), it = !li || !w ? null : li.dataset.it ? w.items.find(x => x.id == li.dataset.it) : w.items[+li.dataset.i];
+    if (li && !it) return {};   // taken out on another device while you were typing
     const r = it ? rowsFor(it, w) : null, sEl = t.closest('[data-s]');
     return { w, it, r, j: sEl ? +sEl.dataset.s : null };
   };

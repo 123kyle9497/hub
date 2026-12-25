@@ -70,25 +70,26 @@ export function save() { S._t = Date.now(); setDirty(true); store(); clearTimeou
 // ---------- three-way merge ----------
 const isObj = v => v && typeof v == 'object' && !Array.isArray(v);
 // the server hands keys back in an order of its own, so that doesn't count
-function same(a, b) {
+export function same(a, b) {
   if (a === b) return true;
   if (!a || !b || typeof a != 'object' || typeof b != 'object' || Array.isArray(a) != Array.isArray(b)) return false;
   if (Array.isArray(a)) return a.length == b.length && a.every((x, i) => same(x, b[i]));
   const has = o => Object.keys(o).filter(k => o[k] !== undefined), k = has(a);
   return k.length == has(b).length && k.every(x => b[x] !== undefined && same(a[x], b[x]));
 }
-const idList = a => Array.isArray(a) && a.length > 0 && a.every(x => isObj(x) && x.id != null);
+const idList = a => Array.isArray(a) && a.length > 0 && a.every(x => isObj(x) && x.id != null) && new Set(a.map(x => x.id)).size == a.length;
 const plain = a => Array.isArray(a) && a.every(x => typeof x == 'string' || typeof x == 'number') && new Set(a).size == a.length;
-// b: the common starting copy, l: this device's copy, r: the server's copy
+// b: the common starting copy (NONE: there is one, but this wasn't in it yet), l: this device's copy, r: the server's copy
+const NONE = Symbol();
 export function merge(b, l, r) {
   if (same(l, r)) return clone(l);
   if (b !== undefined && same(l, b)) return clone(r);
   if (b !== undefined && same(r, b)) return clone(l);
   if (isObj(l) && isObj(r)) {
-    const out = {}, bo = isObj(b) ? b : {};
+    const out = {}, bo = isObj(b) ? b : {}, no = b === undefined ? b : NONE;
     for (const k of new Set([...Object.keys(r), ...Object.keys(l)])) {
       const inL = k in l, inR = k in r, inB = isObj(b) && k in bo;
-      if (inL && inR) out[k] = merge(inB ? bo[k] : undefined, l[k], r[k]);
+      if (inL && inR) out[k] = merge(inB ? bo[k] : no, l[k], r[k]);
       else if (inL) { if (!(inB && same(l[k], bo[k]))) out[k] = clone(l[k]); }      // the server removed it: keep only if changed here
       else if (!(inB && same(r[k], bo[k]))) out[k] = clone(r[k]);                    // removed here: keep only if changed on the server
     }
@@ -96,20 +97,20 @@ export function merge(b, l, r) {
     return out;
   }
   if ((idList(l) || l?.length === 0) && (idList(r) || r?.length === 0) && (idList(l) || idList(r))) {
-    const bm = new Map((Array.isArray(b) ? b : []).filter(isObj).map(x => [x.id, x])), lm = new Map(l.map(x => [x.id, x])), out = [];
-    for (const x of r) {
-      if (lm.has(x.id)) out.push(merge(bm.get(x.id), lm.get(x.id), x));
-      else if (!(bm.has(x.id) && same(x, bm.get(x.id)))) out.push(clone(x));        // removed here unless the server changed it
+    const at = a => new Map((Array.isArray(a) ? a : []).filter(isObj).map(x => [x.id, x])), bm = at(b), lm = at(l), rm = at(r), no = b === undefined ? b : NONE;
+    const order = (a, z) => [...a.keys()].filter(id => z.has(id)).join('\n'), first = order(lm, bm) == order(bm, lm) ? [rm, lm] : [lm, rm];   // put in another order here: that order
+    const out = []; for (const id of new Set(first.flatMap(m => [...m.keys()]))) {
+      const x = lm.get(id), y = rm.get(id), was = bm.has(id) ? bm.get(id) : no;
+      if (x && y) out.push(merge(was, x, y));
+      else if (!same(x || y, was)) out.push(clone(x || y));   // on one side only: new there, or taken out on the other. Taken out stays out, unless it was changed here
     }
-    const rIds = new Set(r.map(x => x.id));
-    for (const x of l) if (!rIds.has(x.id) && !(bm.has(x.id) && same(x, bm.get(x.id)))) out.push(clone(x)); // new here, or changed here after the server removed it
     return out;
   }
   // plain lists (what was read that day, days of the week): what was added and taken out on either side
   if (plain(l) && plain(r)) { const bs = Array.isArray(b) ? b : []; return [...r.filter(x => l.includes(x) || !bs.includes(x)), ...l.filter(x => !r.includes(x) && !bs.includes(x))]; }
   // plain values: this device's change wins if it made one, otherwise the server's
   // (with no common copy to compare against, the server's)
-  return clone(b !== undefined && !same(l, b) ? l : r);
+  return clone((b === NONE ? l != null : b !== undefined && !same(l, b)) ? l : r);
 }
 
 async function fetchRemote() {

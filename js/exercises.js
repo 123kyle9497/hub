@@ -1,6 +1,7 @@
 // Exercise library data: cached on the device, stored in the Supabase "exercises"
 // table, photos in the private "exercise-images" storage bucket.
 import { ctx, cache, says } from './db.js';
+import { merge } from './state.js';
 
 export const BUCKET = 'exercise-images';
 let list = cache.get('ex', []);
@@ -57,8 +58,9 @@ export async function refresh() {
   emit(); return true;
 }
 
-export async function save(e) {
-  need();
+// was: the exercise as it was when its form opened, so that what has changed since then, on another device too, stays
+export async function save(e, was) {
+  need(); if (was && byId(e.id)) e = merge(was, e, byId(e.id));
   const row = {
     id: e.id || crypto.randomUUID(),
     name: (e.name || '').trim(),

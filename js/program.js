@@ -450,14 +450,16 @@ export function adviseUp(t) {
 }
 
 // ---------- changing the plan ----------
+// A copy of a workout to change. A page or a sheet can still hold it as it was before the last sync, so it's always taken from the list.
+export const latest = w => clone(W.byId(w.id) || w);
 const undoable = (ws, fn) => {
-  const was = [...new Set(ws)].map(w => clone(w)), wpWas = JSON.stringify(state.S.wp || null);
+  const was = [...new Map(ws.map(w => [w.id, latest(w)])).values()], wpWas = JSON.stringify(state.S.wp || null);
   fn(); state.save(); D.emit();
   return () => { for (const w of was) W.saveSoon(w); state.S.wp = JSON.parse(wpWas) || {}; state.save(); D.emit(); };
 };
 // put new sets in a workout, remembering the ones it was first planned with
 function write(w, changes) {   // changes: [[item id, sets | segs, key]]
-  const x = clone(W.byId(w.id) || w);
+  const x = latest(w);
   for (const [id, rows, key] of changes) {
     const it = x.items.find(i => i.id == id); if (!it) continue;
     const first = it.plan0 || { [key]: it[key] || [] };
@@ -501,10 +503,10 @@ export function restore(plan, t) {
 const rowsLeft = it => ![...(it.actual?.sets || []), ...(it.actual?.segs || [])].some(a => a.done);
 export const isSkipped = w => w.items.length > 0 && w.items.every(i => i.status == 'skipped');
 export function skip(w, on = true) {
-  return undoable([w], () => { const x = clone(w); for (const i of x.items) { if (on && rowsLeft(i)) i.status = 'skipped'; else if (!on && i.status == 'skipped') i.status = null; } if (on && isSkipped(x)) { x.completed = false; x.completed_at = null; } W.saveSoon(x); });
+  return undoable([w], () => { const x = latest(w); for (const i of x.items) { if (on && rowsLeft(i)) i.status = 'skipped'; else if (!on && i.status == 'skipped') i.status = null; } if (on && isSkipped(x)) { x.completed = false; x.completed_at = null; } W.saveSoon(x); });
 }
 export function moveDay(ws, d) {
-  return undoable(ws, () => { for (const w of ws) W.saveSoon({ ...clone(w), date: d, sort: undefined }); });
+  return undoable(ws, () => { for (const w of ws) W.saveSoon({ ...latest(w), date: d, sort: undefined }); });
 }
 // Checking a workout off means it went as planned: fill in the log from the plan
 const asPlanned = (w, it) => {
@@ -513,7 +515,7 @@ const asPlanned = (w, it) => {
   return null;
 };
 export function checkOff(w, on = true) {
-  const x = clone(w);
+  const x = latest(w);
   if (on) {
     for (const it of x.items) if (it.status != 'skipped' && rowsLeft(it)) { const a = asPlanned(x, it); if (a) it.actual = { ...it.actual, ...a }; }
     if (x.is_circuit && x.rounds && x.rounds_done == null) x.rounds_done = x.rounds;
