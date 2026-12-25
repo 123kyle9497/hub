@@ -47,8 +47,8 @@ export const paintItem = it => paint(it.sec, it.area);
 export const blockTitle = o => o.b.title || (o.b.refs || []).map(k => So.resolve(k, o.d)?.title).filter(Boolean).join(', ') || o.b.was || 'Untitled';
 // minutes by section for a day: [{ k: its color, n, name }], most first
 export function dayLoad(d) {
-  const m = new Map(); for (const o of D.on(d)) { const k = paintBlock(o.b); m.set(k, { k, n: (m.get(k)?.n || 0) + o.len, name: secName(o.b) }); }
-  return [...m.values()].sort((a, b) => b.n - a.n);
+  const m = new Map(); for (const [o, n] of D.own(d)) { const k = paintBlock(o.b); m.set(k, { k, n: (m.get(k)?.n || 0) + n, name: secName(o.b) }); }
+  return [...m.values()].filter(x => x.n).sort((a, b) => b.n - a.n);
 }
 const areaOfBlock = b => b.area || (b.refs?.length ? So.resolve(b.refs[0], b.d)?.area : null);
 export const secName = b => { const s = secOfBlock(b); return s == 'mine' ? D.areaOf(areaOfBlock(b))?.name || 'Personal' : So.SEC[s].name; };

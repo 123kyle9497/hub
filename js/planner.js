@@ -19,6 +19,7 @@ import todos, { taskSheet, areasSheet } from './todos.js';
 import home from './home.js';
 import { usualWeek, invite } from './usual.js';
 import { wireDrag, dragging } from './plandrag.js';
+import { lay, MINH } from './lanes.js';
 
 const wide = () => matchMedia('(min-width:860px)').matches;
 const ZOOM = [44, 64, 96, 144];
@@ -125,7 +126,7 @@ function drawAll(el, first) {
       s.scrollTop = V.scroll ?? Math.max(0, at / 60 * H()); V.scroll = null; V.scrolled = V.view;
       if (V.view == 'week' && !wide()) { const c = $(`.col[data-d="${V.d}"]`, el); if (c) s.scrollLeft = c.offsetLeft - 48; }
     }
-    s.addEventListener('scroll', () => { const h = $('.wkh', el); if (h) h.scrollLeft = s.scrollLeft; }, { passive: true });
+    s.addEventListener('scroll', () => { const h = $('.wkh', el); if (h) h.scrollLeft = s.scrollLeft; tuck(s); }, { passive: true }); tuck(s);
   }
   placeNow(el);
 }
@@ -136,7 +137,7 @@ const loadBar = (l, of) => `<span class="loadb" aria-hidden="true">${l.map(x => 
 function top() {
   const td = Dt.today(), wk = Dt.mondayOf(V.d), title = V.view == 'day' ? `<h1>${Dt.fmt(V.d, { weekday: 'long' })}, <span>${Dt.fmt(V.d, { month: wide() ? 'long' : 'short', day: 'numeric' })}</span></h1>` : V.view == 'week' ? `<h1>${rangeText(wk)}</h1>` : `<h1>${Dt.fmt(V.d.slice(0, 7) + '-01', { month: 'long' })} <span>${V.d.slice(0, 4)}</span></h1>`;
   const days = V.view == 'day' ? [V.d] : V.view == 'week' ? Array.from({ length: 7 }, (_, i) => Dt.addDays(wk, i)) : null;
-  const tot = days && days.reduce((n, d) => n + D.on(d).reduce((a, o) => a + o.len, 0), 0), left = V.view == 'day' ? So.countToPlan(V.d) : 0;
+  const tot = days && days.reduce((n, d) => n + D.total(d), 0), left = V.view == 'day' ? So.countToPlan(V.d) : 0;
   const strip = V.view == 'day' ? `<div class="tick7" role="group" aria-label="This week">${Array.from({ length: 7 }, (_, i) => Dt.addDays(wk, i)).map(d => `<button data-day="${d}" class="${d == V.d ? 'on' : ''}${d == td ? ' today' : ''}" aria-label="${Dt.fmt(d, { weekday: 'long', month: 'long', day: 'numeric' })}"${d == V.d ? ' aria-current="date"' : ''}><small>${Dt.fmt(d, { weekday: 'narrow' })}</small><b>${+d.slice(8)}</b>${loadBar(load(d).slice(0, 4))}</button>`).join('')}</div>` : '';
   return `<div class="pl-nav"><button class="icb" data-step="-1" aria-label="Previous ${V.view}">${ic('left')}</button><button class="tdb" data-today${V.d == td ? ' disabled' : ''}>Today</button><button class="icb" data-step="1" aria-label="Next ${V.view}">${ic('right')}</button>${title}</div>
 <div class="pl-sum">${days ? `<b>${tot ? D.dur(tot) : 'Nothing'}</b> planned${left ? ` · <b>${left}</b> to plan` : ''}` : ''}</div>
@@ -169,58 +170,43 @@ ${fill.length > 1 && d >= Dt.today() ? `<div class="tray-f"><button data-fill>${
 }
 
 // ---------- day and week ----------
-const MINH = 17;
-// side by side when things overlap: groups that touch share the width. A very short block is drawn a little taller than
-// it is; only another short one has to keep clear of that, a longer one just starts a hair behind it.
-function side(list) {
-  const min = MINH / H() * 60, out = []; let group = [], end = [-1, -1];
-  const drawn = x => x.at + Math.max(x.len, min), after = (x, [real, seen]) => x.at >= real - .01 && (x.len >= min * 2 || x.at >= seen - .01);
-  const flush = () => { const cols = []; for (const x of group) { let c = cols.findIndex(z => after(x, z)); if (c < 0) c = cols.length; cols[c] = [x.at + x.len, drawn(x)]; x.c = c; } group.forEach(x => { x.n = cols.length; out.push(x); }); group = []; };
-  for (const x of [...list].sort((a, b) => a.at - b.at || b.len - a.len)) { if (group.length && after(x, end)) { flush(); end = [-1, -1]; } group.push(x); end = [Math.max(end[0], x.at + x.len), Math.max(end[1], drawn(x))]; }
-  flush(); return out;
-}
-function lay(list) {
-  const min = MINH / H() * 60, under = [], over = [];
-  for (const x of list) {
-    const host = list.filter(h => h != x && h.len >= 150 && h.len >= x.len * 1.8 && x.at >= h.at + 45 && x.at + Math.max(x.len, min) <= h.at + h.len + 1).sort((a, b) => a.len - b.len)[0];
-    if (host) over.push({ x, host }); else under.push(x);
-  }
-  // only one level deep: a block that is itself on top of another doesn't carry more
-  const up = new Set(over.map(o => o.x)); for (let i = over.length - 1; i >= 0; i--) if (up.has(over[i].host)) { under.push(over[i].x); up.delete(over[i].x); over.splice(i, 1); }
-  side(under).forEach(x => { x.l = x.c / x.n; x.w = 1 / x.n; });
-  for (const h of new Set(over.map(o => o.host))) { const on = over.filter(o => o.host == h).map(o => o.x); h.clear = Math.min(...on.map(x => x.at)) - h.at; side(on).forEach(x => { x.over = true; x.w = h.w * .68 / x.n; x.l = h.l + h.w * .32 + x.w * x.c; }); }
-  return [...under, ...over.map(o => o.x)];
-}
-const pos = (x, h) => `top:${x.at / 60 * h}px;height:${Math.max(MINH, x.len / 60 * h) - 2}px;left:calc(${(x.l * 100).toFixed(3)}% + 1px);width:calc(${(x.w * 100).toFixed(3)}% - 3px)`;
+const pos = (x, h) => `top:${x.at / 60 * h}px;height:${Math.max(MINH, x.len / 60 * h) - 2}px;left:calc(${(x.l * 100).toFixed(3)}% + 1px);width:calc(${(x.w * 100).toFixed(3)}% - 3px)${x.half || x.clear ? `;--bw:${(x.w * 100).toFixed(2)}%` : ''}`;
 // How much height a block's text has (--h) and how many lines its title may take (--tl). Only whole lines are shown: css wraps
 // what doesn't fit under the lines before it out of sight.
 const room = (x, h) => { const px = Math.min(Math.max(MINH, x.len / 60 * h), (x.clear ?? 1e4) / 60 * h) - 2; return `;--h:${px.toFixed(1)}px;--tl:${px < 46 ? 1 : 2}`; };
-// A block's time, as much of it as its width in the week view can take: 9:30 – 11 AM, 9:30 – 11, 9:30 AM, 9:30a
-const whenIn = (a, z, w) => { const r = D.range(a, z), max = V.view == 'week' ? (wide() ? 13 : 11) * w : 99; return [r, r.replace(/ [AP]M/g, ''), D.clock(a).replace(':00', '')].find(t => t.length <= max) || D.clock(a, true); };
+// A block's time, as much of it as fits: 9:30 – 11 AM, 9:30 – 11, 9:30 AM, 9:30a. `used` is what else stands in that line, in px.
+const colW = () => { const m = $('.pl-main', root)?.clientWidth || innerWidth; return V.view == 'day' ? m - (wide() ? 68 : 58) : wide() ? (m - 58) / 7 : 112; };
+const whenIn = (a, z, x, used = 0) => {
+  const wk = V.view == 'week', px = colW() * (x.half ? x.w / 2 : x.w) - (wk ? 15 : 19), max = (px - (used && px > 62 && !(wk && x.w < .62) ? (wk ? 20 : 28) : 0) - used) / 6.8, r = D.range(a, z);
+  return [r, r.replace(/ [AP]M/g, ''), D.clock(a).replace(':00', '')].find(t => t.length <= max) || D.clock(a, true);
+};
 function blockHtml(o, h, x) {
   const px = Math.max(MINH, o.len / 60 * h), size = px < 30 ? 'xs' : px < 52 ? 's' : px < 96 ? 'm' : 'l', done = D.isDone(o), refs = (o.b.refs || []).map(k => So.resolve(k, o.d)).filter(Boolean);
   const fit = Math.min(px, (x.clear ?? 1e4) / 60 * h), todo = o.b.todo || [], parts = refs.flatMap(r => r.parts || []), all = [...todo.map(t => D.itemDone(o, t)), ...parts.map(p => p.done), ...(refs.length > 1 ? refs.filter(r => r.kind != 'going').map(r => r.done) : [])];
   const list = size == 'l' ? [...(refs.length > 1 || o.b.title ? refs.map(r => [r.title, r.done]) : parts.length ? parts.map(p => [p.t, p.done]) : refs.length ? So.lines(refs[0]) : []), ...todo.map(t => [t.t, D.itemDone(o, t)])].slice(0, Math.max(0, Math.floor((fit - 40) / 18))) : [];
   const meta = x.clear && V.view == 'week' ? [] : [all.length ? `${all.filter(Boolean).length}/${all.length}` : '', o.b.place ? esc(o.b.place) : '', refs.length == 1 && refs[0].sub ? esc(refs[0].sub) : ''].filter(Boolean);
   const nl = size == 'l' && o.b.notes ? Math.floor((fit - 20 - 18 * ((V.view == 'week' ? 3 : 2) + !!meta.length + list.length)) / 18) : 0;
-  return `<div class="blk ${size}${V.view == 'week' && x.w < .62 ? ' nar' : ''}${done ? ' done' : ''}${o.id == V.sel ? ' sel' : ''}${x.over ? ' over' : ''}" data-id="${esc(o.id)}" tabindex="0" role="button" aria-label="${esc(blockTitle(o))}, ${D.range(o.at, o.end)}${done ? ', done' : ''}" style="${pos(x, h)};${paintBlock(o.b)}${size == 'm' || size == 'l' ? room(x, h) : ''}"><button class="bck" data-check aria-label="${done ? 'Not done' : 'Done'}" tabindex="-1">${ic('check')}</button><div class="bbd"><b>${esc(blockTitle(o))}</b><span class="btm"><span>${size == 'xs' || (size == 's' && x.w < .62) ? D.clock(o.at, true) : whenIn(o.at, o.end, x.w)}</span>${size == 'xs' || (size == 's' && x.w < .62) || (!wide() && (size == 's' || x.w < .62)) ? '' : `<i>${D.dur(o.len)}</i>`}${o.rep ? ic('repeat') : ''}</span>${size == 'l' || size == 'm' ? (meta.length ? `<span class="bme">${meta.join(' · ')}</span>` : '') : ''}${list.length ? `<ul>${list.map(([t, d]) => `<li class="${d ? 'on' : ''}">${esc(t)}</li>`).join('')}</ul>` : ''}${nl > 0 ? `<p style="-webkit-line-clamp:${nl}">${esc(o.b.notes)}</p>` : ''}</div><i class="rs" data-rs></i></div>`;
+  const brief = size == 'xs' || (size == 's' && (x.w < .62 || V.view == 'week')), dur = brief || (!wide() && (size == 's' || x.w < .62)) ? '' : D.dur(o.len);
+  return `<div class="blk ${size}${V.view == 'week' && x.w < .62 ? ' nar' : ''}${done ? ' done' : ''}${o.id == V.sel ? ' sel' : ''}${x.over ? ' over' : ''}${x.half ? ' half' : ''}"${x.clear ? ` data-clear="${Math.round(x.clear / 60 * h)}"` : ''} data-id="${esc(o.id)}" tabindex="0" role="button" aria-label="${esc(blockTitle(o))}, ${D.range(o.at, o.end)}${done ? ', done' : ''}" style="${pos(x, h)};${paintBlock(o.b)}${size == 'm' || size == 'l' ? room(x, h) : ''}"><button class="bck" data-check aria-label="${done ? 'Not done' : 'Done'}" tabindex="-1">${ic('check')}</button><div class="bbd"><b>${esc(blockTitle(o))}</b><span class="btm"><span>${brief ? D.clock(o.at, true) : whenIn(o.at, o.end, x, 1 + (V.view == 'week' ? 0 : (dur ? 6 + 7 * dur.length : 0) + (o.rep ? 18 : 0)))}</span>${dur && `<i>${dur}</i>`}${o.rep ? ic('repeat') : ''}</span>${size == 'l' || size == 'm' ? (meta.length ? `<span class="bme">${meta.join(' · ')}</span>` : '') : ''}${list.length ? `<ul>${list.map(([t, d]) => `<li class="${d ? 'on' : ''}">${esc(t)}</li>`).join('')}</ul>` : ''}${nl > 0 ? `<p style="-webkit-line-clamp:${nl}">${esc(o.b.notes)}</p>` : ''}</div><i class="rs" data-rs></i></div>`;
 }
 const flagHtml = f => `<a class="flg${f.done ? ' done' : ''}${f.big ? ' big' : ''}" href="${f.href}" style="${paint(f.sec, f.area)}" title="${esc(f.title)}"><small>${esc(f.tag)}</small>${esc(f.title)}</a>`;
 function timeline(days) {
   const h = H(), td = Dt.today(), pf = prefs(), one = days.length == 1, fl = days.map(d => So.flags(d)), sum = one ? null : So.daySummary(days);
   const want = d => sum.get(d).left.filter(x => x.kind == 'once' && !x.due).map(x => `<button class="flg want" data-key="${esc(x.key)}" data-kd="${d}" data-len="${So.lenFor(x)}" style="${paintItem(x)}" title="${esc(x.title)}: needs a time"><b>${esc(x.title)}</b></button>`);
   const col = (d, i) => {
-    const xs = lay([...D.on(d).map(o => ({ o, at: o.at, len: o.len })), ...So.fixed(d).map(f => ({ f, at: f.at, len: f.len }))]);
+    const xs = lay([...D.on(d).map(o => ({ o, at: o.at, len: o.len })), ...So.fixed(d).map(f => ({ f, at: f.at, len: f.len }))], h);
     const draft = V.draft?.d == d ? `<div class="blk draft" style="top:${V.draft.at / 60 * h}px;height:${Math.max(MINH, V.draft.len / 60 * h) - 2}px;left:1px;right:3px"><div class="bbd"><b>New block</b><span class="btm">${D.range(V.draft.at, V.draft.at + V.draft.len)}</span></div></div>` : '';
-    return `<div class="col${d == td ? ' today' : ''}${d < td ? ' past' : ''}" data-d="${d}">${xs.map(x => x.o ? blockHtml(x.o, h, x) : `<a class="fixd${x.over ? ' over' : ''}" href="${x.f.href}" style="${pos(x, h)};--dot:${x.f.dot}${room(x, h)}" title="${esc(x.f.title)}, ${D.range(x.at, x.at + x.len)}"><b>${esc(x.f.title)}</b>${one && (wide() || x.w > .62) ? `<span>${D.range(x.at, x.at + x.len)} · ${esc(x.f.sub)}</span>` : `<span>${whenIn(x.at, x.at + x.len, x.w)}</span><small>${esc(x.f.sub)}</small>`}</a>`).join('')}${draft}</div>`;
+    return `<div class="col${d == td ? ' today' : ''}${d < td ? ' past' : ''}" data-d="${d}">${xs.map(x => x.o ? blockHtml(x.o, h, x) : `<a class="fixd${x.over ? ' over' : ''}" href="${x.f.href}" style="${pos(x, h)};--dot:${x.f.dot}${room(x, h)}" title="${esc(x.f.title)}, ${D.range(x.at, x.at + x.len)}"><b>${esc(x.f.title)}</b>${one && (wide() || x.w > .62) ? `<span>${D.range(x.at, x.at + x.len)} · ${esc(x.f.sub)}</span>` : `<span>${whenIn(x.at, x.at + x.len, x)}</span><small>${esc(x.f.sub)}</small>`}</a>`).join('')}${draft}</div>`;
   };
   const heads = one ? [] : days.map((d, i) => [...want(d), ...fl[i].map(flagHtml)]), anyFl = heads.some(l => l.length);
   return `${one ? (fl[0].length ? `<div class="alld one"><span class="gut">All day</span><div>${fl[0].map(flagHtml).join('')}</div></div>` : '')
-    : `<div class="wkh"><span class="gut"></span>${days.map((d, i) => { const m = D.on(d).reduce((n, o) => n + o.len, 0); return `<div class="wkd${d == td ? ' today' : ''}${d == V.d ? ' on' : ''}"><button data-day="${d}"><small>${Dt.fmt(d, { weekday: 'short' })}</small><b>${+d.slice(8)}</b><em>${m ? D.dur(m) : ''}</em></button>${anyFl ? `<div class="wkf">${heads[i].slice(0, 3).join('')}${heads[i].length > 3 ? `<button class="wkm" data-day="${d}">+${heads[i].length - 3} more</button>` : ''}</div>` : ''}</div>`; }).join('')}</div>`}
+    : `<div class="wkh"><span class="gut"></span>${days.map((d, i) => { const m = D.total(d); return `<div class="wkd${d == td ? ' today' : ''}${d == V.d ? ' on' : ''}"><button data-day="${d}"><small>${Dt.fmt(d, { weekday: 'short' })}</small><b>${+d.slice(8)}</b><em>${m ? D.dur(m) : ''}</em></button>${anyFl ? `<div class="wkf">${heads[i].slice(0, 3).join('')}${heads[i].length > 3 ? `<button class="wkm" data-day="${d}">+${heads[i].length - 3} more</button>` : ''}</div>` : ''}</div>`; }).join('')}</div>`}
 ${invite()}<div class="pl-scroll" tabindex="-1"><div class="grid${one ? ' one' : ''}" style="--h:${h}px;height:${h * 24}px"><div class="hours" aria-hidden="true">${Array.from({ length: 24 }, (_, i) => `<span style="top:${i * h}px">${i ? D.clock(i * 60).replace(':00', '') : ''}</span>`).join('')}</div>
 <div class="cols7" style="--n:${days.length}"><i class="off" style="height:${pf.from / 60 * h}px"></i><i class="off" style="top:${pf.to / 60 * h}px;bottom:0"></i>${days.map(col).join('')}</div></div></div>
 <div class="zoomc" role="group" aria-label="Zoom"><button data-zoom="-1" aria-label="Show more hours"${cache.get('plzoom', 1) <= 0 ? ' disabled' : ''}>−</button><button data-zoom="1" aria-label="Show more detail"${cache.get('plzoom', 1) >= ZOOM.length - 1 ? ' disabled' : ''}>+</button></div>`;
 }
+// A long block's name stays in sight as you scroll past its start. Once it gets to the blocks lying on top, it keeps to the strip left of them.
+const tuck = s => $$('.blk[data-clear]', s).forEach(b => { b._th ??= $('.bbd', b).offsetHeight; const d = s.scrollTop - parseFloat(b.style.top); b.classList.toggle('tuck', d > 4 && d + b._th + 10 > +b.dataset.clear); });
 function placeNow(el) {
   $$('.nowl', el).forEach(x => x.remove());
   const c = $(`.col[data-d="${Dt.today()}"]`, el); if (!c) return;

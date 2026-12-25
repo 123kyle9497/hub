@@ -77,6 +77,9 @@ Routes: `#planner[/day/<date>[/<block>]]`, `/week/<date>`, `/month/<yyyy-mm>`, `
 
 A block holds things by reference (`refs: [key]`), so checking off a block checks off the workout, bill or chapter itself.
 A block on the grid shows whole lines only: `room()` gives its text a height, and css wraps what doesn't fit out of sight.
+`lanes.js` decides how overlapping blocks share the width: a long block (work) keeps all of it and what falls inside lies on top,
+beside its name; anything else stands side by side. Where a block gets narrow its name wins over its time and its circle.
+Adding up a day goes through `D.own`/`D.total`, so overlapping time never counts twice.
 An occurrence's id is the block's id, or `id@date` for a repeating one. Edits ask for this one / from here on / all.
 
 ### Budget
@@ -148,9 +151,9 @@ Clean, dense and calm, with **solid color**. White cards on a cool light grey, n
 section that it wears everywhere: its bar, its buttons and its blocks in the planner.
 
 - **Tokens** (top of `app.css`): `--bg #F2F4F8`, `--sheet #fff`, `--sheet2`, `--paper2`, rules `--rule/2/3`,
-  ink `--ink #15171F`, `--ink2`, `--mut`, `--faint2`, `--faint` (decoration only), status `--good --bad --warn`, `--now` (time line).
+  ink `--ink #15171F`, `--ink2`, `--mut`, `--faint2` (the lightest grey for text), `--faint` (decoration only), status `--good --bad --warn`, `--now` (time line).
 - **Section color**, three forms: `--c-x` solid fill, `--on-x` the text on it, `--t-x` a readable text shade on white.
-  planner `#15171F`, budget `#00816A`, workout `#D4400C`, worship `#F5B32E` (dark text on it), journal `#8E24AA`,
+  planner `#15171F`, budget `#00816A` (text `#00775F`), workout `#D4400C`, worship `#F5B32E` (dark text on it), journal `#8E24AA`,
   study `#2A6DF0`, your own to-dos `#4B5468` or their area's color. `body[data-sec]` sets `--acc` (text), `--fill`/`--onfill`
   (solid) and `--accbg`/`--accline` (tints). Blocks and ticks take `--k`/`--on` from `paint()`.
 - **Workout kinds**: `--lift --run --bike --circuit --rehab --event`.
@@ -162,8 +165,10 @@ section that it wears everywhere: its bar, its buttons and its blocks in the pla
 - **Layout**: a page is 900px wide, or 1240px if it has `.cols`, `.cal`, `.pgs` and the like (see `#app:has(...)`).
   `.cols` = one column on phones (order with `style="order:n"`), two from 1100px.
 - **Phone** (<860px): `html, body` don't scroll, `#app` is the scroller, so the tab bar stays pinned on iPhone. Use `toTop()`.
-  Inputs are 16px (Safari zooms in on anything smaller) and touch targets about 40px.
+  Inputs are 16px (Safari zooms in on anything smaller) and touch targets about 40px: small buttons and links get an invisible
+  `::after` that reaches past their edges (one list, in the phone part of `app.css`; add new ones there), and a to-do's whole row is its button.
   With the keyboard open, `keyboard()` in `util.js` sets `--kb` and `--vt`, and forms fill what's left of the screen.
+- **Legible**: text is at least 4.5:1 against what's behind it, on solid colors too. A button on a solid color is darker than it (`--veil`), never lighter.
 - **Safari**: selects, dates and search boxes are reset (`appearance:none`) and drawn by us. Needs Safari 16.2+.
 - **CSS order in `app.css`** (later wins): tokens, base, shell; controls, sheets, charts; planner; budget, workout; shared
   section pieces, workout plan; overview; worship, journal; study; phone, motion and print, which must stay last.
@@ -195,8 +200,10 @@ Check:
   then let the live version change the new data and see that it loses nothing. Two devices can be on different versions.
 - The update itself: install the live version with its service worker, swap the files, reopen, then go offline.
 - iPhone: a pretend `visualViewport` for the keyboard, and `47px`/`34px` in place of `env(safe-area-inset-…)` for the notch.
-- No half-cut lines of text in planner blocks at any length and zoom. Pages open at the top and Back returns to the same spot.
+- Blocks: many random days in day and week view at every zoom, scrolled: no half-cut lines, nothing lying over a name, and pressing anywhere
+  but the circle opens the block. Pages open at the top and Back returns to the same spot.
 - Nothing misses fitting by a few pixels, sticks out of its box or lies over something else: measure every page and form at both sizes.
+  The middle of every button must hit that button (`elementFromPoint`), and all text must pass 4.5:1.
 - Workout plan: a miss, a short day, a day ahead, undo, putting numbers back, the hand-over to the next plan.
 - Study flows (loads, courses, tasks, quick add, journal, books). Me/Hers filtering. Sync merge. Reading check-offs.
   Budget recording. The phone tab bar staying pinned.

@@ -47,7 +47,8 @@ export function picker(host, { placeholder = 'Add exercise…', filter = () => t
       at = (at + (e.key == 'ArrowDown' ? 1 : -1) + o.length) % Math.max(1, o.length); mark(); o[at]?.scrollIntoView({ block: 'nearest' });
     }
     else if (e.key == 'Enter') { e.preventDefault(); if (!drop.hidden) o[at]?.click(); }
-    else if (e.key == 'Escape') { drop.hidden = true; }
+    // the first Escape only puts the list away; the form around it stays open
+    else if (e.key == 'Escape' && !drop.hidden) { e.stopPropagation(); drop.hidden = true; inp.setAttribute('aria-expanded', 'false'); }
   });
   drop.addEventListener('mousedown', e => e.preventDefault()); // keep focus in the input on desktop
   drop.addEventListener('click', async e => {

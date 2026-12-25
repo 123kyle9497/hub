@@ -91,7 +91,7 @@ ${far.length ? `<button class="fold" data-later aria-expanded="${showLater}">Fur
 ${some.length ? `<button class="fold" data-some aria-expanded="${showSome}">Someday <small>${some.length}</small></button>${showSome ? card(some) : ''}` : ''}
 ${done.length ? `<button class="fold" data-done aria-expanded="${showDone}">Done <small>${done.length}</small></button>${showDone ? card(done) : ''}` : ''}</section>`;
     const old = $('.nq', el), typing = old?.contains(document.activeElement);   // the box being typed in outlives a redraw
-    el.innerHTML = `<div class="phead"><div><h1>To-dos</h1><p>Your own list, and what your other sections are waiting on.</p></div></div>
+    el.innerHTML = `<div class="phead"><div><h1>To-dos</h1><p>Your own list, and what your sections are waiting on.</p></div></div>
 <div class="secf big" role="group" aria-label="Show">${FILTERS.map(([k, n]) => { const c = count(k); return `<a href="#planner/list${k ? '/' + k : ''}" class="${k == only ? 'on' : ''}" style="${k ? paint(k) : '--k:var(--ink);--on:#fff'}"${k == only ? ' aria-current="page"' : ''}>${k ? '<i></i>' : ''}${n}${c ? `<small>${c}</small>` : ''}</a>`; }).join('')}</div>
 ${only == 'mine' ? mineH : only ? single(only) : `<div class="tdg"><div>${mineH}</div><div>${sect('budget')}${sect('workout')}</div><div>${sect('study')}${sect('worship')}${sect('journal')}</div></div>`}`;
     if (old && $('.nq', el)) { $('.nq', el).replaceWith(old); if (typing) old.nq.focus({ preventScroll: true }); }

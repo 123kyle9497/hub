@@ -20,8 +20,8 @@ export const dow = d => (Dt.parse(d).getDay() + 6) % 7;
 export const daysBetween = (a, b) => Math.round((Dt.parse(b) - Dt.parse(a)) / 864e5);
 const clone = v => JSON.parse(JSON.stringify(v));
 
-export const AREA_COLORS = ['#4B5468', '#0880B0', '#C92C6D', '#9A5B34', '#5B6B1F', '#3D4FC4', '#A8326B', '#2E7D4F'];
-const AREAS = [['home', 'Home', '#9A5B34'], ['family', 'Family', '#C92C6D'], ['work', 'Work', '#0880B0'], ['errands', 'Errands', '#5B6B1F']];
+export const AREA_COLORS = ['#4B5468', '#3E5C8A', '#C92C6D', '#9A5B34', '#5B6B1F', '#3D4FC4', '#0779A8', '#2E7D4F'];
+const AREAS = [['home', 'Home', '#9A5B34'], ['family', 'Family', '#C92C6D'], ['work', 'Work', '#3E5C8A'], ['errands', 'Errands', '#5B6B1F']];
 
 export function setup() {
   const S = state.S;
@@ -119,6 +119,13 @@ export const dropIndex = () => { idx = null; };
 
 // ---------- changing things, with undo ----------
 const subs = new Set();
+// The minutes each block of a day has to itself. Where two overlap, the shorter one counts (lunch at work is lunch), so no minute counts twice.
+export function own(d) {
+  const l = on(d), cuts = [...new Set(l.flatMap(o => [o.at, o.at + o.len]))].sort((a, b) => a - b), m = new Map(l.map(o => [o, 0]));
+  for (let i = 1; i < cuts.length; i++) { const o = l.filter(o => o.at <= cuts[i - 1] && o.at + o.len >= cuts[i]).sort((a, b) => a.len - b.len)[0]; if (o) m.set(o, m.get(o) + cuts[i] - cuts[i - 1]); }
+  return m;
+}
+export const total = d => [...own(d).values()].reduce((n, x) => n + x, 0);
 export function onChange(f) { subs.add(f); return () => subs.delete(f); }
 export const emit = () => { dropIndex(); subs.forEach(f => f()); };
 const undos = [];

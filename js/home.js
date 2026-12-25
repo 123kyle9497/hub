@@ -58,7 +58,7 @@ function mast(td) {
     b && (b.cash || b.owed || b.toPay || b.after) ? (b.final > 0 ? `<a href="#budget">${usd(b.final)}</a> still needs a job` : b.final < 0 ? `the budget is <a href="#budget">${usd(-b.final)}</a> short` : 'every dollar has a job') : '',
   ].filter(Boolean);
   const dek = bits.length > 1 ? `${bits.slice(0, -1).join(', ')} and ${bits.at(-1)}.` : `${bits[0]}.`;
-  const os = D.on(td), rest = os.filter(o => !D.isDone(o) && o.at + o.len > now), tot = os.reduce((n, o) => n + o.len, 0), n = So.countToPlan(td), late = So.toPlan(td).find(g => g.id == 'late')?.items.length || 0;
+  const os = D.on(td), rest = os.filter(o => !D.isDone(o) && o.at + o.len > now), tot = D.total(td), n = So.countToPlan(td), late = So.toPlan(td).find(g => g.id == 'late')?.items.length || 0;
   return `<section class="phero ovh"><div class="phh"><div><small>${Dt.fmt(td, { weekday: 'long', month: 'long', day: 'numeric' })}</small><h1>Good ${hello()}</h1><p class="dek">${dek.charAt(0).toUpperCase() + dek.slice(1)}</p></div></div>
 <div class="ovn${rest[0]?.at <= now ? ' n' : ''}">${rest.length ? rest.slice(0, 3).map(o => `<a class="psc" href="#planner/day/${td}/${o.id}" style="${paintBlock(o.b)}"><small>${o.at <= now ? `Now, until ${D.clock(o.at + o.len, true)}` : D.clock(o.at, true)}</small><b>${esc(blockTitle(o))}</b></a>`).join('') : `<p>${os.length ? 'Nothing more on the planner today.' : 'Nothing on the planner yet today.'}</p>`}</div>
 <div class="phn"><a href="#planner"><b>${tot ? D.dur(tot) : '0'}</b><span>planned today</span></a><a href="#planner"><b>${n}</b><span>still without a time</span></a>${late ? `<a href="#planner/list"><b>${late}</b><span>overdue</span></a>` : ''}</div></section>`;

@@ -3,7 +3,7 @@ const C = 'hub-v32', WEB = 'hub-web-1';
 const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest', './css/app.css',
   './fonts/figtree.woff2', './fonts/figtree-italic.woff2', './fonts/fraunces.woff2', './fonts/fraunces-italic.woff2',
   './js/main.js', './js/db.js', './js/state.js', './js/util.js', './js/dates.js', './js/icons.js',
-  './js/planner.js', './js/plandata.js', './js/plansheet.js', './js/plandrag.js', './js/sources.js', './js/todos.js', './js/quick.js',
+  './js/planner.js', './js/plandata.js', './js/plansheet.js', './js/plandrag.js', './js/lanes.js', './js/sources.js', './js/todos.js', './js/quick.js',
   './js/quickparse.js', './js/home.js',
   './js/bible.js', './js/body.js', './js/budget.js', './js/charts.js', './js/earmarks.js', './js/events.js', './js/eventsview.js',
   './js/exercises.js', './js/history.js', './js/import-old.js', './js/journal.js', './js/library.js', './js/money.js', './js/picker.js',
