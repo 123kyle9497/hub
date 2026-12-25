@@ -41,12 +41,16 @@ export const num2 = v => Math.round((parseFloat(String(v ?? '').replace(/[$,\s]/
 
 // Leaving a text box by pressing a button fires the box's change in the middle of the press. Redrawing right
 // then would throw the button away and lose the click, so afterPress(f) runs f once the press is over.
-let pressing = false; const waiting = new Set();
-const flush = () => { pressing = false; const l = [...waiting]; waiting.clear(); l.forEach(f => f()); };
-for (const t of ['pointerdown', 'mousedown']) addEventListener(t, () => { pressing = true; }, true);
-for (const t of ['pointerup', 'mouseup', 'pointercancel', 'dragend']) addEventListener(t, () => setTimeout(flush), true);
-addEventListener('click', () => { pressing = false; }, true);
-export const afterPress = f => { if (!pressing) return f(); if (!waiting.size) setTimeout(flush, 700); waiting.add(f); };
+let pressing = null, presses = 0; const waiting = new Set(), spot = e => e.clientX + ' ' + e.clientY;   // pressing: where
+const flush = () => { pressing = null; const l = [...waiting]; waiting.clear(); l.forEach(f => f()); };
+const over = ms => { const n = presses; setTimeout(() => { if (n == presses) flush(); }, ms); };   // unless the next press has begun by then
+addEventListener('pointerdown', e => { presses++; pressing = spot(e); }, true);
+addEventListener('mousedown', e => { pressing ||= spot(e); }, true);
+for (const t of ['pointerup', 'mouseup', 'pointercancel', 'dragend']) addEventListener(t, () => over(0), true);
+// A menu of the browser's own can take the release: then the next move has no button down. (Chrome makes up moves too, but on the spot.)
+addEventListener('pointermove', e => { if (!pressing) return; if (e.buttons) pressing = spot(e); else if (spot(e) != pressing) over(0); }, true);
+addEventListener('click', () => { pressing = null; }, true);
+export const afterPress = f => { if (!pressing) return f(); waiting.add(f); over(5000); };
 
 // Date and time boxes fire a change for every digit typed and every turn of an iPhone's time wheel, and replacing one
 // that's in use shuts the wheel. settle(box, f) runs f once the box has been still for a moment, or is left. inUse(host)

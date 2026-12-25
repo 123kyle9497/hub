@@ -181,7 +181,7 @@ All later fields are optional. The default load has the fixed id `spring-2027`. 
 ### Rules for redrawing
 - `afterPress(f)`: leaving a text box by pressing a button fires `change` in the middle of the press. Redraw with
   `afterPress`, or the button is gone before the click lands. Safari drops the click even when only the text or icon
-  inside the button is replaced.
+  inside the button is replaced. It waits for that very press to end, however slow it is.
 - `settle(box, f)` / `inUse(host)`: a date or time box fires `change` for each digit and each turn of the iPhone's wheel.
   Never replace one while it is in use: it shuts the wheel and drops digits. Save through `settle`, skip redraws `inUse`.
 - For what's typed into a date or time box Safari only says `input` and keeps `change` back. `util.js` says `change` for it, so
