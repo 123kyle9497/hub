@@ -1,5 +1,6 @@
 // Planned workouts: cached on the device, stored in the Supabase "workouts" table.
-import { ctx, cache, everything } from './db.js';
+import { ctx, cache, everything, says } from './db.js';
+import { waiting } from './state.js';
 import * as X from './exercises.js';
 import { esc } from './util.js';
 
@@ -7,9 +8,13 @@ let list = cache.get('wo', []);
 // ids of workouts changed on this device and not yet saved to the server
 const outbox = new Set(cache.get('wo-outbox', []));
 const keepOutbox = () => cache.set('wo-outbox', [...outbox]);
+// Every change made here gets a number. On a slow signal an answer can be older than what has changed since it was asked for,
+// and must not undo it.
+let count = 0, asked = 0, latest = 0;
+const changed = new Map(), touch = id => changed.set(id, ++count);
 const subs = new Set();
 const bySort = (a, b) => (a.sort || 0) - (b.sort || 0) || String(a.created_at).localeCompare(String(b.created_at));
-const why = err => /person/.test(err?.message || '') ? 'workouts for two people need a database update. Run supabase/009_people.sql in Supabase.' : err?.message || 'unknown error';
+const why = err => /person/.test(err?.message || '') ? 'workouts for two people need a database update. Run supabase/009_people.sql in Supabase.' : says(err);
 const need = () => { if (!ctx.sb || !ctx.user) throw new Error('Not connected. Check your signal and try again.'); };
 
 export const all = () => list;
@@ -38,13 +43,13 @@ export const loadError = () => lastLoadError;
 
 export async function refresh() {
   if (!ctx.sb || !ctx.user) return false;
-  const { data, error } = await everything('workouts', '*', 'id');
-  if (error) { lastLoadError = why(error); emit(); return false; }
-  lastLoadError = '';
-  // keep local changes that haven't reached the server yet
-  const local = new Map(list.filter(w => outbox.has(w.id)).map(w => [w.id, w]));
-  list = data.map(r => local.get(r.id) || r);
-  for (const [id, w] of local) if (!data.some(r => r.id == id)) list.push(w);
+  const at = count, turn = ++asked, { data, error } = await everything('workouts', '*', 'id');
+  if (error) { lastLoadError = why(error); emit(); if (outbox.size) again(15000); return false; }
+  if (turn < latest) return true;   // overtaken by a later answer
+  latest = turn; lastLoadError = '';
+  // keep what hasn't reached the server yet, and what changed here while the answer was on its way
+  const mine = id => outbox.has(id) || changed.get(id) > at, here = new Map(list.map(w => [w.id, w])), there = new Set(data.map(r => r.id));
+  list = [...data.map(r => (mine(r.id) ? here.get(r.id) : r)).filter(Boolean), ...list.filter(w => !there.has(w.id) && mine(w.id))];
   emit(); flush(); return true;
 }
 
@@ -68,47 +73,51 @@ const clean = w => ({
   ...('duration_sec' in w ? { duration_sec: +w.duration_sec > 0 ? Math.round(+w.duration_sec) : null } : {}),
   updated_at: new Date().toISOString(),
 });
-const put = rows => { for (const r of rows) { const i = list.findIndex(x => x.id == r.id); if (i < 0) list.push(r); else list[i] = r; } emit(); };
+// at: the count when these rows were sent. One that has changed here since then stays as it is here.
+const put = (rows, at = count) => { for (const r of rows) { if (changed.get(r.id) > at) continue; const i = list.findIndex(x => x.id == r.id); if (i < 0) list.push(r); else list[i] = r; touch(r.id); } emit(); };
 
 export async function save(w) {
   need();
   const row = clean(w);
   if (!row.date) throw new Error('Pick a date.');
-  const { data, error } = await ctx.sb.from('workouts').upsert(row).select().single();
+  const at = count, { data, error } = await ctx.sb.from('workouts').upsert(row).select().single();
   if (error) throw new Error(`Could not save: ${why(error)}`);
-  put([data]); return data;
+  put([data], at); return data;
 }
 
 // Logging saves to the device first and syncs in the background, so it works with no signal.
 let flushTimer = null, flushing = false;
+waiting('workouts', outbox.size > 0);
+const again = ms => { clearTimeout(flushTimer); flushTimer = setTimeout(flush, ms); };
 export const unsynced = () => outbox.size;
 export function saveSoon(w) {
   const row = clean(w), cur = byId(row.id);
   if (cur) Object.assign(cur, row); else list.push(row);
-  cache.set('wo', list);
-  outbox.add(row.id); keepOutbox();
-  clearTimeout(flushTimer); flushTimer = setTimeout(flush, 700);
+  cache.set('wo', list); touch(row.id);
+  outbox.add(row.id); keepOutbox(); again(700);
   return cur || row;
 }
 export async function flush() {
   if (flushing || !ctx.sb || !ctx.user || !outbox.size) return;
-  flushing = true;
+  flushing = true; let bad = false;
   try {
     for (const id of [...outbox]) {
-      const w = byId(id);
+      const w = byId(id), at = changed.get(id);
       if (!w) { outbox.delete(id); continue; }
       const { error } = await ctx.sb.from('workouts').upsert(clean(w));
-      if (error) break;
-      outbox.delete(id);
+      if (error) { bad = true; break; }
+      if (changed.get(id) === at) outbox.delete(id);   // if it changed again meanwhile, it goes once more
     }
-  } finally { flushing = false; keepOutbox(); }
+  } catch (e) { bad = true; } finally { flushing = false; keepOutbox(); }
+  if (outbox.size) again(bad ? 15000 : 300);
+  if (bad || !outbox.size) waiting('workouts', bad);
 }
 
 export async function remove(id) {
   need();
   const { error } = await ctx.sb.from('workouts').delete().eq('id', id);
   if (error) throw new Error(`Could not delete: ${why(error)}`);
-  list = list.filter(w => w.id != id); emit();
+  list = list.filter(w => w.id != id); touch(id); emit();
 }
 
 const dupe = (w, date) => clean({ ...structuredClone(w), id: null, date, sort: undefined,
@@ -154,9 +163,9 @@ export async function moveTo(ws, date) {
     return clean({ ...w, date, sort: w.date == date ? w.sort : ++top[p] });
   });
   put(rows);
-  const { data, error } = await ctx.sb.from('workouts').upsert(rows).select();
-  if (error) { put(before); throw new Error(`Could not move: ${why(error)}`); }
-  put(data); return data;
+  const at = count, { data, error } = await ctx.sb.from('workouts').upsert(rows).select();
+  if (error) { put(before, at); throw new Error(`Could not move: ${why(error)}`); }
+  put(data, at); return data;
 }
 
 export async function copyMany(ws, dayShift) {

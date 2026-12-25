@@ -5,11 +5,16 @@ export const ctx = { sb: null, user: null };
 
 export const configured = () => !!SUPABASE_URL && !SUPABASE_URL.includes('YOUR_');
 
+let tries = 0;
 export async function loadClient() {
-  const m = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+  // Safari remembers that a file didn't load, so another try needs another address
+  const m = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm' + (tries++ ? `?again=${tries}` : ''));
   ctx.sb = m.createClient(SUPABASE_URL, SUPABASE_KEY);
   return ctx.sb;
 }
+
+// What went wrong, in words. Each browser says "no signal" in its own way.
+export const says = e => (/failed to fetch|load failed|networkerror|network connection/i.test(e?.message || '') ? 'there’s no signal right now' : e?.message || 'unknown error');
 
 // Every row of a table. Supabase hands out at most 1000 at a time, so keep asking until there are no more.
 export async function everything(table, cols, by) {

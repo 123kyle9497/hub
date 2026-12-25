@@ -1,21 +1,23 @@
 // Body: daily steps and weight. Steps can come from an Apple Shortcut (see setup below),
 // since a web page can't read Apple Health itself.
-import { ctx, cache, everything } from './db.js';
+import { ctx, cache, everything, says } from './db.js';
 import { SUPABASE_URL, SUPABASE_KEY } from '../config.js';
 import * as Dt from './dates.js';
 import { esc, toast } from './util.js';
 
 let list = cache.get('daily', []), loadErr = '', token = null;
 const subs = new Set();
-const emit = () => { cache.set('daily', list); subs.forEach(f => f()); };
+let edits = 0;
+const emit = () => { edits++; cache.set('daily', list); subs.forEach(f => f()); };
 export const onChange = f => { subs.add(f); return () => subs.delete(f); };
-const why = e => e?.message || 'unknown error';
+const why = says;
 const missing = e => /daily_log|ingest_tokens|schema cache|does not exist/i.test(why(e));
 
 export const days = () => list;
 export async function refresh() {
   if (!ctx.sb || !ctx.user) return;
-  const { data, error } = await everything('daily_log', 'date,steps,weight', 'date');
+  const at = edits, { data, error } = await everything('daily_log', 'date,steps,weight', 'date');
+  if (at != edits) return refresh();   // something changed here meanwhile, so this answer is already old
   if (error) { loadErr = missing(error) ? 'setup' : why(error); emit(); return; }
   loadErr = ''; list = data; emit();
 }

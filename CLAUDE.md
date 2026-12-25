@@ -33,6 +33,7 @@ and its own features; every one of them gets its *time* in the Planner, which kn
 2. If any file is added, or a cached file changes, bump the cache name in `sw.js` (`const C = 'hub-vNN'`, now
    **hub-v32**) and add new files to `SHELL` (fonts, js, data are all listed there). `WEB = 'hub-web-1'` is a second
    cache for the Bible text (`data/web/`), kept across versions; bump it only if those files change.
+   Never skip the bump: on a slow signal a device opens from its own copy, and only a new name brings it the new version.
 3. Commit to `main` and `git push -q origin main` (retry on network errors).
 4. Verify the deploy: poll `https://hub.ikylec.workers.dev/sw.js` until it contains the new cache name.
    It usually takes about a minute. In this environment plain `sleep` is blocked, so wait with
@@ -54,6 +55,14 @@ and its own features; every one of them gets its *time* in the Planner, which kn
   ways between devices: arrays of objects with an `id` merge by id, plain objects by key, other arrays last one wins.
   `S.p` planner, `S.b` budget, `S.e` earmarks, `S.w` worship, `S.st` study, `S.j` journal, `S.wp` workout plans.
   `hub_state_history` keeps server-side backups.
+- **On a weak signal, or none** (a gym, a basement) the app must open at once, never ask for the password and lose nothing:
+  - `sw.js`: network first, but if the page takes over half a second or a file over two, all of it comes from the device's copy
+    (two versions never mix). `main.js` shows a newer version as soon as it's here, unless you've already touched something.
+  - `boot()`: a sign-in that couldn't be renewed for lack of signal isn't a missing one. It goes on with the saved copy and tries
+    again: every 20 s, when the app comes back, when the phone is online again.
+  - What's logged is kept on the device first and sent afterwards (`saveSoon`, `flush`, `state.save`), until it has arrived.
+    An answer can be older than what changed here since it was asked for: `workouts.js` numbers every change (`touch`, `count`), the
+    other lists ask again (`edits`), `state.pull` too (`sentN`). Keep to this in anything new that loads or saves.
 - `js/db.js` (Supabase client, `cache` = localStorage `hub-*` keys, `everything(table)` = all rows: Supabase hands out at most
   1000 at a time), `js/dates.js` (`fmt` keeps its formatters: `toLocaleDateString` is slow enough to notice), `js/icons.js` (`ic(name)`).
 - `js/util.js`: `$ $$ esc money sheet toast toTop safeUrl catColor ink`, plus two rules for redrawing (see below).
@@ -215,6 +224,8 @@ Check:
 - Data: open every page with data as the live version left it and compare all of it before and after (nothing may change);
   then let the live version change the new data and see that it loses nothing. Two devices can be on different versions.
 - The update itself: install the live version with its service worker, swap the files, reopen, then go offline.
+- Signal: a server that answers slowly, stops halfway, never answers or is gone, with and without a new version out. The real Supabase
+  library (from npm) against a pretend server, with a sign-in that ran out. Changes made while a save or a list is still on its way.
 - iPhone: a pretend `visualViewport` for the keyboard, and `47px`/`34px` in place of `env(safe-area-inset-…)` for the notch.
 - Blocks: many random days in day and week view at every zoom, scrolled: no half-cut lines, nothing lying over a name, and pressing anywhere
   but the circle opens the block. Pages open at the top and Back returns to the same spot.

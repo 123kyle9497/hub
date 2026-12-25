@@ -1,6 +1,6 @@
 // Exercise library data: cached on the device, stored in the Supabase "exercises"
 // table, photos in the private "exercise-images" storage bucket.
-import { ctx, cache } from './db.js';
+import { ctx, cache, says } from './db.js';
 
 export const BUCKET = 'exercise-images';
 let list = cache.get('ex', []);
@@ -12,7 +12,8 @@ export const all = () => list.filter(e => !e.archived);
 export const byId = id => list.find(e => e.id == id);
 export const archivedList = () => list.filter(e => e.archived).sort(byName);
 export function onChange(f) { subs.add(f); return () => subs.delete(f); }
-const emit = () => { cache.set('ex', list); cache.set('exg', groups); subs.forEach(f => f()); };
+let edits = 0;
+const emit = () => { edits++; cache.set('ex', list); cache.set('exg', groups); subs.forEach(f => f()); };
 const bySort = (a, b) => (a.sort || 0) - (b.sort || 0) || byName(a, b);
 
 // ---- dividers (exercise groups) ----
@@ -42,13 +43,14 @@ export function search(q = '', cat = '') {
 
 let lastLoadError = '';
 export const loadError = () => lastLoadError;
-const why = err => err?.message || 'unknown error';
+const why = says;
 
 const need = () => { if (!ctx.sb || !ctx.user) throw new Error('Not connected. Check your signal and try again.'); };
 
 export async function refresh() {
   if (!ctx.sb || !ctx.user) return false;
-  const [r1, r2] = await Promise.all([ctx.sb.from('exercises').select('*'), ctx.sb.from('exercise_groups').select('*')]);
+  const at = edits, [r1, r2] = await Promise.all([ctx.sb.from('exercises').select('*'), ctx.sb.from('exercise_groups').select('*')]);
+  if (at != edits) return refresh();   // something changed here meanwhile, so this answer is already old
   if (r1.error) { lastLoadError = why(r1.error); emit(); return false; }
   lastLoadError = r2.error ? `dividers: ${why(r2.error)}` : '';
   list = r1.data.sort(byName); if (!r2.error) groups = r2.data;
@@ -159,6 +161,6 @@ export async function move(id, gid, index) {
   });
   emit(); // show the new order straight away
   const res = await Promise.all(changes.map(x => ctx.sb.from('exercises').update({ group_id: x.group_id, sort: x.sort }).eq('id', x.id)));
-  const bad = res.find(r => r.error);
+  const bad = res.find(r => r.error); edits++;
   if (bad) { await refresh(); throw new Error(`Could not move it: ${why(bad.error)}`); }
 }

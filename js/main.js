@@ -1,4 +1,4 @@
-import { ctx, cache, configured, loadClient } from './db.js';
+import { ctx, cache, configured, loadClient, says } from './db.js';
 import * as Dt from './dates.js';
 import * as state from './state.js';
 import * as X from './exercises.js';
@@ -7,7 +7,7 @@ import * as E from './events.js';
 import * as Body from './body.js';
 import * as D from './plandata.js';
 import * as So from './sources.js';
-import { $, $$, esc, money, sheet, toast, toTop } from './util.js';
+import { $, $$, cap, esc, money, sheet, toast, toTop } from './util.js';
 import { ic } from './icons.js';
 import { openQuick, tags } from './quick.js';
 import planner, { V } from './planner.js';
@@ -140,7 +140,10 @@ document.addEventListener('click', e => {
 
 document.addEventListener('click', async e => {
   if (!e.target.closest('[data-out]')) return;
-  if (!confirm('Sign out of Hub on this device?')) return;
+  // signing out empties this device, so what's still on its way goes first
+  const left = () => state.unsaved() || W.unsynced();
+  if (left()) await Promise.race([Promise.all([state.push(), W.flush()]), new Promise(r => setTimeout(r, 4000))]);
+  if (!confirm(left() ? 'Some changes on this device haven’t reached your account yet. Signing out would lose them. Sign out anyway?' : 'Sign out of Hub on this device?')) return;
   await ctx.sb?.auth.signOut();
   localStorage.clear();
   location.reload();
@@ -159,26 +162,42 @@ const quietRender = () => {
 state.setOnRemote(quietRender);
 
 // ---- sign-in and sync ----
+const askLogin = on => { $('#login').style.display = on ? 'flex' : 'none'; }, asking = () => $('#login').style.display == 'flex';
+let asked = 0, starting = null, later = null;
+const latest = () => { asked = Date.now(); return Promise.all([state.pull(), X.refresh(), W.refresh(), E.refresh(), Body.refresh()]); };
 $('#lform').addEventListener('submit', async e => {
   e.preventDefault(); $('#lerr').textContent = '';
   const { data, error } = await ctx.sb.auth.signInWithPassword({ email: $('#lemail').value.trim(), password: $('#lpass').value });
-  if (error) { $('#lerr').textContent = error.message; return; }
-  ctx.user = data.user; $('#login').style.display = 'none';
-  render(); await Promise.all([state.pull(), X.refresh(), W.refresh(), E.refresh(), Body.refresh()]);
+  if (error) { $('#lerr').textContent = cap(says(error)); return; }
+  ctx.user = data.user; askLogin(false);
+  render(); await latest();
 });
 
+// Without a signal the app goes on with the copy on this device, and signs in once there is one. Only a sign-in that is
+// missing or refused asks for the password: a key that couldn't be renewed for lack of signal doesn't.
 async function boot() {
   if (!configured()) { state.status('Not connected to Supabase: saving on this device only'); return; }
-  try { await loadClient(); } catch (e) { state.status('Offline, showing saved copy'); return; }
-  const { data: { session } } = await ctx.sb.auth.getSession();
-  if (!session) { $('#login').style.display = 'flex'; return; }
-  ctx.user = session.user; render();
-  await Promise.all([state.pull(), X.refresh(), W.refresh(), E.refresh(), Body.refresh()]);
+  try {
+    if (!ctx.sb) { await loadClient(); ctx.sb.auth.onAuthStateChange(e => { if (e == 'SIGNED_OUT' && ctx.user) { ctx.user = null; askLogin(true); } }); }
+    const { data: { session }, error } = await ctx.sb.auth.getSession();
+    if (!session && /Retryable/.test(error?.name)) throw error;
+    if (!session) return askLogin(true);
+    ctx.user = session.user;
+  } catch (e) { state.status('Offline, showing saved copy'); clearTimeout(later); later = setTimeout(start, 20000); return; }
+  render(); await latest();
 }
+const start = () => (starting ||= boot().finally(() => { starting = null; }));
 
-const resync = () => { if (ctx.user && document.visibilityState == 'visible') { state.pull(); X.refresh(); W.refresh(); E.refresh(); Body.refresh(); } };
+// back in the app, or back online
+const resync = now => {
+  if (document.visibilityState != 'visible' || asking()) return;
+  if (ctx.sb?.auth.lastRefreshFailure) ctx.sb.auth.lastRefreshFailure = null;   // the library would wait a minute before trying again
+  if (!ctx.user) start(); else if (now === true || Date.now() - asked > 1500) latest();   // coming back is said twice: visible and focused
+};
 document.addEventListener('visibilitychange', resync);
 addEventListener('focus', resync);
+// put away: send the last change now, before the phone stops the app
+document.addEventListener('visibilitychange', () => { if (document.visibilityState == 'hidden') { W.flush(); state.push(); } });
 setInterval(() => { if (ctx.user && document.visibilityState == 'visible') state.pull(); }, 120000);
 
 // Backups: earlier versions of everything in the synced bundle, kept by the server
@@ -203,7 +222,7 @@ document.addEventListener('click', async e => {
     state.restore(v.data).then(() => { render(); toast('Restored'); }).catch(err => toast(err.message));
   }, 'Restore');
 });
-addEventListener('online', resync);
+addEventListener('online', () => resync(true));
 // An iPhone can leave the whole screen pushed up after its keyboard closes. Only #app scrolls on a phone, so put it back.
 addEventListener('focusout', () => setTimeout(() => {
   if (matchMedia('(max-width:859px)').matches && !document.activeElement?.matches('input,textarea,select') && document.scrollingElement?.scrollTop) scrollTo(0, 0);
@@ -217,7 +236,15 @@ document.addEventListener('click', e => {
   requestAnimationFrame(() => { const n = $$(sel)[i] || $$(sel)[0]; if (n) { n.classList.remove('pop'); void n.offsetWidth; n.classList.add('pop'); } });
 }, true);
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Opened from this device's copy because the signal was slow (see sw.js): show a newer version once it's here, unless you've begun
+const sw = navigator.serviceWorker;
+if (sw) {
+  let old = false, begun = false;
+  for (const t of ['pointerdown', 'keydown', 'wheel', 'touchmove']) addEventListener(t, () => { begun = true; }, { once: true, capture: true, passive: true });
+  sw.addEventListener('message', e => { old = e.data === 'copy'; });
+  sw.addEventListener('controllerchange', () => { if (old && !begun) location.reload(); });
+  sw.controller?.postMessage('copy?'); sw.register('sw.js').catch(() => {});
+}
 
 render();
-boot();
+start();

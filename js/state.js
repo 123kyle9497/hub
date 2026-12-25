@@ -16,13 +16,16 @@ export let S = load(KEY) || blank();
 let base = load(KEY + '-base');   // last copy this device got from (or saved to) the server
 
 const flag = (k, v) => { try { if (v === undefined) return localStorage.getItem(KEY + '-' + k); localStorage.setItem(KEY + '-' + k, v); } catch (e) {} };
-let dirty = flag('dirty') == '1', ready = false, timer = null, statusText = '', busy = null;
+let dirty = flag('dirty') == '1', ready = false, timer = null, statusText = '', busy = null, sentN = 0;
 export let onRemote = () => {};
 export const setOnRemote = f => (onRemote = f);
 
 export const isReady = () => ready;
-export const getStatus = () => statusText;
-export function status(t) { statusText = t; document.querySelectorAll('[data-sync]').forEach(x => { x.textContent = t; }); }
+export const unsaved = () => dirty;
+const late = new Set();   // what else hasn't reached the server yet
+export const getStatus = () => (late.size && statusText == 'Synced' ? 'Not synced yet, will retry' : statusText);
+export function status(t) { statusText = t; document.querySelectorAll('[data-sync]').forEach(x => { x.textContent = getStatus(); }); }
+export function waiting(what, on) { if (on != late.has(what)) { on ? late.add(what) : late.delete(what); status(statusText); } }
 const setDirty = v => { dirty = v; flag('dirty', v ? '1' : '0'); };
 const setBase = v => { base = clone(v); try { localStorage.setItem(KEY + '-base', JSON.stringify(base)); } catch (e) {} };
 export const store = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
@@ -83,7 +86,7 @@ export async function push() {
       const sent = clone(S);
       const { error } = await ctx.sb.from('hub_state').upsert({ user_id: ctx.user.id, data: sent, updated_at: new Date().toISOString() });
       if (error) throw error;
-      setBase(sent);
+      setBase(sent); sentN++;
       if (same(sent, S)) { setDirty(false); status('Synced'); } else { clearTimeout(timer); timer = setTimeout(push, 300); }
     } catch (e) { status('Not synced yet, will retry'); clearTimeout(timer); timer = setTimeout(push, 15000); }
   })();
@@ -92,8 +95,9 @@ export async function push() {
 
 export async function pull() {
   if (!ctx.sb || !ctx.user) return;
-  let R;
+  const at = sentN; let R;
   try { R = await fetchRemote(); } catch (e) { status('Offline, showing saved copy'); return; }
+  if (at != sentN) return pull();   // this device saved meanwhile, so that answer is already old
   if (R && (!base || (R._t || 0) !== (base._t || 0))) {
     if (!dirty || flag('pulled') != '1') S = clone(R);    // a device's very first sync always takes the server's copy
     else S = merge(base || undefined, S, R);

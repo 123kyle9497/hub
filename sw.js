@@ -1,5 +1,8 @@
-// Lets the app open without signal: network first, falling back to the last cached copy.
+// Lets the app open at once on any signal, or none: network first, but when the page isn't there within half a second, or one
+// of its files within two, it opens from the last copy instead, all of it: files of two versions don't work together.
+// A new version is fetched in the background either way (install, below), and main.js shows it when it's ready.
 const C = 'hub-v32', WEB = 'hub-web-1';
+let weak = 0, newer = false;   // weak: until then everything comes from the copy. newer: this page got a file the copy doesn't have
 const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest', './css/app.css',
   './fonts/figtree.woff2', './fonts/figtree-italic.woff2', './fonts/fraunces.woff2', './fonts/fraunces-italic.woff2',
   './js/main.js', './js/db.js', './js/state.js', './js/util.js', './js/dates.js', './js/icons.js',
@@ -26,8 +29,24 @@ self.addEventListener('fetch', e => {
     e.respondWith(caches.open(WEB).then(c => c.match(r).then(m => m || fetch(r).then(res => { if (res.ok) c.put(r, res.clone()); return res; }))));
     return;
   }
-  e.respondWith(fetch(r).then(res => {
-    if (res.ok) { const copy = res.clone(); caches.open(C).then(c => c.put(r, copy)); }
-    return res;
-  }).catch(() => caches.match(r).then(m => m || (r.mode === 'navigate' ? caches.match('./index.html') : Response.error()))));
+  e.respondWith(answer(r, u.origin === location.origin));
 });
+// a page asks whether it was opened from the copy
+self.addEventListener('message', e => { if (e.data === 'copy?' && Date.now() < weak) e.source.postMessage('copy'); });
+const tag = res => (res.headers.get('etag') || '').replace('W/', '');
+async function answer(r, ours) {
+  const page = r.mode === 'navigate', copy = await caches.match(r) || (page && await caches.match('./')) || null;
+  if (page) { weak = 0; newer = false; }
+  const stop = new AbortController(), fromCopy = () => { weak = Date.now() + 10000; stop.abort(); return copy; };
+  if (copy && Date.now() < weak) return fromCopy();
+  const net = page ? fetch(r) : fetch(r, { signal: stop.signal });
+  if (copy) {
+    const res = await Promise.race([net.catch(() => null), new Promise(f => setTimeout(f, page ? 500 : 2000))]);
+    if (!(res?.status < 500) && !newer || Date.now() < weak) return fromCopy();   // no answer, or the server is in trouble
+  }
+  try {
+    const res = await net;
+    if (res.ok) { if (copy && ours && tag(res) !== tag(copy)) newer = true; const c = res.clone(); caches.open(C).then(x => x.put(r, c)); }
+    return res;
+  } catch (e) { return copy || Response.error(); }
+}
