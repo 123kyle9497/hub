@@ -135,7 +135,7 @@ function drawAll(el, first) {
 const load = dayLoad;
 const loadBar = (l, of) => `<span class="loadb" aria-hidden="true">${l.map(x => `<i style="${x.k};flex:${x.n}"></i>`).join('')}${of ? `<i class="free" style="flex:${of}"></i>` : ''}</span>`;
 function top() {
-  const td = Dt.today(), wk = Dt.mondayOf(V.d), title = V.view == 'day' ? `<h1>${Dt.fmt(V.d, { weekday: 'long' })}, <span>${Dt.fmt(V.d, { month: wide() ? 'long' : 'short', day: 'numeric' })}</span></h1>` : V.view == 'week' ? `<h1>${rangeText(wk)}</h1>` : `<h1>${Dt.fmt(V.d.slice(0, 7) + '-01', { month: 'long' })} <span>${V.d.slice(0, 4)}</span></h1>`;
+  const td = Dt.today(), wk = Dt.mondayOf(V.d), title = V.view == 'day' ? `<h1>${Dt.fmt(V.d, { weekday: 'long' })}, <span>${Dt.fmt(V.d, { month: wide() ? 'long' : 'short', day: 'numeric' })}</span></h1>` : V.view == 'week' ? `<h1>${rangeText(wk)}</h1>` : `<h1>${Dt.fmt(V.d.slice(0, 7) + '-01', { month: wide() ? 'long' : 'short' })} <span>${V.d.slice(0, 4)}</span></h1>`;
   const days = V.view == 'day' ? [V.d] : V.view == 'week' ? Array.from({ length: 7 }, (_, i) => Dt.addDays(wk, i)) : null;
   const tot = days && days.reduce((n, d) => n + D.total(d), 0), left = V.view == 'day' ? So.countToPlan(V.d) : 0;
   const strip = V.view == 'day' ? `<div class="tick7" role="group" aria-label="This week">${Array.from({ length: 7 }, (_, i) => Dt.addDays(wk, i)).map(d => `<button data-day="${d}" class="${d == V.d ? 'on' : ''}${d == td ? ' today' : ''}" aria-label="${Dt.fmt(d, { weekday: 'long', month: 'long', day: 'numeric' })}"${d == V.d ? ' aria-current="date"' : ''}><small>${Dt.fmt(d, { weekday: 'narrow' })}</small><b>${+d.slice(8)}</b>${loadBar(load(d).slice(0, 4))}</button>`).join('')}</div>` : '';
@@ -220,7 +220,7 @@ function month() {
   const m = V.d.slice(0, 7), td = Dt.today(), start = Dt.mondayOf(m + '-01'), n = Math.ceil((D.daysBetween(start, Dt.addMonths(m, 1) + '-01')) / 7) * 7, days = Array.from({ length: n }, (_, i) => Dt.addDays(start, i));
   const sum = So.daySummary(days), room = n > 35 ? 3 : 4;
   // what happens every day, or every weekday, is only counted here, so a cell shows what sets its day apart
-  const same = o => o.rep && o.b.refs?.[0] != 'wd' && (o.b.rep.n || 1) == 1 && (o.b.rep.f == 'day' || (o.b.rep.f == 'week' && o.b.rep.days?.length > 4));
+  const same = o => o.rep && !D.isSlot(o.b.refs?.[0]) && (o.b.rep.n || 1) == 1 && (o.b.rep.f == 'day' || (o.b.rep.f == 'week' && o.b.rep.days?.length > 4));
   const cell = d => {
     const s = sum.get(d), all = D.on(d), same1 = all.filter(same), usual = same1.length, os = all.filter(o => !same(o)).sort((a, b) => !!a.b.rep - !!b.b.rep || a.at - b.at), once = s.left.filter(x => x.kind == 'once');
     const chips = [...s.flags.filter(f => f.tag != 'Class').map(f => `<span class="mc flag${f.done ? ' done' : ''}" style="${paint(f.sec, f.area)}">${ic('flag')}<b>${esc(f.title)}</b></span>`),
@@ -304,8 +304,8 @@ const selected = () => V.sel && D.byOccId(V.sel);
 // Change a block's time; a workout or a repeating block needs a little more than that
 async function retime(o, patch, scope = 'one') {
   // one day of a standing workout time that changes day takes that day's own workouts along
-  if (o.rep && scope == 'one' && patch.d && patch.d != o.d && o.b.refs?.includes('wd')) {
-    const ws = So.slotWorkouts(o.d); patch = { ...patch, refs: o.b.refs.flatMap(k => (k == 'wd' ? ws.map(w => 'wo:' + w.id) : [k])) };
+  if (o.rep && scope == 'one' && patch.d && patch.d != o.d && o.b.refs?.some(D.isSlot)) {
+    const of = k => (D.isSlot(k) ? So.slotWorkouts(o.d, k) : []), ws = o.b.refs.flatMap(of); patch = { ...patch, refs: o.b.refs.flatMap(k => (D.isSlot(k) ? of(k).map(w => 'wo:' + w.id) : [k])) };
     follow(D.editBlock(o, patch, 'one', 'Workout moved')); redraw();
     for (const w of ws) if (!await moveWorkout('wo:' + w.id, patch.d)) { D.undo(); return; }
     toast(`Moved to ${Dt.fmt(patch.d, { weekday: 'long' })}, here and in Workout.`); return;
@@ -332,7 +332,7 @@ function drop(x) {
   if (x.mode == 'move' && x.alt) { const n = { ...JSON.parse(JSON.stringify(o.b)), id: undefined }; for (const k of ['id', 'rep', 'skip', 'dn', 'ck', 'of', 'od', 'done']) delete n[k]; const b = D.addBlock({ ...n, d: x.d, at: x.at ?? o.at }, 'Block copied'); V.sel = b.id; redraw(); return; }
   if (x.d == o.d && (x.at ?? o.at) == o.at && x.len == o.len) return;
   if (x.mode == 'size' && o.b.refs?.length == 1) So.rememberLen(o.b.refs[0], x.len);
-  retime(o, { d: x.d, at: x.at ?? o.at, len: x.len });
+  retime(o, { d: x.d, at: x.at ?? o.at, ...(x.len != o.len && { len: x.len }) });
 }
 const stepDay = n => { const d = V.view == 'month' ? (m => (m == Dt.today().slice(0, 7) ? Dt.today() : m + '-01'))(Dt.addMonths(V.d.slice(0, 7), n)) : Dt.addDays(V.d, n * (V.view == 'week' ? 7 : 1)); V.mini = null; go(V.view, d); };
 function select(id) { V.draft = null; V.addTo = false; if (V.sel != id) V.scope = 'one'; V.sel = id; V.tray = false; redraw(); }
@@ -394,7 +394,7 @@ function clicks(e) {
   if (q('[data-later]')) { const from = Math.max(o.d == Dt.today() ? nowMins() : 0, o.at + 1), s = openTimes(o.d, o.len, null, o.id).filter(y => y >= from).sort((a, b) => a - b)[0]; if (s == null) toast('No other open time that day.'); else retime(o, { at: s }, V.scope); return; }
   if (q('[data-totoday]')) return moveSel(o, Dt.today());
   if (q('[data-tomorrow]')) return moveSel(o, Dt.addDays(o.d < Dt.today() ? Dt.today() : o.d, 1));
-  if (q('[data-dup]')) { const n = JSON.parse(JSON.stringify(o.b)); for (const k of ['id', 'rep', 'skip', 'dn', 'ck', 'of', 'od', 'done']) delete n[k]; const b = D.addBlock({ ...n, d: o.d, at: Math.min(1440 - o.len, o.at + o.len) }, 'Block copied'); return select(b.id); }
+  if (q('[data-dup]')) { const n = JSON.parse(JSON.stringify(o.b)); for (const k of ['id', 'rep', 'skip', 'dn', 'ck', 'of', 'od', 'done', 'fit']) delete n[k]; const b = D.addBlock({ ...n, d: o.d, len: o.len, at: Math.min(1440 - o.len, o.at + o.len) }, 'Block copied'); return select(b.id); }
   if (q('[data-del]')) return del(o);
 }
 function moveSel(o, d) { const at = openTimes(d, o.len, o.at)[0] ?? o.at; retime(o, { d, at }).then(() => { if (V.view == 'day') go('day', d, false, true); }); toast(`Moved to ${D.relShort(d)}.`); }
@@ -473,10 +473,10 @@ function menu(btn) {
   document.addEventListener('pointerdown', off, true); document.addEventListener('keydown', off, true);
   m.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (!b) return; m.remove(); document.removeEventListener('pointerdown', off, true); document.removeEventListener('keydown', off, true); I[+b.dataset.i][1](); });
   function copyDay() {
-    const f = sheet(`Copy ${Dt.fmt(d, { weekday: 'long' })}’s blocks`, `<p class="mut">All ${n} block${n == 1 ? '' : 's'}, as fresh ones. What’s already on the other days stays.</p><div class="fl">On these days<div class="wdays show">${Dt.DOW.map((x, i) => `<label><input type="checkbox" name="wd" value="${i}"${i == D.dow(d) ? ' checked' : ''}><span>${x[0]}</span><b class="vh">${x}</b></label>`).join('')}</div></div><div class="two"><label class="fl">From<input class="t" type="date" name="a" value="${Dt.addDays(d, 1)}" required></label><label class="fl">Through<input class="t" type="date" name="z" value="${Dt.addDays(d, 7)}" required></label></div>`, () => {
+    const f = sheet(`Copy ${Dt.fmt(d, { weekday: 'long' })}’s blocks`, `<p class="mut">All ${n} block${n == 1 ? '' : 's'}, as fresh ones. What’s already on the other days stays, and what repeats there anyway isn’t doubled.</p><div class="fl">On these days<div class="wdays show">${Dt.DOW.map((x, i) => `<label><input type="checkbox" name="wd" value="${i}"${i == D.dow(d) ? ' checked' : ''}><span>${x[0]}</span><b class="vh">${x}</b></label>`).join('')}</div></div><div class="two"><label class="fl">From<input class="t" type="date" name="a" value="${Dt.addDays(d, 1)}" required></label><label class="fl">Through<input class="t" type="date" name="z" value="${Dt.addDays(d, 7)}" required></label></div>`, () => {
       const w = [...f.querySelectorAll('[name=wd]:checked')].map(x => +x.value), out = []; for (let x = f.a.value; x <= f.z.value && out.length < 120; x = Dt.addDays(x, 1)) if (w.includes(D.dow(x)) && x != d) out.push(x);
       if (!out.length) { toast('Pick at least one weekday in those dates.'); return false; }
-      D.copyDay(d, out); toast(`Copied to ${out.length} day${out.length == 1 ? '' : 's'}.`, ['Undo', undo]);
+      const k = D.copyDay(d, out); toast(k ? `Copied to ${out.length} day${out.length == 1 ? '' : 's'}.` : 'Nothing to copy: all of it repeats and is already there.', k ? ['Undo', undo] : undefined);
     }, 'Copy');
   }
   function clearDay() { D.change('Day cleared', p => { for (const o of D.on(d)) { if (o.b.rep) (o.b.skip ||= {})[d] = 1; else p.blocks = p.blocks.filter(x => x.id != o.b.id); } }); close(); toast('Cleared. Repeating blocks are only skipped for this day.', ['Undo', undo]); }

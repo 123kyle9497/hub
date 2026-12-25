@@ -78,7 +78,7 @@ document.addEventListener('click', e => { const b = e.target.closest('button[dat
 export function usual(it) {
   const past = D.planned(it.key).filter(o => o.d <= Dt.today()).at(-1) || D.planned(it.key)[0]; if (past) return past.at;
   const n = new Date().getDay() % 6 == 0;
-  return { worship: 390, workout: 360, study: n ? 600 : 540, budget: 1140, journal: 1260, mine: 600 }[it.sec] ?? 600;
+  return { worship: 390, workout: it.w && So.isLate(it.w) ? 1080 : 360, study: n ? 600 : 540, budget: 1140, journal: 1260, mine: 600 }[it.sec] ?? 600;
 }
 // Open start times on a day for something `len` long, best guess first
 export function openTimes(d, len, want, skipId) {
@@ -229,7 +229,7 @@ export function checkBlock(o) {
     if (it.kind == 'going') { const a = v && So.afterSession(k); if (a) msgs.push({ msg: 'Session done.', act: a }); continue; }
     const more = it.kind == 'once' && D.planned(k).some(x => x.id != o.id && !x.done);
     if (more) { if (v) msgs.push({ msg: 'Done for now. There’s more of it planned.' }); continue; }
-    if (it.done != v && !(k.startsWith('bl:') && !v)) { if (o.d > Dt.today() && it.kind == 'daily') continue; const r = So.toggle(k, o.d); if (r && !(r.open && !v)) msgs.push(r); }
+    if (it.done != v && !(k.startsWith('bl:') && !v)) { if (o.d > Dt.today() && it.kind == 'daily' && !it.ws) continue; const r = So.toggle(k, o.d); if (r && !(r.open && !v)) msgs.push(r); }
   }
   if (msgs.length) finish(msgs.at(-1));
 }

@@ -3,11 +3,12 @@
 // kept twice and a change made anywhere shows up here.
 //
 // S.wp: { plans: [{ id, person, name, start, end, focus, notes, created, auto,       // auto = read from the calendar, not checked yet
-//                   goals: [{ id, kind, title, ex, target, reps, by, event, start, note, done, doneAt }],
+//                   goals: [{ id, kind, title, ex, target, reps, sets, added, of, by, event, start, note, done, doneAt }],
 //                   tracks: { key: { name, note, hide } } }],
 //         log:  [{ id, at, plan, key, date, how, say }],                              // changes made to the plan
 //         seen: { '<workout>:<exercise>': 1 } }                                       // misses already dealt with
-// A goal's kind: lift | reps | dist | time | pace | body | event | free
+// A goal's kind: lift | reps | dist | time | pace | body | event | free. sets = how many sets have to get there (missing = 1),
+// added = the weight is on top of your own, of = what it's called when that isn't the exercise (Long run)
 // An exercise whose numbers were changed keeps the ones it started with in item.plan0 = { sets | segs }.
 import * as state from './state.js';
 import { configured } from './db.js';
@@ -103,8 +104,9 @@ export function setTrack(p, key, patch) {
 // ---------- steps ----------
 const RK = c => (c ? 'segs' : 'sets');
 const val = (k, rows) => (rows?.length ? KIND[k].f(rows) : null);
-// a number left blank while logging counts as the planned one
-const filled = s => s.act.map((a, j) => { const p = s.plan[j] || {}; return { ...a, reps: a.reps ?? p.reps, weight: a.weight ?? p.weight, hold: a.hold ?? p.hold, bw: a.bw ?? p.bw, dist: a.dist ?? p.dist, time: a.time || p.time, pace: a.pace || p.pace, zone: a.zone || p.zone }; }).filter(a => a.done);
+const LIFTS = new Set(['weight', 'added']), REPS = new Set(['reps', 'bwreps']);
+// a number left blank while logging counts as the planned one; j is which set it was
+const filled = s => s.act.map((a, j) => { const p = s.plan[j] || {}; return { ...a, j, reps: a.reps ?? p.reps, weight: a.weight ?? p.weight, hold: a.hold ?? p.hold, bw: a.bw ?? p.bw, dist: a.dist ?? p.dist, time: a.time || p.time, pace: a.pace || p.pace, zone: a.zone || p.zone }; }).filter(a => a.done);
 // how far under the plan a session came, as a share of the planned work
 const work = r => (num(r.reps) || 0) * (num(r.weight) > 0 ? num(r.weight) : 1);
 function shortBy(rows, did, cardio) {
@@ -114,28 +116,34 @@ function shortBy(rows, did, cardio) {
 function step(s) {
   const key = RK(s.cardio), its = s.w.items.filter(i => i.ex == s.ex && !i.unplanned), rows = its.flatMap(i => i[key] || []);
   const did = s.status == 'done' ? filled(s) : null;
-  return { w: s.w, ex: s.ex, date: s.date, cardio: s.cardio, its, rows, orig: its.some(i => i.plan0) ? its.flatMap(i => (i.plan0 || i)[key] || []) : null, did,
+  return { w: s.w, ex: s.ex, date: s.date, wk: Dt.mondayOf(s.date), cardio: s.cardio, its, rows, orig: its.some(i => i.plan0) ? its.flatMap(i => (i.plan0 || i)[key] || []) : null, did,
     status: s.status, result: s.result, short: s.result == 'below' ? shortBy(rows, did, s.cardio) : 0 };
 }
 const has = (k, s) => val(k, s.rows) || (s.did && !s.rows.length && val(k, s.did));
 const vals = (k, l) => l.map(s => val(k, s.rows)?.v).filter(v => v != null);
 const flat = v => v.every(x => x == v[0]);
+const avg = l => (l.length ? sum(l) / l.length : null);
+const best = (l, f) => l.reduce((a, s) => (!a || f(s) > f(a) + 1e-9 ? s : a), null);
 const spread = rows => { const p = rows.map(r => String(r.pace || '').match(/(\d+):(\d\d)/)).filter(Boolean).map(m => +m[1] * 60 + +m[2]); return p.length > 1 ? Math.max(...p) - Math.min(...p) : 0; };
 const total = (rows, f) => sum((rows || []).map(f).filter(Boolean)) || 0;
+const textOf = (s, rows) => (s.cardio ? W.segsText(rows) : W.setsText(rows, s.w?.is_circuit));
+export const isMain = s => !s.easy && !s.taper;
 
 // The progressions inside one exercise: [kind, name, steps]
+const commonTitle = l => { const n = new Map(); for (const s of l) { const t = W.title(s.w); n.set(t, (n.get(t) || 0) + 1); } return [...n].sort((a, b) => b[1] - a[1])[0] || [null, 0]; };
 function lanesOf(e, l) {
   const rows = s => (s.rows.length ? s.rows : s.did || []), long = s => /\blong\b/i.test(W.title(s.w));
+  // an exercise that is only called Run or Ride goes by the name of the workout it mostly turns up in
+  const plain = /^(?:run|running|easy run|ride|riding|bike|biking|bike ride|cycling)$/i.test(e.name.trim()), named = (x, o) => { const [t, n] = commonTitle(x); return plain && n >= x.length * .6 ? t : o; };
   if (e.category == 'Run') {
     const by = { long: [], hard: [], fast: [], miles: [] };
     for (const s of l) { const r = rows(s), mi = total(r, x => num(x.dist)); by[long(s) ? 'long' : val('hard', r) ? 'hard' : val('fast', r) && spread(r) > 30 ? 'fast' : mi >= LONG ? 'long' : 'miles'].push(s); }
-    const plain = /^(run|running|easy run)$/i.test(e.name.trim()), named = (x, o) => (plain ? commonTitle(x) || o : e.name);
-    return [['miles', 'Long run', by.long, 'long'], ['hard', named(by.hard, 'Intervals'), by.hard], ['fast', named(by.fast, 'Tempo run'), by.fast], ['miles', by.long.length || by.fast.length || by.hard.length ? 'Easy runs' : e.name, by.miles]];
+    return [['miles', 'Long run', by.long, 'long'], ['hard', named(by.hard, plain ? 'Intervals' : e.name), by.hard], ['fast', named(by.fast, plain ? 'Tempo run' : e.name), by.fast], ['miles', by.long.length || by.fast.length || by.hard.length ? 'Easy runs' : e.name, by.miles]];
   }
   if (e.category == 'Bike') {
     const k = l.filter(s => has('time', s)).length >= l.filter(s => has('miles', s)).length ? 'time' : 'miles';
-    const far = l.filter(s => long(s) || total(rows(s), x => minutes(x.time)) >= LONG_RIDE);
-    return [[k, 'Long ride', far, 'long'], [k, e.name, l.filter(s => !far.includes(s))]];
+    const far = l.filter(s => long(s) || total(rows(s), x => minutes(x.time)) >= LONG_RIDE), rest = l.filter(s => !far.includes(s));
+    return [[k, 'Long ride', far, 'long'], [k, named(rest, e.name), rest]];
   }
   const added = l.filter(s => has('added', s)), bare = l.filter(s => !added.includes(s) && has('bwreps', s));
   if (added.length) return [['added', bare.length > 2 ? `${e.name}, weighted` : e.name, added], ['bwreps', `${e.name}, bodyweight`, bare]];
@@ -145,71 +153,140 @@ function lanesOf(e, l) {
   if (h.length > 1 && h.length >= r.length) return [['hold', e.name, h]];
   return [[w.length >= r.length ? 'weight' : 'reps', e.name, w.length >= r.length ? w : r]];
 }
-const commonTitle = l => { const n = new Map(); for (const s of l) { const t = W.title(s.w); n.set(t, (n.get(t) || 0) + 1); } return [...n].sort((a, b) => b[1] - a[1])[0]?.[0]; };
-// The same lift twice a week (a heavy day and a light day) is two progressions, not one that zigzags
-function byDay(l) {
-  const wk = new Set(l.map(s => Dt.mondayOf(s.date))).size; if (l.length < wk * 1.5 || wk < 3) return null;
-  for (const f of [s => W.title(s.w), s => Dt.fmt(s.date, { weekday: 'long' })]) {
-    const g = new Map(); for (const s of l) { const k = f(s); if (!g.has(k)) g.set(k, []); g.get(k).push(s); }
-    const big = [...g].filter(([, x]) => x.length >= Math.max(3, wk * .4));
-    if (big.length > 1 && big.length < 5 && big.reduce((n, [, x]) => n + x.length, 0) >= l.length * .85) return big;
+// The same exercise in different workouts can be several progressions: a heavy day and a light day, a morning and an
+// evening session. It is split by workout, or by weekday, where both turn up in the same weeks or where each climbs
+// steadily on its own but not together. Returns [[name, steps, by workout?]].
+function byDay(l, k) {
+  const wk = new Set(l.map(s => s.wk)).size; if (wk < 3) return null;
+  const rough = x => { const v = vals(k, x); return v.slice(1).reduce((n, y, i) => n + Math.abs(y - v[i]), 0); }, often = l.length >= wk * 1.5;
+  for (const [f, title] of [[s => W.title(s.w), true], [s => Dt.fmt(s.date, { weekday: 'long' }), false]]) {
+    const g = new Map(); for (const s of l) { const n = f(s); if (!g.has(n)) g.set(n, []); g.get(n).push(s); }
+    const big = [...g].filter(([, x]) => x.length >= Math.max(3, wk * (often ? .4 : .25))), n = big.reduce((a, [, x]) => a + x.length, 0);
+    if (big.length < 2 || big.length > 4 || n < l.length * .85) continue;
+    const weeks = big.map(([, x]) => new Set(x.map(s => s.wk))), both = [...weeks[0]].filter(d => weeks.slice(1).some(w => w.has(d))).length;
+    if (!often && both < 3 && !(rough(l) > 0 && big.reduce((a, [, x]) => a + rough(x), 0) < rough(l) * .5)) continue;
+    const rest = l.filter(s => !big.some(([, x]) => x.includes(s))), [t, c] = commonTitle(rest);
+    return [...big.map(([d, x]) => [d, x, title]), ...(rest.length ? [[title && c == rest.length ? t : 'other days', rest, title && c == rest.length]] : [])];
   }
   return null;
 }
 
-// Everything that progresses in a plan
+// Everything that progresses in a plan. The list also says which weeks are light ones (.light) and what the plan calls them (.word).
 export function tracks(plan, { all = false } = {}) {
-  const out = [], person = plan.person || 'me', map = sessions(person);
+  const lanes = [], person = plan.person || 'me', map = sessions(person), ws = workoutsIn(plan), said = new Set(ws.filter(w => LIGHT.test(w.notes || '') || w.items.some(i => LIGHT.test(i.note || ''))).map(w => Dt.mondayOf(w.date)));
   for (const [ex, l] of map) {
     const e = X.byId(ex); if (!e) continue;
     const mine = l.filter(s => s.date >= plan.start && s.date <= plan.end); if (!mine.length) continue;
+    const cardio = ['Run', 'Bike'].includes(e.category), old = lanesOf(e, l.filter(s => s.date < plan.start).map(step));
     for (const [k, name, st, sub = ''] of lanesOf(e, mine.map(step))) {
       if (!st.length) continue;
-      const days = byDay(st), mk = (steps, day2) => {
-        const key = [ex, k, sub, day2 ? day2.toLowerCase() : ''].join('|').replace(/\|+$/, '');
-        const t = build({ key, ex, e, k, sub, base: name, name: day2 ? `${name}, ${day2}` : name, steps }, plan, l.filter(s => s.date < plan.start));
-        if (t) out.push(t);
-      };
-      if (days) days.forEach(([d, x]) => mk(x, d)); else mk(st);
+      const before = old.find(x => x[0] == k && (x[3] || '') == sub)?.[2] || [];
+      const add = (steps, day, title) => { const t = prepare({ key: [ex, k, sub, day ? day.toLowerCase() : ''].join('|').replace(/\|+$/, ''), ex, e, k, sub, cardio, cat: e.category, base: name, name: !day ? name : cardio && title ? day : `${name}, ${day}`, steps, earlier: before }, plan, said); if (t) lanes.push(t); };
+      const days = byDay(st, k); if (days) days.forEach(([d, x, title]) => add(x, d, title)); else add(st);
     }
   }
-  const o = t => (t.steady ? 1000 : 0) + (t.e.category == 'Rehab' ? 500 : 0) + (pinRank(t.base) < 0 ? 100 : pinRank(t.base));
-  return out.filter(t => all || !t.hide).sort((a, b) => o(a) - o(b) || b.steps.length - a.steps.length);
+  const light = lightWeeks(said, lanes), word = ws.some(w => /catch-?up/i.test(w.notes || '') || w.items.some(i => /catch-?up/i.test(i.note || ''))) ? 'catch-up week' : 'easy week';
+  for (const t of lanes) { t.word = word; finish(t, light); }
+  const o = t => (t.steady ? 1000 : 0) + (t.cat == 'Rehab' ? 500 : 0) + (pinRank(t.base) < 0 ? 100 : pinRank(t.base));
+  return Object.assign(lanes.filter(t => all || !t.hide).sort((a, b) => o(a) - o(b) || b.steps.length - a.steps.length), { light, word });
 }
 export const track = (plan, key) => tracks(plan, { all: true }).find(t => t.key == key) || null;
 
-function build(t, plan, earlier) {
-  const K = KIND[t.k], set = plan.tracks?.[t.key] || {}, st = t.steps;
-  for (const s of st) { const p = val(t.k, s.rows), g = val(t.k, s.did), o = s.orig && val(t.k, s.orig); s.v = p?.v ?? null; s.l = p?.l; s.txt = p?.txt || textOf(s, s.rows); s.g = g?.v ?? null; s.gtxt = g?.txt || (s.did ? textOf(s, s.did) : ''); s.o = o && o.v != s.v ? o.v : null; }
-  t.steps = st.filter(s => s.v != null || s.g != null); if (!t.steps.length) return null;
-  t.name = set.name || t.name; t.note = set.note || ''; t.hide = !!set.hide; t.unit = K.unit; t.fmt = K.fmt; t.cat = t.e.category;
-  mark(t.steps);
-  const pv = t.steps.filter(s => s.v != null), hv = pv.filter(s => !s.easy && !s.taper), vs = pv.map(s => s.v);
-  t.inc = incOf(t.k, vs); const up = hv.slice(1).map((s, i) => s.v - hv[i].v).filter(d => d > 0).sort((a, b) => a - b);
-  t.typ = up.length ? up[up.length >> 1] : t.inc;
-  t.steady = pv.length < 3 || flat(vs);
-  t.start = hv[0] || pv[0] || null; t.peak = hv.reduce((a, s) => (!a || s.v > a.v ? s : a), null);
-  const did = t.steps.filter(s => s.status == 'done' && s.g != null), before = earlier.map(step).filter(s => s.did).map(s => ({ date: s.date, g: val(t.k, s.did)?.v })).filter(s => s.g != null);
-  t.done = did; t.last = did.at(-1) || null; t.best = did.reduce((a, s) => (!a || s.g > a.g ? s : a), null); t.before = before.at(-1) || null;
-  t.next = t.steps.find(s => s.status == 'planned') || null; t.changed = t.steps.some(s => s.o != null);
-  const a = t.start?.v, z = t.peak?.v;
-  t.pct = z > a ? Math.max(0, Math.min(1, ((t.best?.g ?? a) - a) / (z - a))) : did.length / t.steps.length;
-  t.count = [t.steps.filter(s => s.status == 'done').length, t.steps.length];
-  t.trouble = t.steady ? null : trouble(t); t.ahead = t.steady ? null : ahead(t);
+// The sets behind a progression's number, and the reps in them
+const repsOf = (k, rows) => { const w = LIFTS.has(k) ? val(k, rows)?.v : null; return (rows || []).filter(r => (w != null ? num(r.weight) == w : k != 'bwreps' || (r.bw && !(num(r.weight) > 0)))).map(r => num(r.reps)).filter(r => r > 0); };
+const repsSay = l => (flat(l) ? `${l[0]}` : l.length <= 4 ? l.join(', ') : `${Math.min(...l)}–${Math.max(...l)}`);
+// How far along a set of numbers is, as one number. Weight counts first and reps fill the space up to the next weight,
+// so 8 at 100 comes after 7 at 100 and before 6 at 110. Reps without weight are the average of the sets.
+function ladder(k, st) {
+  if (REPS.has(k)) return rows => avg(repsOf(k, rows));
+  if (!LIFTS.has(k)) return rows => val(k, rows)?.v ?? null;
+  const by = new Map();
+  for (const s of st) if (s.v != null && isMain(s)) { const r = avg(repsOf(k, s.rows)); if (r == null) continue; const x = by.get(s.v) || [r, r]; by.set(s.v, [Math.min(x[0], r), Math.max(x[1], r)]); }
+  const lv = [...by].sort((a, b) => a[0] - b[0]), gaps = lv.slice(1).map((x, i) => x[0] - lv[i][0]).sort((a, b) => a - b), usual = gaps[gaps.length >> 1] || 5;
+  return rows => {
+    const v = val(k, rows)?.v ?? null, r = avg(repsOf(k, rows)); if (v == null || r == null || !lv.length) return v;
+    const [lo, hi] = lv[Math.max(0, lv.findLastIndex(x => x[0] <= v))][1], up = lv.find(x => x[0] > v), gap = up ? Math.min(up[0] - v, usual * 2) : usual;
+    return v + gap * Math.max(-.9, Math.min(.9, (r - lo) / (hi - lo + 1)));
+  };
+}
+// Sets that come first and stay the same while the working weight climbs are a warm-up: how many there are
+function warmUp(t) {
+  const l = t.steps.filter(s => s.v != null && s.rows.length > 1), n = new Map(); if (!LIFTS.has(t.k) || flat(l.map(s => s.v))) return 0;
+  for (const s of l) { const i = s.rows.findIndex(r => num(r.weight) == s.v); if (i > 0) { const k = s.rows.slice(0, i).map(r => num(r.weight)).join(); n.set(k, (n.get(k) || 0) + 1); } }
+  const [k, c] = [...n].sort((a, b) => b[1] - a[1])[0] || ['', 0]; return c >= Math.max(3, l.length * .6) ? k.split(',').length : 0;
+}
+const working = (t, rows) => { const v = t.warm && val(t.k, rows)?.v; return t.warm ? rows.filter((r, i) => (r.j ?? i) >= t.warm || !(num(r.weight) < v)) : rows; };
+// the working sets in words, whatever else is in the workout: "2 × 6 @ 100"
+export const setsSay = (t, s, rows) => val(t.k, rows)?.txt || textOf(s, working(t, rows));
+// A progression's number in words: "100 lb × 6", "+10 lb × 5", "12 reps", "1h 30m"
+function told(t, rows) { const v = val(t.k, rows)?.v, r = repsOf(t.k, rows); return v == null ? '' : LIFTS.has(t.k) ? t.fmt(v) + (t.dbl && r.length ? ` × ${repsSay(r)}` : '') : REPS.has(t.k) && !flat(r) ? `${repsSay(r)} reps` : t.fmt(v); }
+
+function prepare(t, plan, said) {
+  const set = plan.tracks?.[t.key] || {}, K = KIND[t.k];
+  for (const s of t.steps) { const p = val(t.k, s.rows), g = val(t.k, s.did); s.v = s.q = p?.v ?? null; s.l = p?.l; s.g = g?.v ?? null; }
+  t.steps = t.steps.filter(s => s.v != null || s.g != null); if (!t.steps.length) return null;
+  t.name = set.name || t.name; t.note = set.note || ''; t.hide = !!set.hide; t.unit = K.unit; t.fmt = K.fmt; t.warm = warmUp(t);
+  mark(t.steps, said); t.q = ladder(t.k, t.steps); for (const s of t.steps) s.q = t.q(s.rows);
+  mark(t.steps, said); t.wave = wave(t, said);
   return t;
 }
-const textOf = (s, rows) => (s.cardio ? W.segsText(rows) : W.setsText(rows, s.w.is_circuit));
-// An easy week drops and comes back within a few steps; a taper drops and stays down
-function mark(st) {
-  const vs = st.map(s => s.v); let top = 0;
-  st.forEach((s, i) => {
-    s.easy = s.taper = false; if (s.v == null) return;
-    if (top && s.v < top * .94) {
-      if (vs.slice(i + 1, i + 4).some(v => v != null && v >= top * .97)) s.easy = true;
-      else if (i > st.length * .5 && !vs.slice(i + 1).some(v => v != null && v >= top * .97)) s.taper = true;
+// The same few numbers over and over isn't a climb: reps that keep starting again (10, 12, 15, 10, 12, 15), or two sizes
+// of the same session taking turns
+function wave(t, light) {
+  const l = t.steps.filter(s => s.q != null && !light.has(s.wk)), q = l.map(s => s.q), top = max(q), lo = q[0] + (top - q[0]) / 3; if (l.length < 4) return false;
+  if (l.filter(s => s.easy).length > l.length / 3 && max(q.slice(0, Math.ceil(q.length / 2))) >= top * .97) return true;
+  if (!REPS.has(t.k)) return false;
+  let been = 0, below = 0, low = false; for (const v of q) { if (v >= top * .97) { if (been && below > 1 && low) return true; been++; below = 0; low = false; } else { below++; low ||= v <= lo; } } return false;
+}
+// The weeks that are meant to be light: the ones the notes call that, and the ones where most lifts drop and come back
+const LIGHT = /\b(?:catch-?up|de-?load|recovery|easy|light|rest|race) week\b|\bweek after the race\b|\bin after the race\b/i, EASY = /(?:^|[.;]\s*)(?:easy|light|de-?load)\s*(?:$|[.,;])/i;
+const noteEasy = s => !s.cardio && s.its.some(i => EASY.test(i.note || ''));
+function lightWeeks(said, lanes) {
+  const out = new Set(said), n = new Map(), climbs = lanes.filter(t => !t.wave && !flat(t.steps.map(s => s.q))), lifts = climbs.filter(t => !t.cardio);
+  for (const t of lifts.length > 1 ? lifts : climbs) for (const s of t.steps) if (s.v != null) { const c = n.get(s.wk) || [0, 0]; if (s.easy) c[0]++; c[1]++; n.set(s.wk, c); }
+  for (const [k, [e, all]] of n) if (e > 1 && e >= all * .5) out.add(k);
+  return out;
+}
+// What each step is: an easy one drops and comes back (or falls in a light week), a taper drops and stays down.
+// After a race or a break a progression can start over lower: that's a second climb, with a top of its own.
+function mark(st, light) {
+  const on = st.filter(s => s.q != null), low = s => light?.has(s.wk) || (light && noteEasy(s)); let top = null, n = 0;
+  for (const s of st) { s.easy = s.taper = false; s.climb = null; }
+  on.forEach((s, i) => {
+    const rest = on.slice(i + 1), q = s.q; s.climb = n;
+    if (top == null) { const nx = rest.find(x => !low(x)); if (low(s) && nx && q < nx.q * (s.cardio ? .8 : 1)) s.easy = true; else top = q; return; }
+    if (low(s) && q < top) { s.easy = true; return; }
+    if (q < top * .94) {
+      if (rest.filter(x => !low(x)).slice(0, 3).some(x => x.q >= top * .97)) { s.easy = true; return; }
+      let up = 0, m = q; for (const x of rest) if (x.q > m) { up++; m = x.q; }
+      if (up > 1) { s.climb = ++n; top = q; return; }
+      if (i > on.length * .5 && !rest.some(x => x.q >= top * .97)) { s.taper = true; return; }
     }
-    if (!s.easy && !s.taper) top = Math.max(top, s.v);
+    top = Math.max(top, q);
   });
+  let c = 0; for (const s of st) s.climb = c = s.climb ?? c;
+}
+function finish(t, light) {
+  mark(t.steps, light); t.wave = wave(t, light);
+  const st = t.steps, pv = st.filter(s => s.v != null), on = pv.filter(isMain), reps = on.map(s => avg(repsOf(t.k, s.rows))).filter(r => r != null), up = on.slice(1).map((s, i) => (s.climb == on[i].climb ? s.v - on[i].v : 0)).filter(d => d > 0).sort((a, b) => a - b);
+  t.dbl = LIFTS.has(t.k) && reps.length > 1 && !flat(reps); t.tell = rows => told(t, rows);
+  for (const s of st) {
+    s.gq = s.did ? t.q(s.did) : null; s.txt = setsSay(t, s, s.rows); s.gtxt = s.did ? setsSay(t, s, s.did) : ''; s.say = t.tell(s.rows); s.gsay = s.did ? t.tell(s.did) : '';
+    const o = s.orig && JSON.stringify(s.orig) != JSON.stringify(s.rows); s.oq = o ? t.q(s.orig) : null; s.otxt = o ? setsSay(t, s, s.orig) : '';
+  }
+  t.inc = incOf(t.k, pv.map(s => s.v)); t.typ = up.length ? up[up.length >> 1] : t.inc;
+  const qs = on.map(s => s.q), same = max(qs) - Math.min(...qs);
+  t.steady = pv.length < 3 || t.wave || !(same > ({ time: 5, hard: 1 }[t.k] || 0));
+  t.done = st.filter(s => s.status == 'done' && s.g != null); t.last = t.done.at(-1) || null; t.now = t.done.filter(s => !s.easy).at(-1) || t.last;
+  const old = t.earlier.filter(s => s.did && val(t.k, s.did)).at(-1); t.before = old ? { date: old.date, g: val(t.k, old.did).v, gq: t.q(old.did), gsay: t.tell(old.did) } : null; delete t.earlier;
+  t.next = st.find(s => s.status == 'planned') || null; t.changed = st.some(s => s.otxt);
+  // the climb you're on: the one the next step belongs to
+  const c = (on.find(s => s.status == 'planned') || on.at(-1))?.climb ?? 0, l = on.filter(s => s.climb == c), q = s => s.q;
+  t.start = l[0] || pv[0] || null; t.peak = best(l, q); t.top = best(on, q); t.close = best(on.filter(s => s.climb == on.at(-1).climb), q); t.first = on[0] || pv[0] || null;
+  const a = t.start?.q, z = t.peak?.q, got = max(t.done.filter(s => s.climb == c).map(s => s.gq));
+  t.pct = z > a ? Math.max(0, Math.min(1, ((got ?? a) - a) / (z - a))) : t.done.length / st.length;
+  t.count = [st.filter(s => s.status == 'done').length, st.length];
+  t.trouble = t.steady ? null : trouble(t); t.ahead = t.steady ? null : ahead(t);
 }
 const every = (vs, n) => vs.every(v => Math.abs(v / n - Math.round(v / n)) < 1e-6);
 function incOf(k, vs) {
@@ -244,15 +321,15 @@ const likeTime = (m, was) => {
   return h ? `${h}${H}${x ? ` ${x}${M}` : ''}` : `${x}${M}`;
 };
 const longest = (rows, f) => rows.reduce((a, r) => ((f(r) || 0) > (f(a) || 0) ? r : a), rows[0]);
-// the same sets, with the progression's number set to v
+// the same sets, with the progression's number set to v (a warm-up stays as it is)
 export function toValue(rows, t, v) {
   const r = clone(rows), was = val(t.k, rows)?.v; if (was == null || was == v) return r;
   const R = x => +(Math.round(x / t.inc) * t.inc).toFixed(2), d = v - was;
-  if (t.k == 'weight' || t.k == 'added') for (const s of r) {
-    const w = num(s.weight); if (!(w > 0)) continue;
+  if (LIFTS.has(t.k)) r.forEach((s, i) => {
+    const w = num(s.weight); if (!(w > 0) || (i < (t.warm || 0) && w < was)) return;
     const x = w == was ? v : Math.max(t.inc, R(w * v / was)), m = num(s.wmax); s.weight = x > 0 ? x : null; s.wmax = m && x > 0 ? x + (m - w) : null;
-  }
-  else if (t.k == 'reps' || t.k == 'bwreps') for (const s of r) { if (num(s.reps)) s.reps = Math.max(1, num(s.reps) + d); if (num(s.rmax)) s.rmax = Math.max(1, num(s.rmax) + d); }
+  });
+  else if (REPS.has(t.k)) for (const s of r) { if (num(s.reps)) s.reps = Math.max(1, num(s.reps) + d); if (num(s.rmax)) s.rmax = Math.max(1, num(s.rmax) + d); }
   else if (t.k == 'hold') for (const s of r) { if (num(s.hold)) s.hold = Math.max(5, num(s.hold) + d); }
   else if (t.k == 'miles') { const s = longest(r, x => num(x.dist)); if (num(s.dist)) { const x = Math.max(.25, num(s.dist) + d); if (num(s.dmax)) s.dmax = +(num(s.dmax) + d).toFixed(2); s.dist = +x.toFixed(2); if (s.time && !s.pace) s.time = ''; } }
   else if (t.k == 'fast') { const b = val('fast', rows).best, q = r.filter(s => { const m = String(s.pace || '').match(/(\d+):(\d\d)/); return m && num(s.dist) && +m[1] * 60 + +m[2] <= b + 30; }); q.forEach(s => { s.dist = +(num(s.dist) + d / q.length).toFixed(2); }); }
@@ -261,92 +338,114 @@ export function toValue(rows, t, v) {
   return r;
 }
 const splitLike = (s, rows) => { let i = 0; return s.its.map((it, n) => { const k = (it[RK(s.cardio)] || []).length; const part = n == s.its.length - 1 ? rows.slice(i) : rows.slice(i, i + k); i += k; return part; }); };
-// what a changed step would become: { v, rows, items: rows for each entry }
-const asValue = (t, s, v) => { const rows = toValue(s.rows, t, v); return { v: val(t.k, rows)?.v ?? v, rows, items: splitLike(s, rows) }; };
-const asStep = (t, s, src) => (s.its.length == src.its.length ? { v: src.v, rows: clone(src.rows), items: src.its.map(i => clone(i[RK(s.cardio)] || [])) } : asValue(t, s, src.v));
-export const asRows = (t, s, rows) => ({ v: val(t.k, rows)?.v ?? s.v, rows, items: splitLike(s, rows) });
+// what a changed step would become: { v, q, say, rows, items: rows for each entry }
+export const asRows = (t, s, rows, items) => ({ v: val(t.k, rows)?.v ?? s.v, q: t.q(rows) ?? s.q, say: t.tell(rows), rows, items: items || splitLike(s, rows) });
+const asValue = (t, s, v) => asRows(t, s, toValue(s.rows, t, v));
+const asStep = (t, s, src) => (s.its.length == src.its.length ? asRows(t, s, clone(src.rows), src.its.map(i => clone(i[RK(s.cardio)] || []))) : asValue(t, s, src.v));
 
-// "15 of 20 reps at 140 lb", "6 of 8 mi"
+// "10 of 12 reps at 140 lb", "6 of 8 mi"
 export function fell(t, s) {
   const n = l => sum((l || []).map(r => num(r.reps)).filter(Boolean)) || 0, d = l => sum((l || []).map(r => num(r.dist)).filter(Boolean)) || 0;
   if (s.cardio && d(s.rows)) return `${+d(s.did).toFixed(2)} of ${+d(s.rows).toFixed(2)} mi`;
-  if (!s.cardio && n(s.rows) && (s.g == s.v || !(s.g > 0))) return `${n(s.did)} of ${n(s.rows)} reps${t.k == 'weight' || t.k == 'added' ? ` at ${t.fmt(s.v)}` : ''}`;
+  if (!s.cardio && n(s.rows) && (s.g == s.v || !(s.g > 0))) return `${n(working(t, s.did))} of ${n(working(t, s.rows))} reps${LIFTS.has(t.k) ? ` at ${t.fmt(s.v)}` : ''}`;
   return `${s.gtxt} against ${s.txt}`;
 }
 
 // ---------- suggestions ----------
 // What to do about the plan from here. Options come best first; `need` says whether anything has to change at all.
+// One missed lift goes in the next light day and the rest carries on; two or more restart the block they were in; a missed
+// run, ride or interval day is simply skipped, unless the next one would be a big jump.
 //   missed: the steps that weren't done (or came up short), after: the date the change starts after,
 //   to: a number the step on `after` was just set to by hand
 export function advise(t, { missed = t.trouble || [], after = null, to = null, at = null } = {}) {
   const td = Dt.today(), F = t.steps.filter(s => s.status == 'planned' && s.v != null && s.date >= td && (!after || s.date > after) && !missed.includes(s) && s != at);
-  const heavy = F.filter(s => !s.easy && !s.taper), top = max(heavy.map(s => s.v)), peakAt = heavy.reduce((a, s, i) => (s.v == top ? i : a), -1), A = heavy.slice(0, peakAt + 1), peak = A.at(-1);
-  const good = t.steps.filter(s => s.status == 'done' && s.g != null && !missed.includes(s) && (!missed[0] || s.date < missed[0].date)).at(-1), lastV = to ?? good?.g ?? t.before?.g ?? null;
-  const M = missed.filter(s => !s.easy && !s.taper), out = { t, need: false, why: '', next: F[0] || null, options: [], missed, peak };
+  // H: the real steps of this climb still ahead. A: up to the first time it tops out. all: up to the last time.
+  const H = F.filter(s => isMain(s) && s.climb == F.find(isMain).climb), top = max(H.map(s => s.q)), tops = s => s.q >= top - 1e-9, A = H.slice(0, H.findIndex(tops) + 1), all = H.slice(0, H.findLastIndex(tops) + 1), peak = A.at(-1) || null;
+  const before = t.steps.filter(s => s.status == 'done' && s.g != null && !missed.includes(s) && (!missed[0] || s.date < missed[0].date)), good = before.filter(s => !s.easy).at(-1) || before.at(-1), lastV = to ?? good?.g ?? t.before?.g ?? null;
+  const held = s => s.easy && s.orig && t.q(s.orig) < s.q - 1e-9;   // a light day already given to something missed
+  const M = missed.filter(s => isMain(s) || held(s)), out = { t, need: false, why: '', next: F[0] || null, options: [], missed, peak };
   const opt = (id, name, ch, say) => {
-    const set = new Map([...ch].filter(([s, n]) => JSON.stringify(n.rows) != JSON.stringify(s.rows))), v = s => set.get(s)?.v ?? s.v;
-    const best = heavy.reduce((a, s) => (!a || v(s) > v(a) ? s : a), null);
-    const o = { id, name, set, end: best && { v: v(best), date: best.date }, was: peak && { v: top, date: heavy.find(s => s.v == top).date } };
+    const set = new Map([...ch].filter(([s, n]) => JSON.stringify(n.rows) != JSON.stringify(s.rows))), b = best(H, s => set.get(s)?.q ?? s.q), x = b && (set.get(b) || b);
+    const o = { id, name, set, end: b && { v: x.v, q: x.q, say: x.say, date: b.date }, was: peak && { v: peak.v, q: peak.q, say: peak.say, date: peak.date } };
     o.say = say(o); o.first = F.find(s => set.has(s)); out.options.push(o); return o;
   };
-  const reach = o => !o.end ? '' : o.end.v == o.was.v ? (o.end.date == o.was.date ? `Still reaches ${t.fmt(o.end.v)} on ${short(o.end.date)}.` : `Reaches ${t.fmt(o.end.v)} on ${short(o.end.date)}, not ${short(o.was.date)}.`) : `Reaches ${t.fmt(o.end.v)} instead of ${t.fmt(o.was.v)}.`;
+  const reach = o => (!o.end ? '' : Math.abs(o.end.q - o.was.q) < 1e-6 ? (o.end.date == o.was.date ? `Still reaches ${o.end.say} on ${short(o.end.date)}.` : `Reaches ${o.end.say} on ${short(o.end.date)}, not ${short(o.was.date)}.`) : `Reaches ${o.end.say} instead of ${o.was.say}.`);
   // keep the easy weeks where they are, at the same share of the weight around them
-  const withEasy = set => { let prev = null; for (const s of F) { if (s.taper) continue; if (!s.easy) { if (A.includes(s)) prev = s; continue; } if (peak && s.date > peak.date) break; if (prev && set.has(prev)) { const v = rd(t, s.v * set.get(prev).v / prev.v); if (v < s.v) set.set(s, asValue(t, s, v)); } } return set; };
-  const shiftBy = l => { const src = [...l, ...A], set = new Map(); A.forEach((s, i) => set.set(s, asStep(t, s, src[i]))); return withEasy(set); };
+  const withEasy = set => { let prev = null; for (const s of F) { if (s.taper) continue; if (!s.easy) { if (all.includes(s)) prev = s; continue; } if (peak && s.date > peak.date) break; if (prev && set.has(prev) && !held(s)) { const v = rd(t, s.v * set.get(prev).v / prev.v); if (v < s.v) set.set(s, asValue(t, s, v)); } } return set; };
+  const shiftBy = l => { const src = [...l, ...all], set = new Map(); all.forEach((s, i) => set.set(s, asStep(t, s, src[i]))); return withEasy(set); };
   const climb = (from, viaCap) => {   // from a lower number back up to the plan: evenly by the peak, or by normal steps until it meets it
     const set = new Map(), n = A.length; let prev = null;
     for (let i = 0; i < n; i++) { const s = A[i]; let v = viaCap ? Math.min(s.v, i ? prev + viaCap : from) : i == n - 1 ? s.v : rd(t, s.v * (from / A[0].v + (1 - from / A[0].v) * (n > 1 ? i / (n - 1) : 1))); if (prev != null && !viaCap && v < prev && s.v >= A[i - 1].v) v = prev; set.set(s, asValue(t, s, v)); prev = v; }
     return withEasy(set);
   };
   const steepest = set => { let m = 0; A.forEach((s, i) => { if (i) m = Math.max(m, (set.get(s)?.v ?? s.v) - (set.get(A[i - 1])?.v ?? A[i - 1].v) - Math.max(0, s.v - A[i - 1].v - t.typ)); }); return m; };
-  const cap = Math.max(t.inc, rd(t, t.typ * 1.5) || t.inc), jump = A[0] && lastV != null ? A[0].v - lastV : 0, gap = good && F[0] ? daysBetween(good.date, F[0].date) : 0;
+  const cap = Math.max(t.inc, rd(t, t.typ * 1.5) || t.inc), jump = A[0] && lastV != null ? A[0].v - lastV : 0, gap = good && F[0] ? daysBetween(good.date, F[0].date) : 0, less = d => t.fmt(d).replace(/^\+/, '');
   const keep = say => opt('keep', 'Leave the plan as it is', [], () => say);
-  const nextSay = A[0] ? `Next up is ${A[0].txt} on ${day(A[0].date)}${jump > 0 ? `, ${t.fmt(jump).replace(/^\+/, '')} more than you last did` : ''}.` : 'There’s nothing more of this in the plan.';
+  const nextSay = A[0] ? `Next up is ${A[0].txt} on ${day(A[0].date)}${jump > 0 ? `, ${less(jump)} more than you last did` : ''}.` : 'There’s nothing more of this in the plan.';
   if (!F.length) { out.why = 'That was the last one in this plan.'; keep('There’s nothing left to change.'); return out; }
 
   if (to != null) {   // changed by hand
     const s = at, d = to - s.v; out.at = [s, asValue(t, s, to)]; out.why = `${day(s.date)} goes from ${t.fmt(s.v)} to ${t.fmt(to)}.`;
-    if (!d || !A.length || s.easy || s.taper) { keep(nextSay); return out; }
+    if (!d || !A.length || !isMain(s)) { keep(nextSay); return out; }
+    const all2 = v => new Map(H.map(x => [x, asValue(t, x, Math.max(t.inc, rd(t, x.v + v)))]));
     if (d < 0) {
       out.need = jump > limit(t, to);
-      const c = climb(Math.min(A[0].v, rd(t, to + t.typ)), 0), ok = A.length >= 3 && steepest(c) <= t.typ * 2;
-      const O = [ok && ['catch', 'Work back up to the plan', c, o => `From ${t.fmt(o.set.get(A[0])?.v ?? A[0].v)} on ${short(A[0].date)}, a little more each time. ${reach(o)}`],
+      const c = climb(Math.min(A[0].v, rd(t, to + t.typ)), 0), ok = !t.dbl && A.length >= 3 && steepest(c) <= t.typ * 2;
+      const O = [ok && ['catch', 'Work back up to the plan', c, o => `From ${o.set.get(A[0])?.say ?? A[0].say} on ${short(A[0].date)}, a little more each time. ${reach(o)}`],
         ['shift', 'Do this step next time instead', shiftBy([s]), o => `${s.txt} moves to ${day(A[0].date)} and the rest follows. ${reach(o)}`],
-        ['lower', `Take the rest down ${t.fmt(-d).replace(/^\+/, '')} too`, new Map(heavy.map(x => [x, asValue(t, x, Math.max(t.inc, rd(t, x.v + d)))])), reach]].filter(Boolean);
+        ['lower', `Take the rest down ${less(-d)} too`, all2(d), reach]].filter(Boolean);
       if (!out.need) keep(nextSay); O.forEach(x => opt(...x)); if (out.need) keep(nextSay);
     } else {
-      out.need = A[0].v <= to;
-      const raise = ['raise', `Take the rest up ${t.fmt(d).replace(/^\+/, '')} too`, new Map(heavy.map(x => [x, asValue(t, x, rd(t, x.v + d))])), reach];
-      if (out.need) opt(...raise); keep(A[0].v <= to ? `Next up is ${A[0].txt} on ${day(A[0].date)}, which isn’t more than this.` : nextSay); if (!out.need) opt(...raise);
+      out.need = A[0].v <= to && !t.dbl;
+      const raise = ['raise', `Take the rest up ${less(d)} too`, all2(d), reach];
+      if (out.need) opt(...raise); keep(A[0].v <= to ? `Next up is ${A[0].txt} on ${day(A[0].date)}, which isn’t ${A[0].v < to ? 'as heavy as' : 'more than'} this.` : nextSay); if (!out.need) opt(...raise);
     }
     return out;
   }
 
   const lost = missed.at(-1), under = missed.filter(s => s.status == 'done');
-  if (!M.length || !A.length) { out.why = M.length ? 'The peak is already behind you.' : 'It was an easy day, so nothing is lost.'; keep(nextSay); return out; }
-  const slight = M.length == 1 && lost.status == 'done' && lost.short < .08;
-  out.need = !slight && (under.length ? true : jump > limit(t, lastV ?? A[0].v) || lastV == null);
-  out.why = slight ? `Only just short on ${day(lost.date)}: ${fell(t, lost)}.` : M.length > 1 ? `${M.length} in a row off the plan since ${day(M[0].date)}.` : lost.status == 'done' ? `Came up short on ${day(lost.date)}: ${fell(t, lost)}.` : `${lost.txt} on ${day(lost.date)} ${lost.date >= td ? 'is skipped' : 'wasn’t done'}.`;
-  const repeat = () => opt('shift', 'Pick up where you left off', shiftBy(M), o => `${M.length > 1 ? `Start with ${M[0].txt}` : `Do ${M[0].txt}`} on ${day(A[0].date)}, then carry on from there. ${reach(o)}`);
-  const swap = () => { if (M.length == 1 && lost.status != 'done' && F[0]?.easy) opt('swap', 'Use the easy week', new Map([[F[0], asStep(t, F[0], M[0])]]), () => `You’ve had the rest already, so do ${M[0].txt} on ${day(F[0].date)} in place of the easy day. Nothing else changes.`); };
-  const catchUp = () => { if (A.length < 4) return; const c = climb(Math.min(A[0].v, M[0].v), 0); if (steepest(c) <= t.typ * 2 + 1e-6) opt('catch', 'Catch up', c, o => `Start again at ${t.fmt(c.get(A[0]).v)} and climb a little faster. ${reach(o)}`); };
-  const ease = () => {
-    const from = t.last?.g ?? lastV; if (from == null || !(M.length > 1 || gap >= 14)) return;
-    const s0 = Math.min(A[0].v, Math.max(t.inc, rd(t, from * (gap >= 28 ? .8 : .9)))); if (s0 >= A[0].v) return;
-    opt('ease', 'Step back and rebuild', climb(s0, cap), o => { const back = A.find(s => !o.set.has(s)); return `Restart at ${t.fmt(s0)}, then add up to ${t.fmt(cap).replace(/^\+/, '')} at a time${back ? ` until you’re back on the plan on ${short(back.date)}` : ''}. ${reach(o)}`; });
+  if (!M.length || !all.length) { out.why = M.length ? 'The peak is already behind you.' : 'It was an easy day, so nothing is lost.'; keep(nextSay); return out; }
+  const one = M.length == 1, slight = one && lost.status == 'done' && lost.short < .08, blocks = t.steps.some(s => s.easy);
+  // the light day that can take one missed lift: the next one, if it's near and still free
+  const spare = !one ? null : t.cardio ? (F[0].easy && !held(F[0]) ? F[0] : null) : F.find(s => s.easy && !held(s) && daysBetween(lost.date, s.date) <= 42) || null;
+  const jumpy = t.cardio ? lastV != null && jump > (one ? Math.max(limit(t, lastV), lastV * .35) : limit(t, lastV)) : lastV == null || jump > limit(t, lastV);
+  out.need = !slight && (t.cardio ? jumpy : !!spare || !one || under.length > 0 || jumpy);
+  out.why = slight ? `Only just short on ${day(lost.date)}: ${fell(t, lost)}.` : !one ? `${M.length} in a row off the plan since ${day(M[0].date)}.` : lost.status == 'done' ? `Came up short on ${day(lost.date)}: ${fell(t, lost)}.` : `${lost.txt} on ${day(lost.date)} ${lost.date >= td ? 'is skipped' : 'wasn’t done'}.`;
+  const swap = () => {
+    if (!spare) return; const m = M[0], on = all[0];
+    opt('swap', t.cardio ? 'Do it next time' : t.word == 'easy week' ? 'Use the easy week' : `Do it in the ${t.word}`, new Map([[spare, asStep(t, spare, m)]]),
+      () => (spare == F[0] && lost.status != 'done' ? `You’ve had the rest already, so do ${m.txt} on ${day(spare.date)} in place of the light day. Nothing else changes.` : spare == F[0] ? `Do ${m.txt} again on ${day(spare.date)} in place of the light day. Nothing else changes.` : `Carry on with ${on.txt} on ${day(on.date)}, then do ${m.txt} on ${day(spare.date)} in place of the light day.`));
   };
-  if (!out.need) { keep(nextSay); repeat(); return out; }
-  if (M.length > 1 || gap >= 21) { ease(); repeat(); } else { swap(); repeat(); }
+  const shift = () => opt('shift', one && lost.status == 'done' ? 'Repeat it next time' : 'Pick up where you left off', shiftBy(M), o => `${one ? `Do ${M[0].txt}` : `Start with ${M[0].txt}`} on ${day(all[0].date)}, then carry on from there. ${reach(o)}`);
+  // back to the first step after the last light week
+  const block = () => {
+    const l = t.steps.filter(x => x.v != null), from = []; for (let j = l.indexOf(M[0]) - 1; j >= 0 && isMain(l[j]) && l[j].climb == M[0].climb; j--) from.unshift(l[j]);
+    const o = opt('block', 'Restart the block', shiftBy([...from, ...M]), o => `Go back to ${(from[0] || M[0]).txt} on ${day(all[0].date)} and carry on from there. ${reach(o)}`); return from.length ? o : null;
+  };
+  const catchUp = () => { if (t.dbl || A.length < 4) return; const c = climb(Math.min(A[0].v, M[0].v), 0); if (steepest(c) <= t.typ * 2 + 1e-6) opt('catch', 'Catch up', c, o => `Start again at ${t.fmt(c.get(A[0]).v)} and climb a little faster. ${reach(o)}`); };
+  const ease = () => {
+    const from = t.last?.g ?? lastV; if (t.dbl || from == null || !(M.length > 1 || gap >= 14)) return;
+    const s0 = Math.min(A[0].v, Math.max(t.inc, rd(t, from * (gap >= 28 ? .8 : .9)))); if (s0 >= A[0].v) return;
+    opt('ease', 'Step back and rebuild', climb(s0, cap), o => { const back = A.find(s => !o.set.has(s)); return `Restart at ${t.fmt(s0)}, then add up to ${less(cap)} at a time${back ? ` until you’re back on the plan on ${short(back.date)}` : ''}. ${reach(o)}`; });
+  };
+  if (!out.need) { keep(nextSay); swap(); shift(); return out; }
+  if (one) { swap(); if (gap >= 21 && !spare) ease(); shift(); }
+  else if (under.length == M.length) { shift(); if (blocks) block(); }
+  else if (blocks && !t.cardio) { if (block()) shift(); ease(); }
+  else { ease(); shift(); }
   catchUp(); keep(nextSay);
   return out;
 }
 export function adviseUp(t) {
   const s = t.ahead; if (!s) return null;
-  const F = t.steps.filter(x => x.status == 'planned' && x.v != null && !x.easy && !x.taper), d = Math.max(t.inc, Math.min(t.inc * 2, rd(t, (s.g ?? s.v) - s.v) || t.inc)); if (!F.length) return null;
-  const set = new Map(F.map(x => [x, asValue(t, x, rd(t, x.v + d))])), top = F.reduce((a, x) => (x.v > a.v ? x : a));
-  return { t, need: false, why: `${s.gtxt || t.fmt(s.g)} on ${day(s.date)}, against ${s.txt}.`, missed: [s], next: F[0], options: [
-    { id: 'raise', name: `Move the rest up ${t.fmt(d).replace(/^\+/, '')}`, set, end: { v: rd(t, top.v + d), date: top.date }, was: { v: top.v, date: top.date }, say: `Reaches ${t.fmt(rd(t, top.v + d))} instead of ${t.fmt(top.v)}.`, first: F[0] },
-    { id: 'keep', name: 'Leave the plan as it is', set: new Map(), end: { v: top.v, date: top.date }, was: { v: top.v, date: top.date }, say: `Next up is ${F[0].txt} on ${day(F[0].date)}.` }] };
+  const F = t.steps.filter(x => x.status == 'planned' && x.v != null && isMain(x)), H = F.filter(x => x.climb == F[0].climb), d = Math.max(t.inc, Math.min(t.inc * 2, rd(t, (s.g ?? s.v) - s.v) || t.inc)); if (!H.length) return null;
+  const top = best(H, x => x.q), was = { v: top.v, q: top.q, say: top.say, date: top.date }, up = new Map(H.map(x => [x, asValue(t, x, rd(t, x.v + d))])), more = t.fmt(d).replace(/^\+/, '');
+  const O = [{ id: 'raise', name: `Move the rest up ${more}`, set: up, end: { ...up.get(top), date: top.date }, was, say: `Reaches ${up.get(top).say} instead of ${top.say}.`, first: H[0] }];
+  // reps go up between the weights, so being ahead can also mean leaving a step out: straight to the first one that asks for more
+  const n = H.indexOf(top), k = H.findIndex(x => x.q > H[0].q + 1e-9);
+  if (t.dbl && k > 0 && n > k) { const set = new Map(H.slice(0, n - k + 1).map((x, i) => [x, asStep(t, x, H[i + k])]).filter(([x, y]) => JSON.stringify(x.rows) != JSON.stringify(y.rows))), z = H[n - k]; O.unshift({ id: 'skip', name: 'Skip a step', set, end: { v: top.v, q: top.q, say: top.say, date: z.date }, was, say: `${H[k].txt} next, then carry on from there. Reaches ${top.say} on ${short(z.date)}, not ${short(top.date)}.`, first: H[0] }); }
+  O.push({ id: 'keep', name: 'Leave the plan as it is', set: new Map(), end: was, was, say: `Next up is ${H[0].txt} on ${day(H[0].date)}.` });
+  return { t, need: false, why: `${s.gtxt || s.gsay} on ${day(s.date)}, against ${s.txt}.`, missed: [s], next: H[0], options: O };
 }
 
 // ---------- changing the plan ----------
@@ -386,7 +485,7 @@ export function adjust(plan, list, extra = []) {
   const picks = extra.filter(p => p.option.set.size), ws = [...list.map(x => x.s.w), ...picks.flatMap(p => [...p.option.set.keys()].map(s => s.w))];
   return undoable(ws, () => {
     const by = new Map(), add = (s, n) => { if (!by.has(s.w)) by.set(s.w, []); by.get(s.w).push(...changesFor(s, n)); };
-    for (const { t, s, rows } of list) { add(s, asRows(t, s, rows)); note(plan, t, s.date, 'adjust', `${t.name}: ${day(s.date)} changed from ${s.txt} to ${textOf(s, rows)}.`); }
+    for (const { t, s, rows } of list) { add(s, asRows(t, s, rows)); note(plan, t, s.date, 'adjust', `${t.name}: ${day(s.date)} changed from ${s.txt} to ${setsSay(t, s, rows)}.`); }
     for (const { t, option } of picks) { for (const [s, n] of option.set) add(s, n); note(plan, t, option.first?.date || Dt.today(), option.id, `${t.name}: ${option.say}`); }
     for (const [w, ch] of by) write(w, ch);
   });
@@ -431,11 +530,12 @@ const paceSec = p => { const m = String(p || '').match(/(\d+):(\d\d)/); return m
 export const mmss = v => `${Math.floor(v / 60)}:${String(Math.round(v % 60)).padStart(2, '0')}`;
 export const GOALS = { lift: 'A weight', reps: 'Reps', dist: 'A distance', time: 'A length of time', pace: 'A pace', body: 'Body weight', event: 'An event', free: 'Anything else' };
 const hmText = v => { const m = Math.round(v); return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}`; };
-export const goalFmt = (g, v) => v == null ? '' : ({ lift: `${v} lb`, reps: `${v} reps`, dist: `${+(+v).toFixed(2)} mi`, time: hmText(v), pace: `${mmss(v)}/mi`, body: `${v} lb` }[g.kind] || '');
-// the number a set of rows scores for a goal
+export const goalFmt = (g, v) => v == null ? '' : ({ lift: `${g.added ? '+' : ''}${v} lb`, reps: `${v} reps`, dist: `${+(+v).toFixed(2)} mi`, time: hmText(v), pace: `${mmss(v)}/mi`, body: `${v} lb` }[g.kind] || '');
+// the number a set of rows scores for a goal: the best that as many sets as it asks for got to
+const nth = (g, l) => l.sort((a, b) => b - a)[(g.sets || 1) - 1] ?? null;
 const scores = {
-  lift: (g, r) => max(r.filter(s => num(s.weight) > 0 && (num(s.rmax) || num(s.reps) || 0) >= (g.reps || 1)).map(s => num(s.weight))),
-  reps: (g, r) => max(r.map(s => num(s.rmax) || num(s.reps)).filter(Boolean)),
+  lift: (g, r) => nth(g, r.filter(s => num(s.weight) > 0 && (num(s.rmax) || num(s.reps) || 0) >= (g.reps || 1)).map(s => num(s.weight))),
+  reps: (g, r) => nth(g, r.map(s => num(s.rmax) || num(s.reps)).filter(Boolean)),
   dist: (g, r) => sum(r.map(s => num(s.dist)).filter(Boolean)),
   time: (g, r) => sum(r.map(s => minutes(s.time)).filter(Boolean)),
   pace: (g, r) => { const p = r.filter(s => (num(s.dist) || 0) >= (g.reps || 0)).map(s => paceSec(s.pace)).filter(Boolean); return p.length ? Math.min(...p) : null; },
@@ -459,25 +559,35 @@ export function goalState(g, plan, body = []) {
   const hit = now != null && (low ? now <= g.target : now >= g.target), best = l.filter(s => s.status == 'planned').map(s => ({ v: f(g, s.rows), date: s.date })).filter(x => x.v != null).reduce((a, x) => (!a || better(x.v, a.v) ? x : a), null);
   return { now, from, hit, pct: hit ? 1 : now == null || from == g.target ? 0 : Math.max(0, Math.min(1, (now - from) / (g.target - from))), plan: at, peak: best, on: !!at && (!g.by || at.date <= g.by) };
 }
-export const goalTitle = g => g.title || (g.kind == 'event' ? 'Event' : g.kind == 'body' ? `Body weight ${g.target} lb` : `${X.byId(g.ex)?.name || 'Exercise'} ${g.kind == 'lift' && g.reps > 1 ? `${g.reps} × ` : ''}${goalFmt(g, g.target)}`);
+// "Squat 100 lb, 2 × 8", "Push ups 3 × 20", "Long run 10 mi"
+export const goalTitle = g => g.title || (g.kind == 'event' ? 'Event' : g.kind == 'body' ? `Body weight ${g.target} lb` : `${g.of || X.byId(g.ex)?.name || 'Exercise'} ${g.kind == 'reps' && g.sets > 1 ? `${g.sets} × ${g.target}` : goalFmt(g, g.target)}${g.kind == 'lift' ? (g.sets > 1 ? `, ${g.sets} × ${g.reps || 1}` : g.reps > 1 ? ` × ${g.reps}` : '') : ''}`);
 export function saveGoal(plan, g) { const l = (plan.goals ||= []), i = l.findIndex(x => x.id == g.id); if (i < 0) l.push({ id: D.uid(), ...g }); else l[i] = g; state.save(); }
 export function removeGoal(plan, id) { plan.goals = (plan.goals || []).filter(g => g.id != id); state.save(); }
-// The goals the plan is already heading for
+// The kind of goal a progression leads to, and the goal it's for (the next one, when there are several)
+export const GOAL_OF = { weight: 'lift', added: 'lift', reps: 'reps', bwreps: 'reps', miles: 'dist', time: 'time' };
+export const goalOf = (plan, t) => (plan.goals || []).filter(g => g.ex == t.ex && (g.kind == GOAL_OF[t.k] || (g.kind == 'pace' && t.cardio))).sort((a, b) => !!a.done - !!b.done || (a.by || '9').localeCompare(b.by || '9'))[0];
+// is an exercise's weight on top of your own (pull ups, dips)?
+export const onTop = (plan, ex) => workoutsIn(plan).some(w => w.items.some(i => i.ex == ex && (i.sets || []).some(s => s.bw)));
+// The goals the plan is already heading for: where each progression tops out
 export function goalIdeas(plan, ts = tracks(plan)) {
-  const have = new Set((plan.goals || []).map(g => g.ex + g.kind)), kind = { weight: 'lift', added: 'lift', reps: 'reps', bwreps: 'reps', miles: 'dist', time: 'time' };
-  return ts.filter(t => !t.steady && t.e.category != 'Rehab' && kind[t.k] && t.peak && t.peak.v > (t.start?.v || 0) && !have.has(t.ex + kind[t.k])).slice(0, 8).map(t => {
-    const top = t.peak.rows.filter(r => t.k == 'weight' || t.k == 'added' ? num(r.weight) == t.peak.v : true)[0];
-    return { kind: kind[t.k], ex: t.ex, target: t.peak.v, reps: kind[t.k] == 'lift' ? num(top?.reps) || 1 : undefined, by: t.peak.date, start: t.before?.g ?? t.start?.v, title: t.name + (kind[t.k] == 'lift' ? ` ${num(top?.reps) || 1} × ${t.fmt(t.peak.v)}` : ` ${t.fmt(t.peak.v)}`) };
-  });
+  const have = new Set((plan.goals || []).map(g => g.ex + g.kind)), out = [];
+  for (const t of ts) {
+    const k = GOAL_OF[t.k], p = t.top; if (t.steady || t.cat == 'Rehab' || !k || !p || !(p.q > t.first.q) || have.has(t.ex + k)) continue; have.add(t.ex + k);
+    const r = repsOf(t.k, p.rows), g = { kind: k, ex: t.ex, target: p.v, by: p.date, start: (t.before ?? t.first)[t.before ? 'g' : 'v'] };
+    if (k == 'lift') { g.reps = r.length ? Math.min(...r) : 1; if (r.length > 1) g.sets = r.length; if (t.k == 'added') g.added = true; }
+    if (k == 'reps') { g.target = Math.min(...r); if (r.length > 1) g.sets = r.length; }
+    if (t.cardio && t.name != t.e.name) g.of = t.name;
+    out.push(g);
+  }
+  return out;
 }
 
 // ---------- the week and the handover ----------
-export function weeks(plan) {
-  const td = Dt.today(), l = workoutsIn(plan), n = weeksOf(plan), first = Dt.mondayOf(plan.start), ts = tracks(plan), easy = new Map();
-  for (const t of ts) if (!t.steady) for (const s of t.steps) if (s.v != null) { const k = Dt.mondayOf(s.date), e = easy.get(k) || [0, 0]; e[s.easy ? 0 : 1]++; easy.set(k, e); }
+export function weeks(plan, ts = tracks(plan)) {
+  const td = Dt.today(), l = workoutsIn(plan), n = weeksOf(plan), first = Dt.mondayOf(plan.start);
   return Array.from({ length: n }, (_, i) => {
-    const d = Dt.addDays(first, i * 7), z = Dt.addDays(d, 6), ws = l.filter(w => w.date >= d && w.date <= z), e = easy.get(d);
-    return { n: i + 1, d, ws, now: td >= d && td <= z, easy: !!e && e[0] >= 2 && e[0] >= (e[0] + e[1]) * .25 };
+    const d = Dt.addDays(first, i * 7), z = Dt.addDays(d, 6), ws = l.filter(w => w.date >= d && w.date <= z);
+    return { n: i + 1, d, ws, now: td >= d && td <= z, easy: ts.light.has(d) };
   });
 }
 export const wstate = w => (w.completed || (w.date < Dt.today() && w.items.some(i => !rowsLeft(i))) ? 'done' : isSkipped(w) ? 'skipped' : w.date < Dt.today() ? 'missed' : 'planned');
@@ -487,16 +597,17 @@ export function score(plan) {
 }
 // How one plan hands over to the next: what carries on, what starts, what stops
 export function handover(a, b) {
-  const A = tracks(a, { all: true }).filter(t => t.e.category != 'Rehab'), B = tracks(b, { all: true }).filter(t => t.e.category != 'Rehab'), id = t => `${t.ex}|${t.k}|${t.sub}`;
-  const on = [], fresh = [], stop = [];
+  const use = p => tracks(p, { all: true }).filter(t => t.cat != 'Rehab'), A = use(a), B = use(b), id = t => `${t.ex}|${t.k}|${t.sub}`, title = t => commonTitle(t.steps)[0], only = (l, t) => l.filter(x => id(x) == id(t)).length == 1;
+  const pair = new Map(), on = [], fresh = [];
+  // the same progression, then one with the same name, then the same exercise going up the same way
+  for (const f of [(x, t) => x.key == t.key, (x, t) => id(x) == id(t) && title(x) == title(t), (x, t) => id(x) == id(t) && (!t.cardio || (only(A, t) && only(B, t)))]) for (const t of B) { if (pair.has(t)) continue; const o = A.find(x => f(x, t) && ![...pair.values()].includes(x)); if (o) pair.set(t, o); }
   for (const t of B) {
-    const o = A.find(x => x.key == t.key) || A.find(x => id(x) == id(t));
-    if (!o) { if (!fresh.some(x => x.ex == t.ex)) fresh.push(t); continue; }
-    const from = o.peak?.v ?? o.last?.g, to = t.start?.v; if (from == null || to == null || on.some(x => id(x.b) == id(t))) continue;
-    on.push({ a: o, b: t, from, to, big: to - from > Math.max(o.typ * 2, from * .06) });
+    const o = pair.get(t); if (!o) { if (t.cardio ? !t.steady : !A.some(x => x.ex == t.ex) && !fresh.some(x => x.ex == t.ex)) fresh.push(t); continue; }
+    if (o.steady && t.steady) continue;
+    const from = o.close || o.last, to = t.first; if (!from || !to) continue;
+    on.push({ a: o, b: t, from: from.say || from.gsay, to: to.say, big: to.v - from.v > Math.max(o.typ * 2, from.v * .06) });
   }
-  for (const t of A) if (!B.some(x => x.ex == t.ex) && !stop.some(x => x.ex == t.ex)) stop.push(t);
-  return { on, fresh, stop };
+  return { on, fresh, stop: A.filter((t, i) => !B.some(x => x.ex == t.ex) && A.findIndex(x => x.ex == t.ex) == i) };
 }
 
 // ---------- shaping a progression by hand ----------
@@ -507,28 +618,37 @@ export const isSettled = w => !!seen()[w.id];
 export const settleDays = l => { for (const w of l) wp().seen[w.id] = 1; state.save(); };
 export const settleTracks = (t, steps) => { settle(t, steps); state.save(); };
 const scheme = (t, v, sets, reps, rmax) => Array.from({ length: Math.max(1, Math.min(20, sets)) }, () => ({ reps: t.k == 'hold' ? null : t.k == 'reps' || t.k == 'bwreps' ? v : reps || null, rmax: rmax > reps ? rmax : null, weight: t.k == 'weight' || t.k == 'added' ? v : null, wmax: null, bw: t.k == 'added' || t.k == 'bwreps' || !!t.bw, hold: t.k == 'hold' ? v : null }));
-// Numbers from a simple rule: start at `from`, add `step` every `every` times, stop at `cap`,
-// and every `easy`th time go easy at `share` of the weight ('keep' leaves easy weeks where they are).
+// Numbers from a simple rule: start at `from`, add `step` every `every` times, stop at `cap`, and every `easy`th time go easy
+// at `share` of the weight. 'keep' leaves the easy weeks where they are, and share 'same' keeps them as light as they were.
+// With r0 and r1 the reps go up first, one at a time from r0 to r1, and only then the weight; `reps0` is where they are now.
 export function rule(t, F, o) {
-  const set = new Map(); let h = 0;
+  const set = new Map(), light = new Set(), n = o.r1 > o.r0 ? o.r1 - o.r0 + 1 : 0, keep = o.easy == 'keep'; let h = n && o.reps0 > o.r0 ? Math.min(o.reps0 - o.r0, n - 1) : 0, full = t.steps.filter(s => s.date < F[0].date && isMain(s) && s.v != null).at(-1)?.v ?? null;
   F.forEach((s, i) => {
-    const easy = o.easy == 'keep' ? s.easy || s.taper : +o.easy > 1 && (i + 1) % +o.easy == 0, raw = o.from + o.step * Math.floor(h / Math.max(1, o.every || 1)), lvl = o.cap ? (o.step < 0 ? Math.max(o.cap, raw) : Math.min(o.cap, raw)) : raw;
-    const v = Math.max(t.inc, rd(t, easy ? lvl * (o.share || .85) : lvl)); if (!easy) h++;
-    set.set(s, asRows(t, s, o.sets ? scheme(t, v, o.sets, o.reps, o.rmax) : s.rows.length ? toValue(s.rows, t, v) : freshRows(t, v)));
+    const easy = keep ? s.easy || s.taper : +o.easy > 1 && (i + 1) % +o.easy == 0, raw = o.from + o.step * Math.floor(h / (n || Math.max(1, o.every || 1))), lvl = o.cap ? (o.step < 0 ? Math.max(o.cap, raw) : Math.min(o.cap, raw)) : raw;
+    const share = o.share == 'same' ? (keep && s.v && full ? Math.min(1, s.v / full) : .9) : o.share || .85; if (easy) light.add(s); else { h++; if (s.v != null) full = s.v; }
+    const v = Math.max(t.inc, rd(t, easy ? lvl * share : lvl)), reps = !n ? o.reps : easy ? o.r0 : raw != lvl ? o.r1 : o.r0 + (h - 1) % n;
+    const rows = o.sets ? scheme(t, v, o.sets, reps, n ? null : o.rmax) : s.rows.length ? toValue(s.rows, t, v) : freshRows(t, v), at = val(t.k, rows)?.v;
+    if (!o.sets && reps && LIFTS.has(t.k) && !(easy && keep && o.share == 'same')) for (const r of rows) if (num(r.weight) == at) { r.reps = reps; r.rmax = n ? null : o.rmax > reps ? o.rmax : null; }
+    set.set(s, asRows(t, s, rows));
   });
+  // other reps at a weight change how far along each one is
+  const q = ladder(t.k, t.steps.map(s => (set.has(s) ? { ...s, ...set.get(s), easy: light.has(s), taper: false } : s))); for (const x of set.values()) x.q = q(x.rows) ?? x.v;
   return set;
 }
+// how a lift goes up now, to start a pattern from: the reps it works between
+export const repsAt = (t, s) => Math.round(avg(repsOf(t.k, s.rows)) || 0);
+export const repRange = t => { const l = t.steps.filter(s => isMain(s) && s.v != null).map(s => avg(repsOf(t.k, s.rows))).filter(Boolean), f = l.filter((r, i) => !i || r < l[i - 1]).sort((a, b) => a - b); return l.length ? [Math.round(f[f.length >> 1]), Math.round(max(l))] : null; };
 const freshRows = (t, v) => (t.cardio ? [{ dist: t.k == 'miles' ? v : null, dmax: null, time: t.k == 'time' ? likeTime(v, '1hr 30min') : '', pace: '', zone: '' }] : scheme(t, v, 3, 5));
 export const applyRule = (plan, t, set, say) => apply(plan, [{ t, option: { id: 'rule', set, say, first: [...set.keys()][0] }, missed: [] }]);
 // A new progression: an exercise added to workouts already in the plan, or given a day of its own.
 // on: { titles: [workout title] } or { days: [0-6], name }
-export function newTrack(plan, { ex, k, on }) {
+export function newTrack(plan, { ex, k, on, by }) {
   const e = X.byId(ex), td = Dt.today(), from = plan.start > td ? plan.start : td, cardio = ['Run', 'Bike'].includes(e.category), steps = [];
   if (on.titles) for (const w of workoutsIn(plan)) { if (w.date >= from && !w.completed && on.titles.includes(titleKey(w)) && !w.items.some(i => i.ex == ex)) steps.push({ w, date: w.date }); }
   else for (let d = from; d <= plan.end; d = Dt.addDays(d, 1)) if (on.days.includes(D.dow(d))) steps.push({ w: null, date: d });
   const it = () => ({ id: crypto.randomUUID(), ex, sets: [], segs: [], note: '' }), key = [ex, k].join('|');
   const F = steps.map(s => ({ ...s, ex, cardio, its: [it()], rows: [], orig: null, did: null, status: 'planned', v: null }));
-  return { key, ex, e, k, sub: '', base: e.name, name: e.name, cardio, unit: KIND[k].unit, fmt: KIND[k].fmt, cat: e.category, inc: { weight: 5, added: 5, miles: .5, time: 5, hold: 5 }[k] || 1, typ: 5, steps: F, done: [], steady: false };
+  return { key, ex, e, k, sub: '', base: e.name, name: e.name, cardio, unit: KIND[k].unit, fmt: KIND[k].fmt, cat: e.category, inc: { weight: 5, added: 5, miles: .5, time: 5, hold: 5 }[k] || 1, typ: 5, steps: F, done: [], steady: false, warm: 0, dbl: by?.r1 > by?.r0, tell: rows => told({ k, fmt: KIND[k].fmt, dbl: LIFTS.has(k) }, rows), q: rows => val(k, rows)?.v ?? null };
 }
 export function addTrack(plan, t, set, name, say) {
   const old = [...set.keys()].filter(s => s.w).map(s => s.w), fresh = [];

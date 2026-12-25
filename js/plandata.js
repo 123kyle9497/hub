@@ -5,6 +5,7 @@
 //   blocks: [{ id, d, at, len, title, sec, refs: [key], todo: [{ id, t, done }], notes, place, url,
 //              done,                                               // one-off blocks
 //              rep: { f: day|week|month, n, days: [0-6], until }, skip: { date: 1 }, dn: { date: 1 }, ck: { date: { id: 1 } },
+//              fit: 1,                                            // as long as what's in it that day takes; len is the usual
 //              of, od }]                                           // a changed day of a repeating block: which one, and which day
 //   len:    { kind: minutes }                                      // the length you last gave each kind of thing
 // at and len are minutes; a block never runs past midnight. A repeating block is one record, not one per day.
@@ -80,12 +81,23 @@ export function repText(rep, from) {
 // ---------- occurrences ----------
 // What a day holds: one entry per block, repeating ones included.
 //   { id, b, d, at, len, rep, done, title, … }; id is stable for a block on a day
-const occ = (b, d) => ({ id: b.rep ? `${b.id}@${d}` : b.id, b, d, at: b.at, end: Math.min(DAY, b.at + b.len), len: Math.min(b.len, DAY - b.at), rep: !!b.rep, done: b.rep ? !!b.dn?.[d] : !!b.done });
+let fits = () => 0;
+export const setFit = f => { fits = f; };
+const occ = (b, d) => {
+  const len = Math.min(b.len, DAY - b.at), o = { id: b.rep ? `${b.id}@${d}` : b.id, b, d, at: b.at, end: b.at + len, len, rep: !!b.rep, done: b.rep ? !!b.dn?.[d] : !!b.done };
+  // worked out when it's asked for: what takes how long can depend on what else is planned that day
+  if (b.fit && b.rep) { let n; const get = () => (n ??= Math.min(fits(b, d) || b.len, DAY - b.at)); Object.defineProperties(o, { len: { get, enumerable: true }, end: { get: () => b.at + get(), enumerable: true } }); }
+  return o;
+};
 // checked off here, or everything in it was finished in its own section
 let finished = () => false;
 export const setFinished = f => { finished = f; };
 export const isDone = o => (o.b.rep ? !!o.b.dn?.[o.d] : !!o.b.done) || finished(o);
 export const itemDone = (o, t) => (o.b.rep ? !!o.b.ck?.[o.d]?.[t.id] : !!t.done);
+// A standing workout time (wd, and wd2 on days with two workouts). Is one set for that day? It counts even when it's
+// taken off that day: what was in it then needs a time again, instead of sliding into the other one.
+export const isSlot = k => k == 'wd' || k == 'wd2';
+export const holds = (key, d) => blocks().some(b => b.refs?.includes(key) && (b.rep ? lands(b.rep, b.d, d) : b.d == d));
 // A standing time for something that isn't there that day (a workout time on a rest day) stays out of the way
 let empty = () => false;
 export const setEmpty = f => { empty = f; };
@@ -166,10 +178,10 @@ export function addBlock(b, label = 'Block added') {
   change(label, p => p.blocks.push(n));
   return n;
 }
-const strip = b => { const n = clone(b); for (const k of ['rep', 'skip', 'dn', 'ck', 'of', 'od']) delete n[k]; return n; };
+const strip = b => { const n = clone(b); for (const k of ['rep', 'skip', 'dn', 'ck', 'of', 'od', 'fit']) delete n[k]; return n; };
 // Pull one day out of a repeating block as a record of its own
 function detach(p, o) {
-  const n = strip(o.b); n.id = uid(); n.d = o.d; n.of = o.b.id; n.od = o.d;
+  const n = strip(o.b); n.id = uid(); n.d = o.d; n.len = o.len; n.of = o.b.id; n.od = o.d;
   n.done = !!o.b.dn?.[o.d];
   (n.todo || []).forEach(t => { t.done = !!o.b.ck?.[o.d]?.[t.id]; });
   (o.b.skip ||= {})[o.d] = 1;
@@ -189,7 +201,7 @@ function split(p, o) {
 // Returns the occurrence id to keep selected.
 export function editBlock(o, patch, scope = 'one', label = 'Block changed') {
   return change(label, p => {
-    const len = patch.len != null ? Math.max(5, Math.min(DAY, Math.round(patch.len))) : o.b.len;
+    const len = patch.len != null ? Math.max(5, Math.min(DAY, Math.round(patch.len))) : scope == 'one' ? o.len : o.b.len;
     const at = clampAt(patch.at ?? o.b.at, len);
     const d = patch.d || o.d, rest = { ...patch }; delete rest.d; delete rest.at; delete rest.len;
     if (!o.b.rep) { Object.assign(o.b, rest, { d, at, len }); return o.b.id; }
@@ -198,7 +210,7 @@ export function editBlock(o, patch, scope = 'one', label = 'Block changed') {
       if (rest.rep) n.rep = rest.rep; return n.id;
     }
     const b = scope == 'next' ? split(p, o) : o.b, shift = daysBetween(o.d, d);
-    Object.assign(b, rest, { at, len });
+    Object.assign(b, rest, { at, len }); if (patch.len != null) delete b.fit;
     if (shift) {
       b.d = Dt.addDays(b.d, shift);
       if (b.rep?.f == 'week' && b.rep.days?.length) b.rep = { ...b.rep, days: b.rep.days.map(x => (((x + shift) % 7) + 7) % 7).sort((x, y) => x - y) };
@@ -248,17 +260,16 @@ export const tickItem = (o, id) => change('Checklist', () => {
   if (!o.b.rep) { t.done = !t.done; return; }
   const c = ((o.b.ck ||= {})[o.d] ||= {}); c[id] ? delete c[id] : (c[id] = 1);
 });
-// Copy a day's blocks onto other days (as one-off blocks, nothing done)
+// Copy a day's blocks onto other days (as one-off blocks, nothing done). What repeats and is there anyway isn't doubled.
 export function copyDay(from, dates) {
-  const os = on(from);
-  change(`Copied ${os.length} block${os.length == 1 ? '' : 's'}`, p => {
-    for (const d of dates) for (const o of os) {
-      const n = strip(o.b); Object.assign(n, { id: uid(), d, done: false });
-      (n.todo || []).forEach(t => { delete t.done; });
-      p.blocks.push(n);
-    }
-  });
-  return os.length;
+  const out = [], there = (b, d) => (b.rep && lands(b.rep, b.d, d) && !b.skip?.[d]) || (b.refs?.length == 1 && isSlot(b.refs[0]) && holds(b.refs[0], d));
+  for (const d of dates) for (const o of on(from)) if (!there(o.b, d)) {
+    const n = strip(o.b); Object.assign(n, { id: uid(), d, len: o.len, done: false });
+    (n.todo || []).forEach(t => { delete t.done; });
+    out.push(n);
+  }
+  if (out.length) change(`Copied ${out.length} block${out.length == 1 ? '' : 's'}`, p => { p.blocks.push(...out); });
+  return out.length;
 }
 
 // ---------- open time ----------

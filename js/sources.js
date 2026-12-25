@@ -4,7 +4,7 @@
 // A key points at a thing:   my:<task>            your own to-do list (S.p.tasks)
 //   bt:<task>                money to-do          bl:<yyyy-mm>:<line>   a bill with a due day
 //   wo:<workout>             workout              ev:<event>:<text>     something to do for an event
-//   wd                       a standing workout time: whatever is planned that day
+//   wd | wd2                 a standing workout time: whatever is planned that day (wd2 = the second one, on days with two)
 //   rd | wsc | wcf           today's reading, catechism, confession (no date in the key: the day it is planned on decides)
 //   jr:<journal>             a journal entry      st:<load>:<task>      coursework
 //   tt:<topic>:<task>        personal study task  co:<load>:<course>, bk:<topic>:<book>, tp:<topic>   ongoing study
@@ -23,6 +23,7 @@ import * as Jo from './journal.js';
 import * as U from './studyutil.js';
 import * as Mo from './money.js';
 import { isDone as logged } from './progress.js';
+import { minutes } from './charts.js';
 import * as Pg from './program.js';
 import { money, ink } from './util.js';
 
@@ -34,7 +35,7 @@ const cut = (s, n = 80) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 const S = () => state.S;
 const MINS = { my: 30, bt: 15, bl: 10, ev: 30, rd: 20, wsc: 10, wcf: 10, jr: 15, tt: 30, co: 60, bk: 30, tp: 45, 'st:task': 30, 'st:reading': 45, 'st:assignment': 60, 'st:quiz': 30, 'st:exam': 90 };
 
-// how long a workout usually takes: your recent times for that kind, else a guess from what's in it
+// how long a workout takes: the time or distance written down for a run or ride, else your recent times for that kind
 let wmem = null, wmemFor = null;
 function workoutMins(w) {
   const cat = W.category(w);
@@ -44,14 +45,14 @@ function workoutMins(w) {
     for (const k in wmem) { const l = wmem[k].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8).map(x => x.duration_sec / 60).sort((a, b) => a - b); wmem[k] = l[l.length >> 1]; }
   }
   if (cat == 'Run' || cat == 'Bike') {
-    const mi = w.items.flatMap(i => i.segs || []).reduce((n, s) => n + (+s.dmax || +s.dist || 0), 0);
-    if (mi) return Math.max(20, Math.min(360, Math.round((mi * (cat == 'Run' ? 10 : 4.2) + 10) / 5) * 5));
+    let mi = 0, min = 0; for (const s of w.items.flatMap(i => i.segs || [])) { const t = minutes(s.time); if (t) min += t; else mi += +s.dmax || +s.dist || 0; }
+    if (mi || min) return Math.max(mi ? 20 : 10, Math.min(480, Math.round((min + (mi ? mi * (cat == 'Run' ? 10 : 4.2) + 10 : 0)) / 5) * 5));
   }
   return Math.max(10, Math.round((wmem[cat] || { Lift: 60, Run: 45, Bike: 60, Circuit: 45, Rehab: 20 }[cat] || 45) / 5) * 5);
 }
 
 // which memory of lengths a thing shares: one per journal, per kind of coursework, …
-const lenKey = key => { const [t, a, b] = key.split(':'); if (t == 'wo') return null; if (t == 'jr') return key; if (t == 'st') { const k = loadOf(a)?.tasks.find(x => x.id == b); return `st:${k?.kind || 'task'}`; } return t; };
+const lenKey = key => { const [t, a, b] = key.split(':'); if (t == 'wo' || D.isSlot(t)) return null; if (t == 'jr') return key; if (t == 'st') { const k = loadOf(a)?.tasks.find(x => x.id == b); return `st:${k?.kind || 'task'}`; } return t; };
 export const lenFor = it => { const k = lenKey(it.key); return +it.est || (k && S().p?.len?.[k]) || (k && MINS[k]) || (it.key.startsWith('jr') ? MINS.jr : 30); };
 export function rememberLen(key, len) {
   const k = lenKey(key), p = S().p; if (!k || !p || (p.len ||= {})[k] == len) return;
@@ -70,9 +71,16 @@ const fromMoney = t => mk('bt:' + t.id, 'budget', 'once', t.title, { sub: Mo.kin
 const fromBill = x => mk(`bl:${x.month}:${x.id}`, 'budget', 'once', `Pay ${x.name}`, { sub: 'Bill', when: x.due, due: true, done: x.paid, amt: x.left || x.plan, bill: x, href: '#budget' });
 // a workout is done once it's finished, or once its day has passed with something logged
 const workoutDone = w => !!w.completed || (w.date < Dt.today() && logged(w));
-const mine = d => W.all().filter(w => w.date == d && W.personOf(w) == 'me' && !Pg.isSkipped(w)).sort((a, b) => (a.sort || 0) - (b.sort || 0));
+const whole = d => W.all().filter(w => w.date == d && W.personOf(w) == 'me').sort((a, b) => (a.sort || 0) - (b.sort || 0));
+const mine = d => whole(d).filter(w => !Pg.isSkipped(w));
+// Two workout times in a day: each workout goes where its name says, morning or evening. Without a hint the first one goes
+// first and the rest go second. Where a day has only one of the two times, everything is in it.
+const LATE = /\b(evening|night|afternoon|pm)\b/i, EARLY = /\b(morning|am)\b/i;
+export const isLate = w => LATE.test(W.title(w));
+export function halves(l) { const first = l.find(w => !isLate(w)), a = w => !isLate(w) && (w == first || EARLY.test(W.title(w))); return [l.filter(a), l.filter(w => !a(w))]; }
+export const slotOf = w => (!D.holds('wd2', w.date) ? 'wd' : !D.holds('wd', w.date) || halves(whole(w.date))[1].some(x => x.id == w.id) ? 'wd2' : 'wd');
 // the workouts a standing time stands for: the day's, minus any that have a time of their own
-export const slotWorkouts = d => mine(d).filter(w => !D.planned('wo:' + w.id).some(o => o.d == d));
+export const slotWorkouts = (d, key = 'wd') => mine(d).filter(w => slotOf(w) == key && !D.planned('wo:' + w.id).some(o => o.d == d));
 const fromWorkout = w => mk('wo:' + w.id, 'workout', 'once', W.title(w), { sub: W.category(w) + (W.who() == 'both' && W.personOf(w) == 'her' ? ' · Hers' : ''), est: workoutMins(w), when: w.date, done: workoutDone(w), href: `#workout/today/${w.date}`, dated: true, w });
 const fromEvent = (e, t) => mk(`ev:${e.id}:${t.t}`, 'workout', 'once', t.t, { sub: `For ${e.name}`, when: e.date, due: true, done: !!t.done, href: `#workout/events/e/${e.id}` });
 const fromStudy = (l, k) => { const c = l.courses.find(x => x.id == k.course), big = ['quiz', 'exam'].includes(k.kind); return mk(`st:${l.id}:${k.id}`, 'study', 'once', k.title, { sub: [c?.name, KIND[k.kind || 'task']].filter(Boolean).join(' · '), est: k.est, when: k.date, due: !['task', undefined].includes(k.kind), big, done: !!k.done, dot: ink(c?.color), course: c?.id, href: `#study/l/${l.id}/day/${k.date}` }); };
@@ -84,9 +92,9 @@ const fromTopic = t => mk(`tp:${t.id}`, 'study', 'going', t.name, { sub: 'Topic'
 
 function daily(key, d) {
   const td = Dt.today();
-  if (key == 'wd') {
-    const l = slotWorkouts(d), one = l.length == 1;
-    return mk('wd', 'workout', 'daily', l.map(W.title).join(', ') || 'Workout', { sub: one ? W.category(l[0]) : 'Workout time', est: l.reduce((n, w) => n + workoutMins(w), 0), when: d, off: !l.length, done: l.length > 0 && l.every(workoutDone), parts: one ? null : l.map(w => ({ id: w.id, t: W.title(w), done: workoutDone(w) })), ws: l, w: one ? l[0] : null, href: `#workout/today/${d}` });
+  if (D.isSlot(key)) {
+    const l = slotWorkouts(d, key), one = l.length == 1;
+    return mk(key, 'workout', 'daily', l.map(W.title).join(', ') || 'Workout', { sub: one ? W.category(l[0]) : 'Workout time', est: l.reduce((n, w) => n + workoutMins(w), 0), when: d, off: !l.length, done: l.length > 0 && l.every(workoutDone), parts: one ? null : l.map(w => ({ id: w.id, t: W.title(w), done: workoutDone(w) })), ws: l, w: one ? l[0] : null, href: `#workout/today/${d}` });
   }
   if (key == 'rd') {
     if (!S().w) return null;
@@ -117,7 +125,9 @@ export function resolve(key, d = Dt.today()) {
   return daily(key, d);
 }
 
-D.setEmpty((k, d) => k == 'wd' && !slotWorkouts(d).length);
+D.setEmpty((k, d) => D.isSlot(k) && !slotWorkouts(d, k).length);
+// a time that follows the workouts is as long as they take, with whatever else is in it
+D.setFit((b, d) => (b.refs || []).reduce((n, k) => { const it = resolve(k, d); return n + (it ? (D.isSlot(k) ? it.est : lenFor(it)) : 0); }, 0));
 D.setFinished(o => !!o.b.refs?.length && o.b.refs.every(k => { const it = resolve(k, o.d); return it && it.kind != 'going' && it.done; }));
 // What a thing holds, line by line, for a block tall enough to show it
 export const lines = it => (it.ws || (it.w ? [it.w] : [])).flatMap(w => w.items.filter(i => i.status != 'skipped').map(i => [`${X.byId(i.ex)?.name || 'Exercise'} ${W.itemText(i, w)}`.trim(), false]));
@@ -164,7 +174,7 @@ export const runs = key => { const [t, a] = key.split(':'), l = t == 'co' && loa
 export function plan(it, d = Dt.today()) {
   const td = Dt.today(); let all = D.planned(it.key);
   // a workout is also covered by the standing workout time on its day
-  if (!all.length && it.key.startsWith('wo:') && it.w && W.personOf(it.w) == 'me') all = D.on(it.when).filter(o => o.b.refs?.includes('wd'));
+  if (!all.length && it.key.startsWith('wo:') && it.w && W.personOf(it.w) == 'me') { const k = slotOf(it.w); all = D.on(it.when).filter(o => o.b.refs?.includes(k)); }
   if (it.kind == 'daily') {
     const [a, z] = it.period || [d, d], os = all.filter(o => o.d >= a && o.d <= z);
     return { state: os.length ? 'yes' : 'no', next: os.find(o => o.d >= td) || os[0], mins: os.reduce((n, o) => n + o.len, 0), blocks: os };
@@ -253,7 +263,7 @@ export function toggle(key, d = Dt.today()) {
   if (t == 'my') { const x = D.toggleTask(a); return x && x != 'done' && x != 'open' ? { msg: `Done. Next is ${D.relShort(x)}.` } : null; }
   if (t == 'bt') return Mo.toggle(a);
   if (t == 'bl') return was ? { open: it.href } : { pay: [a, b] };
-  if (t == 'wo' || t == 'wd') {
+  if (t == 'wo' || D.isSlot(t)) {
     const l = t == 'wo' ? [W.byId(a)] : it.ws; for (const w of l) if (workoutDone(w) == was) Pg.checkOff(w, !was); D.emit();
     return was ? (l.some(w => logged(W.byId(w.id))) ? { msg: 'It still has sets logged.', act: ['Open it', () => { location.hash = it.href; }] } : null) : { msg: 'Done as planned.', act: ['Change what I did', () => { location.hash = it.href; }] };
   }
@@ -271,7 +281,7 @@ export function toggle(key, d = Dt.today()) {
   return null;
 }
 export function togglePart(key, id, d) {
-  if (key == 'wd') { const w = W.byId(id); Pg.checkOff(w, !workoutDone(w)); D.emit(); return null; }
+  if (D.isSlot(key)) { const w = W.byId(id); Pg.checkOff(w, !workoutDone(w)); D.emit(); return null; }
   if (key != 'rd') return null;
   const r = Wo.readings(d).find(x => x.k == id); let msg = '';
   if (r.done) { if (!Wo.undo(d, id)) msg = 'Undo the reading you logged after this one first.'; } else msg = Wo.advance(d, id);

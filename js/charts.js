@@ -121,7 +121,7 @@ export default function charts(el) {
     if (!out.some(c => c.pin)) out.forEach(c => (c.pin = true));
     return out.sort((a, b) => b.pin - a.pin || pin(a) - pin(b) || b.pts.length - a.pts.length);
   };
-  // "Now 225 lb. Plan reaches 275 lb on May 24."
+  // "Now 100 lb. Plan reaches 120 lb on May 1."
   const say = c => {
     const K = KIND[c.k], now = c.pts.filter(p => p.done).at(-1), next = c.pts.filter(p => !p.done), top = next.length ? next.reduce((a, p) => (p.v > a.v ? p : a)) : null;
     if (c.k == 'fast') {

@@ -15,35 +15,29 @@ import { paint, paintBlock, blockTitle, nowMins } from './plansheet.js';
 import { $, $$, esc, sheet, toast } from './util.js';
 import { ic } from './icons.js';
 
-const ALL = [0, 1, 2, 3, 4, 5, 6], q15 = n => Math.ceil(n / 15) * 15;
+const ALL = [0, 1, 2, 3, 4, 5, 6];
 const list = a => (a.length < 3 ? a.join(' and ') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
 const names = (l, n = 3) => (l.length > n ? `${l.slice(0, n - 1).join(', ')} and ${l.length - n + 1} more` : list(l));
 const weekly = b => b.rep && ['day', 'week'].includes(b.rep.f) && (b.rep.n || 1) == 1 && !(b.rep.until && b.rep.until < Dt.today());
 export const isSet = () => D.blocks().some(b => b.rep);
 
 // ---------- the rows ----------
-// A row: { b: the repeating block it came from, on, refs, title, name, sub, sec, k, days, at, len, want, from, until }
+// A row: { b: the repeating block it came from, on, refs, title, name, sub, sec, k, days, at, len, fit, want, from, until }
 function build(first) {
   const td = Dt.today(), s = state.S, soon = Dt.addDays(td, 45), rows = [];
   for (const b of D.blocks().filter(weekly)) {
     const days = b.rep.f == 'day' ? ALL : b.rep.days?.length ? b.rep.days : [D.dow(b.d)];
-    rows.push({ b, on: true, refs: b.refs || [], title: b.title || '', days: new Set(days), at: b.at, len: b.len, k: paintBlock(b) });
+    rows.push({ b, on: true, refs: b.refs || [], title: b.title || '', days: new Set(days), at: b.at, len: b.len, fit: !!b.fit, k: paintBlock(b) });
   }
   const used = new Set(rows.flatMap(r => r.refs)), called = re => rows.some(r => !r.refs.length && re.test(r.title));
   const add = o => rows.push({ on: false, refs: [], title: '', at: null, len: 30, days: new Set(), ...o });
   // yours
   if (!called(/work|job|office|shift/i)) { const a = D.areas().find(x => x.id == 'work' || /^work$/i.test(x.name)); add({ title: 'Work', sub: 'Or school, or a shift', area: a?.id, days: new Set([0, 1, 2, 3, 4]), at: 480, len: 540 }); }
   if (s.w && !called(/church|worship|service|mass\b/i)) add({ title: 'Church', sub: 'Sunday morning', days: new Set([6]), at: 600, len: 90 });
-  // workouts: the days that have one, together when they take about as long
-  const ahead = W.all().filter(w => W.personOf(w) == 'me' && !w.completed && w.date >= td && w.date <= Dt.addDays(td, 63));
-  if (!used.has('wd') && ahead.length) {
-    const mid = l => [...l].sort((a, b) => a - b)[l.length >> 1], per = ALL.map(i => { const l = ahead.filter(w => D.dow(w.date) == i); return { i, l, len: l.length ? Math.max(30, q15(mid(l.map(w => So.resolve('wo:' + w.id).est)))) : 0 }; }).filter(x => x.l.length);
-    for (const end of [false, true]) {
-      let g = null; const gs = [];
-      for (const x of per.filter(x => (x.i > 4) == end).sort((a, b) => a.len - b.len)) { if (!g || x.len - g.min > 15) gs.push(g = { min: x.len, len: x.len, days: [] }); g.len = Math.max(g.len, x.len); g.days.push(x.i); }
-      for (const g of gs.sort((a, b) => Math.min(...a.days) - Math.min(...b.days))) add({ on: first, refs: ['wd'], days: new Set(g.days), len: g.len, want: end ? 480 : 360 });
-    }
-  }
+  // workouts: the days that have one, and a second time for the days that have two
+  const by = training(), days = f => ALL.filter(i => [...by].some(([d, l]) => D.dow(d) == i && f(l)));
+  if (by.size && !used.has('wd')) for (const end of [false, true]) { const l = days(() => true).filter(i => (i > 4) == end); if (l.length) add({ on: first, refs: ['wd'], days: new Set(l), len: 60, fit: true, want: end ? 480 : 360 }); }
+  const two = days(l => So.halves(l).every(x => x.length)); if (two.length && !used.has('wd2')) add({ on: first, refs: ['wd2'], days: new Set(two), len: 60, fit: true, want: 1080 });
   // worship: one sitting for whatever of it isn't on the planner yet
   const wo = s.w ? ['rd', 'wsc', 'wcf'].filter(k => !used.has(k) && !(s.w.hide || {})[k]).map(k => So.resolve(k)).filter(Boolean) : [];
   if (wo.length) add({ on: first, refs: wo.map(x => x.key), days: new Set(ALL), len: wo.reduce((n, x) => n + So.lenFor(x), 0), want: 390 });
@@ -62,36 +56,51 @@ function build(first) {
     const bs = t.books.filter(b => b.status == 'reading'); for (const b of bs) { const key = `bk:${t.id}:${b.id}`; if (!used.has(key)) add({ refs: [key], days: new Set(ALL), len: +b.ses || So.lenFor(So.resolve(key)), want: 1290, sub: `Reading · ${t.name}` }); }
     if ((t.wk || !bs.length) && !used.has('tp:' + t.id)) add({ refs: ['tp:' + t.id], days: new Set([5]), len: +t.ses || So.lenFor(So.resolve('tp:' + t.id)), want: 600, sub: 'Topic' });
   }
-  rows.forEach(dress);
+  rows.forEach(dress); for (const r of rows) if (r.fit && !r.b) r.len = span(rows, r, r.days).mid || r.len;
   const ord = ['mine', 'workout', 'worship', 'journal', 'study', 'budget'];
   return rows.map((r, i) => [r, i]).sort((a, b) => ord.indexOf(a[0].sec) - ord.indexOf(b[0].sec) || (b[0].on - a[0].on) || a[1] - b[1]).map(x => x[0]);
 }
 // what a row is called, and its color
 function dress(r) {
   const its = r.refs.map(k => So.resolve(k)).filter(Boolean), one = its[0];
-  r.sec = r.b?.sec || one?.sec || (r.refs[0] == 'wd' ? 'workout' : 'mine'); r.k ||= paint(r.sec, r.area);
-  if (r.refs[0] == 'wd') { r.name = r.title || 'Workout'; r.sub = null; }
+  r.wd = D.isSlot(r.refs[0]); r.sec = r.b?.sec || one?.sec || (r.wd ? 'workout' : 'mine'); r.k ||= paint(r.sec, r.area);
+  if (r.wd) { r.name = r.title || (r.refs[0] == 'wd2' ? 'Second workout' : 'Workout'); r.sub = null; }
   else if (r.refs.length > 1 && its.every(i => i.sec == 'worship')) { r.name = r.title || 'Worship'; r.sub = names(r.refs.map(k => ({ rd: 'Bible reading', wsc: 'Catechism', wcf: 'Confession' }[k]))).toLowerCase().replace(/^bible/, 'Bible').replace(/^c/, 'C'); }
   else if (one && !r.title) { r.name = ['rd', 'wsc', 'wcf'].includes(one.key) ? { rd: 'Bible reading', wsc: 'Catechism', wcf: 'Confession' }[one.key] : one.title; const j = one.key.startsWith('jr:') && state.S.j.journals.find(x => 'jr:' + x.id == one.key); r.sub ??= j ? cadText(j) : one.sub; }
   else { r.name = r.title || (r.b ? blockTitle({ b: r.b, d: r.b.d }) : ''); r.sub ??= ''; }
 }
-const work = r => { const td = Dt.today(), n = new Map(); for (const w of W.all()) if (W.personOf(w) == 'me' && !w.completed && w.date >= td && w.date <= Dt.addDays(td, 63) && r.days.has(D.dow(w.date))) n.set(W.title(w), (n.get(W.title(w)) || 0) + 1); return names([...n].sort((a, b) => b[1] - a[1]).map(x => x[0])) || 'No workouts planned on these days'; };
+// your workouts of the next nine weeks, by day
+const training = () => { const td = Dt.today(), m = new Map(); for (const w of W.all()) if (W.personOf(w) == 'me' && !w.completed && w.date >= td && w.date <= Dt.addDays(td, 63)) m.set(w.date, [...(m.get(w.date) || []), w]); for (const l of m.values()) l.sort((a, b) => (a.sort || 0) - (b.sort || 0)); return m; };
+// what lands in a workout time on some of its days, a list a day: all of the day's, unless there's a time for the other half too
+function holdsOn(rows, r, days) {
+  const n = r.refs[0] == 'wd2' ? 1 : 0, both = i => rows.some(x => x != r && x.on && x.wd && x.refs[0] != r.refs[0] && x.days.has(i));
+  return [...training()].filter(([d]) => days.has(D.dow(d))).map(([d, l]) => (both(D.dow(d)) || n ? So.halves(l)[n] : l)).filter(l => l.length);
+}
+const mins = l => l.reduce((n, w) => n + So.resolve('wo:' + w.id).est, 0);
+// how long that is: from, to and the usual
+const span = (rows, r, days) => { const l = holdsOn(rows, r, days).map(mins).sort((a, b) => a - b); return l.length ? { a: l[0], z: l.at(-1), mid: l[l.length >> 1] } : { mid: 0 }; };
+const work = (rows, r) => { const n = new Map(); for (const w of holdsOn(rows, r, r.days).flat()) n.set(W.title(w), (n.get(W.title(w)) || 0) + 1); return names([...n].sort((a, b) => b[1] - a[1]).map(x => x[0])) || 'No workouts planned on these days'; };
+
+const sig = r => JSON.stringify([r.at, r.len, !!r.fit, [...r.days].sort()]);
+const lens = r => [[0, 'As long as it takes'], ...[...new Set([30, 45, 60, 75, 90, 105, 120, 150, 180, 240, ...(r.fit ? [] : [r.len])])].sort((a, b) => a - b).map(m => [m, D.dur(m)])];
 
 // ---------- the sheet ----------
 export function usualWeek() {
   if (!D.setup()) return;
-  const td = Dt.today(), first = !isSet(), rows = build(first), was = new Map(rows.filter(r => r.b).map(r => [r, JSON.stringify([r.at, r.len, [...r.days].sort()])]));
+  const td = Dt.today(), first = !isSet(), rows = build(first), was = new Map(rows.filter(r => r.b).map(r => [r, sig(r)]));
   // class times, from the two weeks after the term begins or after today
   const load = (state.S.st?.loads || []).filter(l => l.end >= td && l.start <= Dt.addDays(td, 45)).sort((a, b) => a.start.localeCompare(b.start))[0], base = load && load.start > td ? load.start : td;
   const classes = [...new Map(Array.from({ length: 14 }, (_, i) => Dt.addDays(base, i)).flatMap(d => So.fixed(d).map(f => [`${D.dow(d)} ${f.id} ${f.at}`, { ...f, day: D.dow(d) }]))).values()];
-  const hits = (r, at) => rows.some(x => x != r && x.on && x.at != null && at < x.at + x.len && at + r.len > x.at && [...r.days].some(i => x.days.has(i))) || classes.some(c => r.days.has(c.day) && at < c.at + c.len && at + r.len > c.at);
+  // a workout time that follows the workouts has its own usual length on each day
+  const long = (r, i) => (r.fit ? span(rows, r, new Set([i])).mid || r.len : r.len);
+  const hits = (r, at) => [...r.days].some(i => { const n = long(r, i); return rows.some(x => x != r && x.on && x.at != null && x.days.has(i) && at < x.at + long(x, i) && at + n > x.at) || classes.some(c => c.day == i && at < c.at + c.len && at + n > c.at); });
   // the wanted time, or the nearest one that's free on all its days; a little later is better than earlier
   const place = r => Array.from({ length: 96 }, (_, i) => i * 15).filter(t => t >= 300 && t + r.len <= 1410 && !hits(r, t)).sort((x, y) => far(x, r) - far(y, r))[0] ?? r.want, far = (t, r) => (t < r.want ? 2 * (r.want - t) : t - r.want);
   for (const r of rows) if (r.on && r.at == null) r.at = place(r);
 
-  const rowHtml = r => { const i = rows.indexOf(r); return `<div class="uwr${r.on ? ' on' : ''}" data-r="${i}" style="${r.k}"><div class="uwh"><i class="uwi">${ic(r.sec)}</i><span class="uwn">${r.own ? `<input class="t" name="t${i}" placeholder="What is it?" aria-label="What is it?" autocomplete="off" value="${esc(r.title)}">` : `<b>${esc(r.name)}</b><small>${esc(r.sub ?? work(r))}</small>`}</span><label class="switch"><input type="checkbox" name="on${i}"${r.on ? ' checked' : ''} aria-label="${esc(r.name || 'This')}, every week"><span></span></label></div>
+  const rowHtml = r => { const i = rows.indexOf(r); return `<div class="uwr${r.wd ? ' wd' : ''}${r.on ? ' on' : ''}" data-r="${i}" style="${r.k}"><div class="uwh"><i class="uwi">${ic(r.sec)}</i><span class="uwn">${r.own ? `<input class="t" name="t${i}" placeholder="What is it?" aria-label="What is it?" autocomplete="off" value="${esc(r.title)}">` : `<b>${esc(r.name)}</b><small>${esc(r.sub ?? work(rows, r))}</small>`}</span><label class="switch"><input type="checkbox" name="on${i}"${r.on ? ' checked' : ''} aria-label="${esc(r.name || 'This')}, every week"><span></span></label></div>
 <div class="uwb"><div class="wdays show">${Dt.DOW.map((d, n) => `<label><input type="checkbox" name="d${i}" value="${n}"${r.days.has(n) ? ' checked' : ''}><span>${d[0]}</span><b class="vh">${d}</b></label>`).join('')}</div>
-<div class="uwt"><input type="time" name="a${i}" step="300" value="${r.at == null ? '' : D.hm(r.at)}" aria-label="Starts"><span>to</span><input type="time" name="z${i}" step="300" value="${r.at == null ? '' : D.hm(r.at + r.len)}" aria-label="Ends"><small></small><button type="button" class="icb" data-more="${i}" aria-label="Another time for ${esc(r.name || 'this')}" title="Another time, on other days">${ic('copy')}</button></div><p class="uwc" hidden></p></div></div>`; };
+<div class="uwt"><input type="time" name="a${i}" step="300" value="${r.at == null ? '' : D.hm(r.at)}" aria-label="Starts">${r.wd ? `<select name="l${i}" aria-label="How long">${lens(r).map(([v, n]) => `<option value="${v}"${v == (r.fit ? 0 : r.len) ? ' selected' : ''}>${n}</option>`).join('')}</select>` : `<span>to</span><input type="time" name="z${i}" step="300" value="${r.at == null ? '' : D.hm(r.at + r.len)}" aria-label="Ends">`}<small></small><button type="button" class="icb" data-more="${i}" aria-label="Another time for ${esc(r.name || 'this')}" title="Another time, on other days">${ic('copy')}</button></div><p class="uwc" hidden></p></div></div>`; };
   const f = sheet('Your usual week', `<p class="shsub">Give each thing its days and times once and every week ahead fills in. You can still move or skip any single day.</p>
 <div class="uwg"><div class="uwl">${rows.map(rowHtml).join('')}<button type="button" class="addln" data-own>${ic('plus')}Something else</button></div><div class="uws"><div class="uwp" aria-hidden="true"></div><p class="ovl" aria-live="polite"></p></div></div>`, save, first ? 'Put it on the planner' : 'Save');
   f.classList.add('uwsheet');
@@ -103,25 +112,27 @@ export function usualWeek() {
     for (const r of rows) {
       const h = host(r); if (!r.on) continue;
       const over = new Map(), put = (n, i) => over.set(n, [...(over.get(n) || []), i]);
-      for (const i of r.days) { for (const x of on) if (x != r && x.days.has(i) && r.at < x.at + x.len && r.at + r.len > x.at && (r.len < x.len || (r.len == x.len && rows.indexOf(r) > rows.indexOf(x)))) put(x.name || 'something else', i); for (const c of classes) if (c.day == i && r.at < c.at + c.len && r.at + r.len > c.at && r.len < 300) put(`${c.title} class`, i); }
+      for (const i of r.days) { const n = long(r, i); for (const x of on) if (x != r && x.days.has(i)) { const m = long(x, i); if (r.at < x.at + m && r.at + n > x.at && (n < m || (n == m && rows.indexOf(r) > rows.indexOf(x)))) put(x.name || 'something else', i); } for (const c of classes) if (c.day == i && r.at < c.at + c.len && r.at + n > c.at && n < 300) put(`${c.title} class`, i); }
       const say = r.bad ? 'It has to end after it starts.' : !r.days.size ? 'Pick at least one day.' : over.size ? `Overlaps ${list([...over].map(([n, d]) => `${n} on ${list(d.sort((a, b) => a - b).map(i => Dt.DOW[i]))}`))}.` : '';
       const p = $('.uwc', h); p.hidden = !say; p.textContent = say; p.classList.toggle('bad', !!r.bad || !r.days.size);
-      $('.uwt small', h).textContent = r.bad ? '' : D.dur(r.len); if (r.refs[0] == 'wd') $('.uwn small', h).textContent = work(r);
+      const s = r.fit && span(rows, r, r.days); $('.uwt small', h).textContent = r.bad || r.wd ? '' : D.dur(r.len);
+      if (r.wd) $('.uwn small', h).textContent = work(rows, r) + (s?.a ? ` · ${s.a == s.z ? D.dur(s.a) : `${D.dur(s.a)} to ${D.dur(s.z)}`}` : '');
     }
-    const a = Math.min(300, ...on.map(r => r.at)), z = Math.max(1380, ...on.map(r => r.at + r.len)), y = m => `${((m - a) / (z - a) * 100).toFixed(2)}%`;
+    const a = Math.min(300, ...on.map(r => r.at)), z = Math.max(1380, ...on.flatMap(r => [...r.days].map(i => Math.min(1440, r.at + long(r, i))))), y = m => `${((m - a) / (z - a) * 100).toFixed(2)}%`;
     const bar = (at, len, k, n, cls = '') => `<i class="${cls}${len < 45 ? ' thin' : ''}" style="top:${y(at)};height:${(len / (z - a) * 100).toFixed(2)}%;${k}"><span>${esc(n)}</span></i>`;
-    $('.uwp', f).innerHTML = `<div class="uwhr">${Array.from({ length: 25 }, (_, h) => h * 60).filter(m => m >= a && m <= z && m % 180 == 0).map(m => `<small style="top:${y(m)}">${D.clock(m).replace(':00', '').replace(' ', '')}</small>`).join('')}</div>${Dt.DOW.map((d, i) => `<div class="uwd"><b>${d[0]}</b><div>${classes.filter(c => c.day == i).map(c => bar(c.at, c.len, `--k:${c.dot}`, c.title, 'cls')).join('')}${[...on].sort((p, q) => q.len - p.len).filter(r => r.days.has(i)).map(r => bar(r.at, r.len, r.k, r.name || '')).join('')}</div></div>`).join('')}`;
-    const by = new Map(); for (const r of on) { const n = r.sec == 'mine' ? r.name || 'Something else' : So.SEC[r.sec].name, x = by.get(n) || by.set(n, { n, k: r.k, m: 0 }).get(n); x.m += r.len * r.days.size; }
+    $('.uwp', f).innerHTML = `<div class="uwhr">${Array.from({ length: 25 }, (_, h) => h * 60).filter(m => m >= a && m <= z && m % 180 == 0).map(m => `<small style="top:${y(m)}">${D.clock(m).replace(':00', '').replace(' ', '')}</small>`).join('')}</div>${Dt.DOW.map((d, i) => `<div class="uwd"><b>${d[0]}</b><div>${classes.filter(c => c.day == i).map(c => bar(c.at, c.len, `--k:${c.dot}`, c.title, 'cls')).join('')}${on.filter(r => r.days.has(i)).map(r => [r, long(r, i)]).sort((p, q) => q[1] - p[1]).map(([r, n]) => bar(r.at, n, r.k, r.name || '')).join('')}</div></div>`).join('')}`;
+    const by = new Map(); for (const r of on) { const n = r.sec == 'mine' ? r.name || 'Something else' : So.SEC[r.sec].name, x = by.get(n) || by.set(n, { n, k: r.k, m: 0 }).get(n); for (const i of r.days) x.m += long(r, i); }
     $('.ovl', f).innerHTML = [...by.values()].filter(x => x.m).sort((p, q) => q.m - p.m).map(x => `<span style="${x.k}"><i></i>${esc(x.n)} <b>${D.dur(x.m)}</b></span>`).join('') || '<span>Switch something on to see your week take shape.</span>';
   }
-  const fill = r => { const i = rows.indexOf(r); for (const [n, v] of [['a', r.at], ['z', r.at + r.len]]) { const b = box(n + i); if (b != document.activeElement) b.value = D.hm(v % 1440); } };
+  const fill = r => { const i = rows.indexOf(r); for (const [n, v] of [['a', r.at], ['z', r.at + r.len]]) { const b = box(n + i); if (b && b != document.activeElement) b.value = D.hm(v % 1440); } };
   const insert = (r, after) => { rows.push(r); dress(r); after.insertAdjacentHTML(after.matches('.uwr') ? 'afterend' : 'beforebegin', rowHtml(r)); sums(); return host(r); };
 
   f.addEventListener('change', e => {
-    const m = e.target.name?.match(/^(on|d|a|z)(\d+)$/); if (!m) return; const r = rows[+m[2]], t = e.target;
+    const m = e.target.name?.match(/^(on|d|a|z|l)(\d+)$/); if (!m) return; const r = rows[+m[2]], t = e.target;
     if (m[1] == 'on') { r.on = t.checked; if (r.on && r.at == null) { r.at = place(r); fill(r); } host(r).classList.toggle('on', r.on); }
     if (m[1] == 'd') t.checked ? r.days.add(+t.value) : r.days.delete(+t.value);
     if (m[1] == 'a') { const v = D.fromHM(t.value); if (v == null) return; r.at = v; r.len = Math.min(r.len, 1440 - v); r.bad = false; fill(r); }
+    if (m[1] == 'l') { r.fit = t.value == '0'; r.len = Math.min(+t.value || span(rows, r, r.days).mid || r.len, 1440 - (r.at ?? 0)); }
     if (m[1] == 'z') { const v = D.fromHM(t.value); if (v == null) return; const end = v || 1440; r.bad = end <= r.at; if (!r.bad) r.len = end - r.at; }
     sums();
   });
@@ -140,7 +151,7 @@ export function usualWeek() {
     D.change('Usual week set', p => {
       for (const r of rows) {
         const b = r.b && p.blocks.find(x => x.id == r.b.id), set = [...r.days].sort((x, y) => x - y); if (r.b && !b) continue;
-        if (b ? r.on && was.get(r) == JSON.stringify([r.at, r.len, set]) : !r.on) continue;
+        if (b ? r.on && was.get(r) == sig(r) : !r.on) continue;
         // from today, unless today's has already been or gone by
         let start = (r.on ? r.at : b.at) <= now || b?.dn?.[td] ? Dt.addDays(td, 1) : td;
         if (r.on) {
@@ -149,6 +160,7 @@ export function usualWeek() {
           if (!until || d <= until) {
             // days already moved, skipped or done keep what was done to them
             for (const k of ['skip', 'dn', 'ck']) { const l = b ? Object.entries(n[k] || {}).filter(([x]) => x >= start) : []; if (l.length) n[k] = Object.fromEntries(l); else delete n[k]; }
+            if (r.fit) n.fit = 1; else delete n.fit;
             p.blocks.push(Object.assign(n, { id: D.uid(), d, at: r.at, len: r.len, rep: { f: 'week', n: 1, days: set, ...(until && { until }) } })); days.push(d);
           }
         } else off++;
