@@ -139,7 +139,7 @@ kbd{display:inline-block;min-width:22px;padding:2px 6px;border:1px solid var(--r
 .bandh{display:contents}
 .bandadd{order:3;margin-left:auto}
 .page,#foot{max-width:1240px;margin-inline:auto;padding-inline:28px}
-.page{padding-top:26px;padding-bottom:10px}
+.page{padding-top:26px;padding-bottom:88px}
 .page:not(:has(.cols,.cal,.pgs,.stgrid,.emgrid,.trlines,.ov,.tdg,.agday,.jlist)){max-width:900px}
 #foot{display:none}
 }
@@ -171,7 +171,7 @@ input::-webkit-date-and-time-value{margin:0;text-align:left}@media(pointer:coars
 input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{appearance:none;-webkit-appearance:none;margin:0}input[type=search]::-webkit-search-decoration{-webkit-appearance:none}
 input.t,textarea,input[type=date],input[type=time],input[type=search]{text-align:left}
 input.t,textarea{width:100%;padding:11px 12px}
-input[type=date].t,input[type=time].t{min-height:45px}
+input[type=date].t,input[type=time].t{height:45.6px;padding-block:0}
 textarea{resize:vertical;line-height:1.5}
 input[type=checkbox],input[type=radio]{accent-color:var(--fill);width:18px;height:18px;padding:0}
 .bar{display:flex;gap:8px;align-items:center;margin:10px 0}.bar input{width:auto;flex:1;text-align:left;padding:10px 12px}.bar input.n{flex:0 0 96px;text-align:right}.bar .search{flex:1}
@@ -192,7 +192,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--fill);width:18px;heigh
 .seg button{padding:8px 13px;font-size:14px;font-weight:550}
 .seg button.on{background:var(--c,var(--ink));border-color:var(--c,var(--ink));color:#fff}
 .radios,.dpick,.jkinds{margin-top:7px}
-.dpick{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.dpick span{display:flex;justify-content:center;padding:10px 0;font-size:14px}
+.dpick{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.dpick label>span{display:flex;justify-content:center;padding:10px 0;font-size:14px}
 .radios label,.picks label,.dpick label,.jkinds label{position:relative}
 .radios input,.picks input,.dpick input,.jkinds input{position:absolute;opacity:0;width:1px;height:1px}
 .radios span,.picks span,.dpick span,.jkinds span,.opt{display:inline-flex;align-items:center;padding:8px 13px;border:1px solid var(--rule2);border-radius:10px;background:var(--sheet);color:var(--ink);font:550 14.5px/1.2 var(--text);cursor:pointer}
@@ -1278,7 +1278,7 @@ body:has(.sheetbg,.qabg) #toast{top:calc(14px + env(safe-area-inset-top,0px));bo
 .phero.bhero h1{font-size:33px}.beq{display:block}.beq>div{display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid #262A36}.beq span{font-size:14.5px}.beq b{font-size:16px}.beq .sum{border-top-color:#6C7488}.beq .sum span{color:#fff;font-weight:650}.bsplit{margin:14px 0 10px}.blh{margin-top:-11px;padding-top:11px}
 .trtop .card{padding:14px}.trtab table{font-size:13.5px}.trtab thead th{font-size:12px}.trtab th,.trtab td{padding:8px 2px}.trtab th small{display:block;line-height:1.2}
 /* reading and writing: nothing else on the screen */
-body.focus #nav,body.focus .band,body.focus #foot{display:none}body.focus .page{padding-top:0;padding-bottom:calc(28px + env(safe-area-inset-bottom,0px))}body.focus:not(:has(.sheetbg)) #toast{bottom:calc(20px + env(safe-area-inset-bottom,0px))}
+body.focus #nav,body.focus .band,body.focus #foot{display:none}body.focus .page{padding-top:0;padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))}body.focus:not(:has(.sheetbg)) #toast{bottom:calc(20px + env(safe-area-inset-bottom,0px))}
 .rdtop{top:0;margin:0 -16px;padding:calc(6px + env(safe-area-inset-top,0px)) 8px 6px}.rdseg{gap:5px}.rdseg span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.rdseg i{margin:0;height:6px}.rdseg a{padding:16px 0}.rdseg .cur{flex:1.7}
 .rdart{margin-top:14px}.rdart h1{font-size:34px;margin-bottom:16px}.rdacts .p{flex:1 0 100%;justify-content:center;padding-block:15px;font-size:16px}.rdacts .btn:not(.p),.rdacts button:not(.p){flex:1;justify-content:center}.rdacts .grow{display:none}
 .phn:has(>:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr));row-gap:8px}.wqc{padding:18px}.wqc p{font-size:19px}.wqc p.srf{font-size:18px}.wqc.lg{padding:22px 20px 24px}.wqc.lg p{font-size:23px}.wqc.tapc{min-height:46dvh}

@@ -206,7 +206,7 @@ function timeline(days) {
   const col = (d, i) => {
     const xs = lay([...D.on(d).map(o => ({ o, at: o.at, len: o.len })), ...So.fixed(d).map(f => ({ f, at: f.at, len: f.len }))]);
     const draft = V.draft?.d == d ? `<div class="blk draft" style="top:${V.draft.at / 60 * h}px;height:${Math.max(MINH, V.draft.len / 60 * h) - 2}px;left:1px;right:3px"><div class="bbd"><b>New block</b><span class="btm">${D.range(V.draft.at, V.draft.at + V.draft.len)}</span></div></div>` : '';
-    return `<div class="col${d == td ? ' today' : ''}${d < td ? ' past' : ''}" data-d="${d}">${xs.map(x => x.o ? blockHtml(x.o, h, x) : `<a class="fixd${x.over ? ' over' : ''}" href="${x.f.href}" style="${pos(x, h)};--dot:${x.f.dot}"><b>${esc(x.f.title)}</b><span>${D.range(x.at, x.at + x.len)}</span><small>${esc(x.f.sub)}</small></a>`).join('')}${draft}</div>`;
+    return `<div class="col${d == td ? ' today' : ''}${d < td ? ' past' : ''}" data-d="${d}">${xs.map(x => x.o ? blockHtml(x.o, h, x) : `<a class="fixd${x.over ? ' over' : ''}" href="${x.f.href}" style="${pos(x, h)};--dot:${x.f.dot}"><b>${esc(x.f.title)}</b><span>${D.range(x.at, x.at + x.len)}</span>${x.len / 60 * h >= 52 ? `<small>${esc(x.f.sub)}</small>` : ''}</a>`).join('')}${draft}</div>`;
   };
   const heads = one ? [] : days.map((d, i) => [...want(d), ...fl[i].map(flagHtml)]), anyFl = heads.some(l => l.length);
   return `${one ? (fl[0].length ? `<div class="alld one"><span class="gut">All day</span><div>${fl[0].map(flagHtml).join('')}</div></div>` : '')

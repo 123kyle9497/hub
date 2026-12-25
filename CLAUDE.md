@@ -131,11 +131,14 @@ kind: task | reading | assignment | quiz | exam   (missing = task; quiz/exam are
 ```
 All later fields are optional. The default load has the fixed id `spring-2027`. Journal #tags are parsed from the text, not stored.
 
-### Two rules for redrawing
+### Rules for redrawing
 - `afterPress(f)`: leaving a text box by pressing a button fires `change` in the middle of the press. Redraw with
-  `afterPress`, or the button is gone before the click lands.
+  `afterPress`, or the button is gone before the click lands. Safari drops the click even when only the text or icon
+  inside the button is replaced.
 - `settle(box, f)` / `inUse(host)`: a date or time box fires `change` for each digit and each turn of the iPhone's wheel.
   Never replace one while it is in use: it shuts the wheel and drops digits. Save through `settle`, skip redraws `inUse`.
+- For what's typed into a date or time box Safari only says `input` and keeps `change` back. `util.js` says `change` for it, so
+  listening for `change` is enough. Safari also doesn't go into such a box from its label: focus it in code.
 
 ## Design system
 Clean, dense and calm, with **solid color**. White cards on a cool light grey, near-black ink, and one strong color per
@@ -174,6 +177,13 @@ Nothing is committed for tests, because fixtures must not hold real data. Earlie
 - Screenshot every route at 390×844 and 1440×820. On the phone, size the viewport to `#app.scrollHeight`, because
   only `#app` scrolls.
 
+**Safari's engine runs here too**, and finds things Chromium doesn't (lost clicks, unsaved times). Install it with
+`apt-get install -y --no-install-recommends webkit2gtk-driver xvfb locales`, then drive `WebKitWebDriver` over HTTP with
+`/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/MiniBrowser --automation` on an `Xvfb` display and an `en_US.UTF-8` locale.
+- WebDriver can't answer requests itself, so the test server puts the fake client and the clock into the files it serves.
+- Its window can't be narrower than about 450px: for the phone, load the app in a 390×844 `iframe`.
+- A thin adapter with Playwright's method names lets the same tests run on both. Native drag and touch can't be driven.
+
 Check:
 - Planner: the usual week (first time and changing it later), quick add, drag, stretch, sweep, drag in from the list, repeats (one / from here / all), undo, fit into today,
   checking off a block of each section, typing in date and time boxes, a second device's change arriving mid-edit.
@@ -188,7 +198,8 @@ Done: the Planner and everything feeding it, the workout plan, richer Study, Wor
 redesign in solid colors.
 
 Known limits and ideas the user may raise:
-- Not yet tried in real Safari by an earlier session (only Chromium was available there).
+- Tried on WebKitGTK 2.52 (Safari's engine) but not on a real iPhone or Mac. Look first at dragging with a finger, the date and
+  time wheels, and the home-screen app.
 - On iPhone, tapping the status bar may not scroll to the top (a side effect of the app shell). A new app icon shows only
   after removing the app from the home screen and adding it again.
 - `fonts/dmsans*`, `fonts/plexmono*` and their licenses belong to the earlier look and are no longer loaded.

@@ -22,9 +22,9 @@ export function toTop() { scrollTo(0, 0); document.getElementById('app')?.scroll
 let toastTimer;
 export function toast(msg, act) {
   let t = $('#toast');
-  if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.append(t); }
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); t.addEventListener('click', () => { t.hidden = true; }); document.body.append(t); }
   t.replaceChildren(Object.assign(document.createElement('span'), { textContent: msg })); t.hidden = false;
-  if (act) { const b = Object.assign(document.createElement('button'), { type: 'button', textContent: act[0] }); b.addEventListener('click', () => { t.hidden = true; act[1](); }); t.append(b); }
+  if (act) { const b = Object.assign(document.createElement('button'), { type: 'button', textContent: act[0] }); b.addEventListener('click', e => { e.stopPropagation(); t.hidden = true; act[1](); }); t.append(b); }
   clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), act ? 7000 : 3200);
 }
 
