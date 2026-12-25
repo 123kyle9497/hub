@@ -174,7 +174,7 @@ ${W.who() == 'both' ? `<div class="seg wseg sm">${W.PEOPLE.map(([k, l]) => `<but
   inp.onkeydown = e => { if (e.key == 'Escape') { inp.value = lastQ = ''; filter(); } else if (e.key == 'Enter') inp.blur(); };
   const slash = e => { if (!el.isConnected) return removeEventListener('keydown', slash); if (e.key == '/' && !e.target.closest('input,textarea,select')) { e.preventDefault(); inp.focus(); inp.select(); } };
   addEventListener('keydown', slash);
-  const ro = new ResizeObserver(es => es.forEach(x => plot(x.target)));
+  const ro = new ResizeObserver(es => es.forEach(x => { if (x.target.isConnected && x.target._c) plot(x.target); }));   // Safari may let go of _c once the page is left
   body.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.cr) { range = b.dataset.cr; cache.set('chart-range', range); draw(); }

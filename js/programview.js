@@ -29,7 +29,8 @@ const mainText = w => w.items.filter(i => i.status != 'skipped' && !i.unplanned)
 // ---------- charts ----------
 // Solid = done, light = planned, dashed gray = the plan before a change. o: { ch: Map of proposed steps, big, read: element for the reading }
 const BAR = new Set(['miles', 'fast', 'hard', 'time']);
-const ro = new ResizeObserver(es => es.forEach(e => plot(e.target)));
+// (Safari may already have let go of _a for a chart that has left the page)
+const ro = new ResizeObserver(es => es.forEach(e => { if (e.target.isConnected && e.target._a) plot(e.target); else ro.unobserve(e.target); }));
 export function chart(fig, t, o = {}) { fig._a = { t, ...o }; ro.observe(fig); plot(fig); }
 function plot(fig) {
   const { t, ch, big, read, idle } = fig._a, Wd = fig.clientWidth, H = fig.clientHeight, st = t.steps; if (!Wd || !H || !st.length) return;
