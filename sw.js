@@ -8,7 +8,7 @@ const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest', '.
   './js/bible.js', './js/body.js', './js/budget.js', './js/charts.js', './js/earmarks.js', './js/events.js', './js/eventsview.js',
   './js/exercises.js', './js/history.js', './js/import-old.js', './js/journal.js', './js/library.js', './js/money.js', './js/picker.js',
   './js/plan.js', './js/program.js', './js/programview.js', './js/progress.js', './js/study.js', './js/studying.js', './js/studyutil.js',
-  './js/timer.js', './js/today.js', './js/trends.js', './js/workout.js', './js/workouts.js', './js/worship.js',
+  './js/usual.js', './js/timer.js', './js/today.js', './js/trends.js', './js/workout.js', './js/workouts.js', './js/worship.js',
   './data/wsc.json', './data/wcf.json'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)));

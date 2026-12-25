@@ -17,6 +17,7 @@ import { openQuick, create, tags } from './quick.js';
 import { parse } from './quickparse.js';
 import todos, { taskSheet, areasSheet } from './todos.js';
 import home from './home.js';
+import { usualWeek, invite } from './usual.js';
 import { wireDrag, dragging } from './plandrag.js';
 
 const wide = () => matchMedia('(min-width:860px)').matches;
@@ -117,7 +118,8 @@ function drawAll(el, first) {
   if (V.view != 'month') {
     const s = $('.pl-scroll', el);
     if (first || V.scrolled != V.view) {
-      const os = V.view == 'day' ? D.on(V.d) : [], at = V.d == Dt.today() || V.view == 'week' ? nowMins() - 90 : (os[0]?.at ?? prefs().from + 60) - 45;
+      // now, or the first thing planned
+      const ds = V.view == 'day' ? [V.d] : Array.from({ length: 7 }, (_, i) => Dt.addDays(Dt.mondayOf(V.d), i)), ats = ds.flatMap(d => D.on(d).map(o => o.at)), at = ds.includes(Dt.today()) ? nowMins() - 90 : (ats.length ? Math.min(...ats) : prefs().from + 60) - 45;
       s.scrollTop = V.scroll ?? Math.max(0, at / 60 * H()); V.scroll = null; V.scrolled = V.view;
       if (V.view == 'week' && !wide()) { const c = $(`.col[data-d="${V.d}"]`, el); if (c) s.scrollLeft = c.offsetLeft - 48; }
     }
@@ -130,7 +132,7 @@ function drawAll(el, first) {
 const load = dayLoad;
 const loadBar = (l, of) => `<span class="loadb" aria-hidden="true">${l.map(x => `<i style="${x.k};flex:${x.n}"></i>`).join('')}${of ? `<i class="free" style="flex:${of}"></i>` : ''}</span>`;
 function top() {
-  const td = Dt.today(), wk = Dt.mondayOf(V.d), title = V.view == 'day' ? `<h1>${Dt.fmt(V.d, { weekday: 'long' })}, <span>${Dt.fmt(V.d, { month: 'long', day: 'numeric' })}</span></h1>` : V.view == 'week' ? `<h1>${rangeText(wk)}</h1>` : `<h1>${Dt.fmt(V.d.slice(0, 7) + '-01', { month: 'long' })} <span>${V.d.slice(0, 4)}</span></h1>`;
+  const td = Dt.today(), wk = Dt.mondayOf(V.d), title = V.view == 'day' ? `<h1>${Dt.fmt(V.d, { weekday: 'long' })}, <span>${Dt.fmt(V.d, { month: wide() ? 'long' : 'short', day: 'numeric' })}</span></h1>` : V.view == 'week' ? `<h1>${rangeText(wk)}</h1>` : `<h1>${Dt.fmt(V.d.slice(0, 7) + '-01', { month: 'long' })} <span>${V.d.slice(0, 4)}</span></h1>`;
   const days = V.view == 'day' ? [V.d] : V.view == 'week' ? Array.from({ length: 7 }, (_, i) => Dt.addDays(wk, i)) : null;
   const tot = days && days.reduce((n, d) => n + D.on(d).reduce((a, o) => a + o.len, 0), 0), left = V.view == 'day' ? So.countToPlan(V.d) : 0;
   const strip = V.view == 'day' ? `<div class="tick7" role="group" aria-label="This week">${Array.from({ length: 7 }, (_, i) => Dt.addDays(wk, i)).map(d => `<button data-day="${d}" class="${d == V.d ? 'on' : ''}${d == td ? ' today' : ''}" aria-label="${Dt.fmt(d, { weekday: 'long', month: 'long', day: 'numeric' })}"${d == V.d ? ' aria-current="date"' : ''}><small>${Dt.fmt(d, { weekday: 'narrow' })}</small><b>${+d.slice(8)}</b>${loadBar(load(d).slice(0, 4))}</button>`).join('')}</div>` : '';
@@ -166,11 +168,13 @@ ${fill.length > 1 && d >= Dt.today() ? `<div class="tray-f"><button data-fill>${
 
 // ---------- day and week ----------
 const MINH = 17;
-// side by side when things overlap: groups that touch share the width
+// side by side when things overlap: groups that touch share the width. A very short block is drawn a little taller than
+// it is; only another short one has to keep clear of that, a longer one just starts a hair behind it.
 function side(list) {
-  const min = MINH / H() * 60, out = []; let group = [], end = -1;
-  const flush = () => { const cols = []; for (const x of group) { let c = cols.findIndex(z => z <= x.at); if (c < 0) { c = cols.length; cols.push(0); } cols[c] = x.at + Math.max(x.len, min); x.c = c; } group.forEach(x => { x.n = cols.length; out.push(x); }); group = []; };
-  for (const x of [...list].sort((a, b) => a.at - b.at || b.len - a.len)) { if (x.at >= end - .01 && group.length) { flush(); end = -1; } group.push(x); end = Math.max(end, x.at + Math.max(x.len, min)); }
+  const min = MINH / H() * 60, out = []; let group = [], end = [-1, -1];
+  const drawn = x => x.at + Math.max(x.len, min), after = (x, [real, seen]) => x.at >= real - .01 && (x.len >= min * 2 || x.at >= seen - .01);
+  const flush = () => { const cols = []; for (const x of group) { let c = cols.findIndex(z => after(x, z)); if (c < 0) c = cols.length; cols[c] = [x.at + x.len, drawn(x)]; x.c = c; } group.forEach(x => { x.n = cols.length; out.push(x); }); group = []; };
+  for (const x of [...list].sort((a, b) => a.at - b.at || b.len - a.len)) { if (group.length && after(x, end)) { flush(); end = [-1, -1]; } group.push(x); end = [Math.max(end[0], x.at + x.len), Math.max(end[1], drawn(x))]; }
   flush(); return out;
 }
 function lay(list) {
@@ -205,7 +209,7 @@ function timeline(days) {
   const heads = one ? [] : days.map((d, i) => [...want(d), ...fl[i].map(flagHtml)]), anyFl = heads.some(l => l.length);
   return `${one ? (fl[0].length ? `<div class="alld one"><span class="gut">All day</span><div>${fl[0].map(flagHtml).join('')}</div></div>` : '')
     : `<div class="wkh"><span class="gut"></span>${days.map((d, i) => { const m = D.on(d).reduce((n, o) => n + o.len, 0); return `<div class="wkd${d == td ? ' today' : ''}${d == V.d ? ' on' : ''}"><button data-day="${d}"><small>${Dt.fmt(d, { weekday: 'short' })}</small><b>${+d.slice(8)}</b><em>${m ? D.dur(m) : ''}</em></button>${anyFl ? `<div class="wkf">${heads[i].slice(0, 3).join('')}${heads[i].length > 3 ? `<button class="wkm" data-day="${d}">+${heads[i].length - 3} more</button>` : ''}</div>` : ''}</div>`; }).join('')}</div>`}
-<div class="pl-scroll" tabindex="-1"><div class="grid${one ? ' one' : ''}" style="--h:${h}px;height:${h * 24}px"><div class="hours" aria-hidden="true">${Array.from({ length: 24 }, (_, i) => `<span style="top:${i * h}px">${i ? D.clock(i * 60).replace(':00', '') : ''}</span>`).join('')}</div>
+${invite()}<div class="pl-scroll" tabindex="-1"><div class="grid${one ? ' one' : ''}" style="--h:${h}px;height:${h * 24}px"><div class="hours" aria-hidden="true">${Array.from({ length: 24 }, (_, i) => `<span style="top:${i * h}px">${i ? D.clock(i * 60).replace(':00', '') : ''}</span>`).join('')}</div>
 <div class="cols7" style="--n:${days.length}"><i class="off" style="height:${pf.from / 60 * h}px"></i><i class="off" style="top:${pf.to / 60 * h}px;bottom:0"></i>${days.map(col).join('')}</div></div></div>
 <div class="zoomc" role="group" aria-label="Zoom"><button data-zoom="-1" aria-label="Show more hours"${cache.get('plzoom', 1) <= 0 ? ' disabled' : ''}>−</button><button data-zoom="1" aria-label="Show more detail"${cache.get('plzoom', 1) >= ZOOM.length - 1 ? ' disabled' : ''}>+</button></div>`;
 }
@@ -219,12 +223,15 @@ function placeNow(el) {
 function month() {
   const m = V.d.slice(0, 7), td = Dt.today(), start = Dt.mondayOf(m + '-01'), n = Math.ceil((D.daysBetween(start, Dt.addMonths(m, 1) + '-01')) / 7) * 7, days = Array.from({ length: n }, (_, i) => Dt.addDays(start, i));
   const sum = So.daySummary(days), room = n > 35 ? 3 : 4;
+  // what happens every day, or every weekday, is only counted here, so a cell shows what sets its day apart
+  const same = o => o.rep && o.b.refs?.[0] != 'wd' && (o.b.rep.n || 1) == 1 && (o.b.rep.f == 'day' || (o.b.rep.f == 'week' && o.b.rep.days?.length > 4));
   const cell = d => {
-    const s = sum.get(d), os = [...D.on(d)].sort((a, b) => !!a.b.rep - !!b.b.rep || a.at - b.at), once = s.left.filter(x => x.kind == 'once');
+    const s = sum.get(d), all = D.on(d), usual = all.filter(same).length, os = all.filter(o => !same(o)).sort((a, b) => !!a.b.rep - !!b.b.rep || a.at - b.at), once = s.left.filter(x => x.kind == 'once');
     const chips = [...s.flags.filter(f => f.tag != 'Class').map(f => `<span class="mc flag${f.done ? ' done' : ''}" style="${paint(f.sec, f.area)}">${ic('flag')}<b>${esc(f.title)}</b></span>`),
       ...os.map(o => `<span class="mc${D.isDone(o) ? ' done' : ''}" data-id="${esc(o.id)}" style="${paintBlock(o.b)}"><small>${D.clock(o.at, true)}</small><b>${esc(blockTitle(o))}</b></span>`),
       ...once.filter(x => !s.flags.some(f => f.key == x.key)).map(x => `<span class="mc want" data-key="${esc(x.key)}" data-kd="${d}" data-len="${So.lenFor(x)}" style="${paintItem(x)}"><b>${esc(x.title)}</b></span>`)];
-    return `<div class="mcell${d.slice(0, 7) != m ? ' out' : ''}${d == td ? ' today' : ''}${d == V.d ? ' on' : ''}${d < td ? ' past' : ''}" data-cell="${d}"><button class="mdn" data-mday="${d}" aria-label="${Dt.fmt(d, { weekday: 'long', month: 'long', day: 'numeric' })}, ${os.length} planned">${+d.slice(8)}</button><div class="mch">${chips.slice(0, chips.length > room + 1 ? room : room + 1).join('')}${chips.length > room + 1 ? `<small class="mmore">+${chips.length - room} more</small>` : ''}</div>${loadBar(load(d))}</div>`;
+    const show = chips.length > (usual ? room : room + 1) ? room : chips.length, more = chips.length - show;
+    return `<div class="mcell${d.slice(0, 7) != m ? ' out' : ''}${d == td ? ' today' : ''}${d == V.d ? ' on' : ''}${d < td ? ' past' : ''}" data-cell="${d}"><button class="mdn" data-mday="${d}" aria-label="${Dt.fmt(d, { weekday: 'long', month: 'long', day: 'numeric' })}, ${all.length} planned">${+d.slice(8)}</button><div class="mch">${chips.slice(0, show).join('')}${more || usual ? `<small class="mmore">${[more ? `+${more} more` : '', usual ? `${usual} as usual` : ''].filter(Boolean).join(', ')}</small>` : ''}</div>${loadBar(load(d))}</div>`;
   };
   return `<div class="monthv"><div class="mhead">${Dt.DOW.map(x => `<span>${x}</span>`).join('')}</div><div class="mgrid" style="--w:${n / 7}">${days.map(cell).join('')}</div></div><div class="mag">${agenda(V.d)}</div>`;
 }
@@ -462,7 +469,7 @@ function submits(e) {
 function menu(btn) {
   $('.menu')?.remove();
   const d = V.d, m = document.createElement('div'), n = V.view == 'day' ? D.on(d).length : 0; m.className = 'menu'; m.setAttribute('role', 'menu');
-  const I = [n && ['Copy this day to…', copyDay], n && ['Clear this day', clearDay], V.view == 'week' && ['Copy this week to next week', copyWeek], ['Hours I plan in', hours], ['My areas and colors', () => areasSheet(redraw)], ['All to-dos', () => { location.hash = '#planner/list'; }], ['Overview', () => { location.hash = '#planner/overview'; }], wide() && ['Keyboard shortcuts', keysSheet]].filter(Boolean);
+  const I = [n && ['Copy this day to…', copyDay], n && ['Clear this day', clearDay], V.view == 'week' && ['Copy this week to next week', copyWeek], ['My usual week', usualWeek], ['Hours I plan in', hours], ['My areas and colors', () => areasSheet(redraw)], ['All to-dos', () => { location.hash = '#planner/list'; }], ['Overview', () => { location.hash = '#planner/overview'; }], wide() && ['Keyboard shortcuts', keysSheet]].filter(Boolean);
   m.innerHTML = I.map((x, i) => `<button role="menuitem" data-i="${i}">${x[0]}</button>`).join('');
   const r = btn.getBoundingClientRect(); m.style.top = r.bottom + 6 + 'px'; m.style.right = Math.max(8, innerWidth - r.right) + 'px';
   document.body.append(m); m.querySelector('button').focus();

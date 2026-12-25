@@ -68,6 +68,8 @@ Routes: `#planner[/day/<date>[/<block>]]`, `/week/<date>`, `/month/<yyyy-mm>`, `
   a new block, dragging in from the list (a finger has to rest 260 ms first). `V` holds what is showing.
 - `plansheet.js`: what the sections use: `planChip(key)`, `planStrip(section)`, `planSheet` (give something a time),
   `autoPlace` ("Fit into today"), `paint` (a block's color), shared repeat and length fields.
+- `usual.js`: "Your usual week" (planner menu, and an invitation on an empty planner): one sheet with everything that repeats
+  weekly, its days and times and a picture of the week. Saving makes or changes repeating blocks from today on.
 - `quick.js` + `quickparse.js`: Add anything (N on a Mac, + on a phone): "Call Sam fri 3pm 30m #family".
 - `todos.js`: the unstructured list and every section's to-dos on one page. `home.js`: Overview.
 
@@ -173,7 +175,7 @@ Nothing is committed for tests, because fixtures must not hold real data. Earlie
   only `#app` scrolls.
 
 Check:
-- Planner: quick add, drag, stretch, sweep, drag in from the list, repeats (one / from here / all), undo, fit into today,
+- Planner: the usual week (first time and changing it later), quick add, drag, stretch, sweep, drag in from the list, repeats (one / from here / all), undo, fit into today,
   checking off a block of each section, typing in date and time boxes, a second device's change arriving mid-edit.
 - Workout plan: a miss, a short day, a day ahead, undo, putting numbers back, the hand-over to the next plan.
 - Study flows (loads, courses, tasks, quick add, journal, books). Me/Hers filtering. Sync merge. Reading check-offs.

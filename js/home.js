@@ -60,7 +60,7 @@ function mast(td) {
   const dek = bits.length > 1 ? `${bits.slice(0, -1).join(', ')} and ${bits.at(-1)}.` : `${bits[0]}.`;
   const os = D.on(td), rest = os.filter(o => !D.isDone(o) && o.at + o.len > now), tot = os.reduce((n, o) => n + o.len, 0), n = So.countToPlan(td), late = So.toPlan(td).find(g => g.id == 'late')?.items.length || 0;
   return `<section class="phero ovh"><div class="phh"><div><small>${Dt.fmt(td, { weekday: 'long', month: 'long', day: 'numeric' })}</small><h1>Good ${hello()}</h1><p class="dek">${dek.charAt(0).toUpperCase() + dek.slice(1)}</p></div></div>
-<div class="ovn">${rest.length ? rest.slice(0, 3).map(o => `<a class="psc" href="#planner/day/${td}/${o.id}" style="${paintBlock(o.b)}"><small>${o.at <= now ? `Now, until ${D.clock(o.at + o.len, true)}` : D.clock(o.at, true)}</small><b>${esc(blockTitle(o))}</b></a>`).join('') : `<p>${os.length ? 'Nothing more on the planner today.' : 'Nothing on the planner yet today.'}</p>`}</div>
+<div class="ovn${rest[0]?.at <= now ? ' n' : ''}">${rest.length ? rest.slice(0, 3).map(o => `<a class="psc" href="#planner/day/${td}/${o.id}" style="${paintBlock(o.b)}"><small>${o.at <= now ? `Now, until ${D.clock(o.at + o.len, true)}` : D.clock(o.at, true)}</small><b>${esc(blockTitle(o))}</b></a>`).join('') : `<p>${os.length ? 'Nothing more on the planner today.' : 'Nothing on the planner yet today.'}</p>`}</div>
 <div class="phn"><a href="#planner"><b>${tot ? D.dur(tot) : '0'}</b><span>planned today</span></a><a href="#planner"><b>${n}</b><span>still without a time</span></a>${late ? `<a href="#planner/list"><b>${late}</b><span>overdue</span></a>` : ''}</div></section>`;
 }
 
@@ -72,7 +72,7 @@ function ahead(td) {
   return `<section class="card ova"><div class="shead"><h2>The next seven days</h2><a class="shr" href="#planner/week">Week</a></div>
 <div class="ovb">${ds.map((d, i) => { const n = sum.get(d).left.length, l = [...ls[i]].sort((a, b) => ord(a) - ord(b)), name = D.rel(d); return `<a href="#planner/day/${d}" class="${i ? '' : 'today'}" aria-label="${name}: ${tot[i] ? D.dur(tot[i]) + ' planned' : 'nothing planned'}${n ? `, ${n} without a time` : ''}"><span class="ovp"><em>${tot[i] ? hrs(tot[i]) : ''}</em><span class="ovs" style="height:${tot[i] / max * 100}%">${l.map(x => `<i style="${x.k};flex:${x.n}"></i>`).join('')}</span></span><small>${Dt.fmt(d, { weekday: 'short' })}</small><b>${+d.slice(8)}</b><u>${n ? `<b>${n}</b><span> to plan</span>` : ''}</u>
 <span class="ovtip" role="presentation"><b>${name}</b>${l.map(x => `<span style="${x.k}"><i></i>${esc(x.name)}<em>${D.dur(x.n)}</em></span>`).join('') || '<span>Nothing planned</span>'}</span></a>`; }).join('')}</div>
-${names.length ? `<p class="ovl">${names.map(x => `<span style="${x.k}"><i></i>${esc(x.name)} <b>${D.dur(x.n)}</b></span>`).join('')}<span class="ovk"><i></i>No time yet</span></p>` : '<p class="mut">Nothing has a time yet. <a href="#planner">Plan today</a> and it shows up here.</p>'}</section>`;
+${names.length ? `<p class="ovl">${names.map(x => `<span style="${x.k}"><i></i>${esc(x.name)} <b>${D.dur(x.n)}</b></span>`).join('')}<span class="ovk"><i></i>No time yet</span></p>` : '<p class="mut">Nothing has a time yet. <a href="#planner">Plan today</a>, or <button type="button" class="lnk" data-usual>set up your usual week</button>.</p>'}</section>`;
 }
 
 // ---------- a card for each section ----------
