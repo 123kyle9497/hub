@@ -63,7 +63,7 @@ export function openQuick(pre = {}) {
   openNow?.();
   const d = document.createElement('div'), T = tags(), keep = []; let tag = pre.tag || null, date = pre.date || null, dropDate = false, ac = [], acAt = 0;
   d.className = 'qabg';
-  d.innerHTML = `<form class="qa" role="dialog" aria-modal="true" aria-label="Quick add"><div class="qaline"><div class="qahl" aria-hidden="true"></div><input name="q" autocomplete="off" autocapitalize="sentences" spellcheck="true" enterkeyhint="done" placeholder="What needs doing? Try “Call Sam fri 3pm 30m”" aria-label="What needs doing"></div>
+  d.innerHTML = `<form class="qa" role="dialog" aria-modal="true" aria-label="Quick add"><div class="qaline"><div class="qahl" aria-hidden="true"></div><input name="q" autocomplete="off" autocapitalize="sentences" spellcheck="true" enterkeyhint="done" placeholder="What needs doing?${innerWidth < 860 ? '' : ' Try “Call Sam fri 3pm 30m”'}" aria-label="What needs doing"></div>
 <ul class="qaac" hidden></ul><div class="qachips"></div><div class="qahave"></div>
 <div class="qafoot"><label class="qaday">${ic('planner')}<span>Day</span><input type="date" name="d" aria-label="Day"></label><label class="qaday">${ic('clock')}<span>Time</span><input type="time" name="t" aria-label="Time"></label><label class="qaday">${ic('tag')}<span>Where</span><select name="w" aria-label="Where it belongs"><option value="">My list</option>${T.map((t, i) => `<option value="${i}">${esc(t.name)}</option>`).join('')}</select></label><button type="button" class="ghostb" data-x>Cancel</button><button class="p" type="submit">Add</button></div></form>`;
   const f = $('form', d), q = f.q, hl = $('.qahl', d);

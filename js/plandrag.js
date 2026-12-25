@@ -66,7 +66,7 @@ export function wireDrag(root, hooks) {
   root.addEventListener('pointerdown', e => {
     if (e.button || g) return;
     const t = e.target; if (t.closest('.tick,.tau,.bck,input,select,textarea,a,.zoomc')) return;
-    const touch = e.pointerType != 'mouse', base = { x: e.clientX, y: e.clientY, id: e.pointerId, touch, last: e };
+    const touch = e.pointerType != 'mouse', base = { root, x: e.clientX, y: e.clientY, id: e.pointerId, touch, last: e };
     const b = t.closest('.blk[data-id]'), ti = t.closest('.ti,.flg[data-key]'), mc = t.closest('.mc[data-id],.mc[data-key]'), col = t.closest('.col');
     if (b) {
       const c = b.closest('.col'), o = D.byOccId(b.dataset.id); if (!o) return;
@@ -78,15 +78,17 @@ export function wireDrag(root, hooks) {
     else return;
     if (touch) { const me = g; g.timer = setTimeout(() => { if (g == me && !g.on) start(g.last); }, HOLD); }
   });
+  // a planner that was just left may still be listening for a moment: only the one a drag began in may touch it
+  const mine = () => g?.root == root;
   const move = e => {
-    if (!g || e.pointerId != g.id) return;
+    if (!mine() || e.pointerId != g.id) return;
     if (!root.isConnected) return clean();
     if (g.on) { update(e); return; }
     g.last = e; const far = Math.hypot(e.clientX - g.x, e.clientY - g.y);
     if (g.touch ? far > 9 : far > 4) { if (g.touch) clean(); else start(e); }
   };
   const upEv = e => {
-    if (!g || e.pointerId != g.id) return;
+    if (!mine() || e.pointerId != g.id) return;
     if (!g.on) {
       const m = g, tap = m.mode == 'create' && Math.hypot(e.clientX - m.x, e.clientY - m.y) < 9; clean();
       if (tap) { const s = 15, at = Math.max(0, Math.min(1410, Math.floor(m.m0 / s) * s)); swallow(); if (root.querySelector('.blk.draft') || root.classList.contains('open')) return hooks.compose(m.col.dataset.d, at, 30); hooks.compose(m.col.dataset.d, at, 30); }
@@ -97,11 +99,11 @@ export function wireDrag(root, hooks) {
   };
   // the click that follows a drag isn't a click
   const swallow = () => { const f = e => { e.stopPropagation(); e.preventDefault(); }; addEventListener('click', f, { capture: true, once: true }); setTimeout(() => removeEventListener('click', f, { capture: true }), 60); };
-  const cancel = e => { if (g && (!e.pointerId || e.pointerId == g.id)) clean(); };
-  const key = e => { if (e.key == 'Escape' && g?.on) { e.preventDefault(); e.stopPropagation(); clean(); } };
+  const cancel = e => { if (mine() && (!e.pointerId || e.pointerId == g.id)) clean(); };
+  const key = e => { if (e.key == 'Escape' && mine() && g.on) { e.preventDefault(); e.stopPropagation(); clean(); } };
   addEventListener('pointermove', move); addEventListener('pointerup', upEv); addEventListener('pointercancel', cancel); addEventListener('keydown', key, true);
   root.addEventListener('touchmove', e => { if (g?.on) e.preventDefault(); }, { passive: false });
   root.addEventListener('contextmenu', e => { if (g?.touch || e.target.closest('.blk') && matchMedia('(pointer:coarse)').matches) e.preventDefault(); });
   // let go of the window listeners once this planner is gone
-  const gone = setInterval(() => { if (root.isConnected) return; clearInterval(gone); clean(); removeEventListener('pointermove', move); removeEventListener('pointerup', upEv); removeEventListener('pointercancel', cancel); removeEventListener('keydown', key, true); }, 4000);
+  const gone = setInterval(() => { if (root.isConnected) return; clearInterval(gone); if (mine()) clean(); removeEventListener('pointermove', move); removeEventListener('pointerup', upEv); removeEventListener('pointercancel', cancel); removeEventListener('keydown', key, true); }, 4000);
 }

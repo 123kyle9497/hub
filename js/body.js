@@ -47,11 +47,11 @@ async function newToken() {
 }
 
 const avg = a => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
-const k = n => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `${n}`);
+const k = n => (n >= 1000 ? `${+(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `${n}`);
 const GOAL = 10000;
 
 export default function body(el) {
-  let range = cache.get('body-range', 90), showSetup = false;
+  let range = cache.get('body-range', 90), showSetup = false, charts = () => {};
   const draw = () => {
     const td = Dt.today(), from = Dt.addDays(td, -range + 1);
     if (loadErr == 'setup') {
@@ -62,22 +62,26 @@ export default function body(el) {
     const steps = inR.filter(x => x.steps != null), wts = list.filter(x => x.weight != null);
     const tdRow = list.find(x => x.date == td), last7 = list.filter(x => x.date > Dt.addDays(td, -7) && x.steps != null);
     const lastW = wts.at(-1), monthAgo = [...wts].reverse().find(x => x.date <= Dt.addDays(td, -30));
-    const hit = steps.filter(x => x.steps >= GOAL).length;
+    const hit = steps.filter(x => x.steps >= GOAL).length, inW = wts.filter(x => x.date >= from);
+    // no empty stretch at the start when there's less than the whole range to show
+    const first = [inR[0]?.date || from, Dt.addDays(td, -20)].sort()[0], start = first > from ? first : from;
     el.innerHTML = `<h1>Body</h1><div class="cols"><div class="c2"><section style="order:1"><div class="tiles">
 <div class="tile"><b>${tdRow?.steps != null ? tdRow.steps.toLocaleString() : '—'}</b><span>Steps today</span></div>
 <div class="tile"><b>${last7.length ? Math.round(avg(last7.map(x => x.steps))).toLocaleString() : '—'}</b><span>Avg steps, 7 days</span></div>
 <div class="tile"><b>${lastW ? lastW.weight : '—'}</b><span>${lastW ? `lb · ${Dt.fmt(lastW.date, { month: 'short', day: 'numeric' })}` : 'Weight'}</span></div>
 <div class="tile"><b>${lastW && monthAgo ? `${lastW.weight - monthAgo.weight > 0 ? '+' : ''}${+(lastW.weight - monthAgo.weight).toFixed(1)}` : '—'}</b><span>lb vs a month ago</span></div>
 </div>
-<form class="card bodyform"><div class="three"><label class="fl">Day<input class="t" type="date" name="d" value="${td}" max="${td}"></label><label class="fl">Weight<input class="t" name="w" inputmode="decimal" placeholder="lb" value="${tdRow?.weight ?? ''}"></label><label class="fl">Steps<input class="t" name="s" inputmode="numeric" placeholder="steps" value="${tdRow?.steps ?? ''}"></label></div><button class="p wide">Save</button></form>
+<form class="card pad bodyform"><div class="three"><label class="fl">Day<input class="t" type="date" name="d" value="${td}" max="${td}"></label><label class="fl">Weight<input class="t" name="w" inputmode="decimal" placeholder="lb" value="${tdRow?.weight ?? ''}"></label><label class="fl">Steps<input class="t" name="s" inputmode="numeric" placeholder="steps" value="${tdRow?.steps ?? ''}"></label></div><button class="p wide">Save</button></form>
 </section><section style="order:4"><h2>iPhone steps</h2>
-<div class="card">${showSetup ? setup() : `<p class="mut" style="margin-top:0">Your iPhone counts steps in the Health app. A Shortcut can send each day's total here automatically.</p><button data-setup>${token ? 'Show setup' : 'Set it up'}</button>`}</div>
+<div class="card pad">${showSetup ? setup() : `<p class="mut" style="margin-top:0">Your iPhone counts steps in the Health app. A Shortcut can send each day's total here automatically.</p><button data-setup>${token ? 'Show setup' : 'Set it up'}</button>`}</div>
 <h2>Recent days</h2>
 <div class="card">${[...list].reverse().slice(0, 14).map(x => `<div class="row"><span>${Dt.fmt(x.date, { weekday: 'short', month: 'short', day: 'numeric' })}</span><span class="rr2">${x.steps != null ? `<span>${x.steps.toLocaleString()} steps</span>` : ''}${x.weight != null ? `<b>${x.weight} lb</b>` : ''}<button class="sm ghostb" data-edit="${x.date}" aria-label="Edit">⋯</button></span></div>`).join('') || '<p class="mut">Nothing logged yet.</p>'}</div>
 ${loadErr ? `<p class="mut small">Couldn't load: ${esc(loadErr)}</p>` : ''}</section></div><div class="c1"><section style="order:3"><div class="chips rng">${[[30, '1 month'], [90, '3 months'], [365, '1 year']].map(([n, l]) => `<button class="chip${n == range ? ' on' : ''}" data-r="${n}">${l}</button>`).join('')}</div>
-<h2>Weight</h2><div class="card">${wchart(wts.filter(x => x.date >= from), from, td)}</div>
-<h2>Steps</h2><div class="card">${schart(steps, from, td)}<p class="mut small" style="margin:8px 0 0">${steps.length ? `${hit} of ${steps.length} days at ${k(GOAL)}+ · average ${Math.round(avg(steps.map(x => x.steps))).toLocaleString()}` : 'No steps yet. Set up the iPhone Shortcut below, or type them in above.'}</p></div>
+<h2>Weight</h2><div class="card pad">${inW.length ? `<div class="fig bfig" data-ch="w" tabindex="0" role="img" aria-label="Weight over time. Left and right arrows step through the days."></div><p class="legend"><span><i class="cdot" style="--c:var(--faint2)"></i>Each weigh-in</span><span><i class="ln" style="--c:var(--acc)"></i>7-day average</span></p>` : '<p class="mut empty">Log your weight to see the trend.</p>'}</div>
+<h2>Steps</h2><div class="card pad">${steps.length ? '<div class="fig bfig" data-ch="s" tabindex="0" role="img" aria-label="Steps each day. Left and right arrows step through the days."></div>' : ''}<p class="mut small" style="margin:8px 0 0">${steps.length ? `${hit} of ${steps.length} days at ${k(GOAL)}+ · average ${Math.round(avg(steps.map(x => x.steps))).toLocaleString()}` : 'No steps yet. Type them in, or set up the iPhone Shortcut.'}</p></div>
 </section></div></div>`;
+    charts = () => { const w = el.querySelector('[data-ch=w]'), s = el.querySelector('[data-ch=s]'); if (w) weightChart(w, inW, start, td); if (s) stepChart(s, steps, start, td); };
+    charts();
   };
   const field = (label, v) => `<div class="cfield"><span class="mut small">${label}</span><div class="cf"><code>${esc(v)}</code><button type="button" class="sm" data-copy="${esc(v)}">Copy</button></div></div>`;
   const setup = () => token ? `<ol class="steps">
@@ -128,36 +132,46 @@ Request Body <b>JSON</b>, three fields:${field('p_token (Text)', token)}<div cla
     }
   });
   draw(); refresh();
+  const size = () => (el.isConnected ? charts() : removeEventListener('resize', size)); addEventListener('resize', size);
   const off = onChange(() => { if (!el.isConnected) return off(); if (!el.contains(document.activeElement) || document.activeElement.tagName == 'BUTTON') draw(); });
 }
 
-// ---------- charts (plain SVG) ----------
-const W_ = 340, H_ = 150, L = 34, R = 8, T = 10, B = 20;
-const xs = (from, to) => { const a = Dt.parse(from).getTime(), z = Dt.parse(to).getTime() || a + 1; return d => L + (Dt.parse(d).getTime() - a) / Math.max(864e5, z - a) * (W_ - L - R); };
-const axis = (from, to, x) => {
-  const out = [], n = Math.round((Dt.parse(to) - Dt.parse(from)) / 864e5), step = n > 120 ? 2 : 1;
-  for (let m = Dt.addMonths(from.slice(0, 7), 1), i = 0; m + '-01' <= to; m = Dt.addMonths(m, 1), i++) if (i % step == 0) out.push(`<text x="${x(m + '-01')}" y="${H_ - 5}" text-anchor="middle">${Dt.fmt(m + '-01', { month: 'short' })}</text>`);
-  if (n <= 31) for (let d = from; d <= to; d = Dt.addDays(d, 7)) out.push(`<text x="${x(d)}" y="${H_ - 5}" text-anchor="middle">${Dt.fmt(d, { month: 'numeric', day: 'numeric' })}</text>`);
-  return out.join('');
-};
-function wchart(pts, from, to) {
-  if (!pts.length) return '<p class="mut empty">Log your weight above to see the trend.</p>';
-  const x = xs(from, to), vs = pts.map(p => +p.weight);
-  let lo = Math.min(...vs), hi = Math.max(...vs); const pad = Math.max(1, (hi - lo) * 0.2); lo = Math.floor(lo - pad); hi = Math.ceil(hi + pad);
-  const y = v => T + (1 - (v - lo) / (hi - lo)) * (H_ - T - B);
-  // 7-day rolling average smooths out daily water-weight swings
-  const roll = pts.map(p => ({ d: p.date, v: avg(pts.filter(q => q.date <= p.date && q.date > Dt.addDays(p.date, -7)).map(q => +q.weight)) }));
-  const grid = [lo, (lo + hi) / 2, hi].map(v => `<line x1="${L}" x2="${W_ - R}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${L - 5}" y="${y(v) + 4}" text-anchor="end">${Math.round(v)}</text>`).join('');
-  return `<svg viewBox="0 0 ${W_} ${H_}" class="bchart" role="img" aria-label="Weight over time">${grid}${axis(from, to, x)}
-${pts.map(p => `<circle cx="${x(p.date)}" cy="${y(p.weight)}" r="3" class="wd"><title>${Dt.fmt(p.date, { month: 'short', day: 'numeric' })}: ${p.weight} lb</title></circle>`).join('')}
-${roll.length > 1 ? `<path d="M${roll.map(p => `${x(p.d).toFixed(1)},${y(p.v).toFixed(1)}`).join('L')}" class="wl"/>` : ''}</svg>
-<p class="legend"><span><i class="cdot" style="--c:var(--mut)"></i>Each weigh-in</span><span><i class="ln" style="--c:var(--acc)"></i>7-day average</span></p>`;
+// ---------- charts ----------
+// Drawn at the size they're shown, so the words stay readable on any screen. Point at a day (or step with the
+// arrow keys) to read it.
+const L = 40, R = 12, T = 14, B = 26, ms = d => Dt.parse(d).getTime(), day = d => Dt.fmt(d, { weekday: 'short', month: 'short', day: 'numeric' });
+function chart(fig, { pts, from, to, lo, hi, ticks, lab, goal, marks, say }) {
+  const Wd = Math.round(fig.clientWidth), H = Math.round(fig.clientHeight); if (!Wd || !pts.length) return;
+  const a = ms(from), z = Math.max(a + 864e5, ms(to)), X = d => L + 6 + (ms(d) - a) / (z - a) * (Wd - L - R - 12), Y = v => T + (1 - (v - lo) / (hi - lo || 1)) * (H - T - B);
+  let g = ticks.map(v => `<line class="gl${v === goal ? ' goal' : ''}" x1="${L}" x2="${Wd - R}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${lab(v)}</text>`).join(''), lx = -99;
+  const put = (d, t) => { const x = X(d); if (d >= from && x - lx > 56 && x < Wd - R - 14) { g += `<text x="${x}" y="${H - 6}" text-anchor="middle">${t}</text>`; lx = x; } };
+  if (z - a < 864e5 * 50) for (let d = Dt.mondayOf(from); d <= to; d = Dt.addDays(d, 7)) put(d, Dt.fmt(d, { month: 'short', day: 'numeric' }));
+  else for (let m = from.slice(0, 7); m + '-01' <= to; m = Dt.addMonths(m, 1)) put(m + '-01', Dt.fmt(m + '-01', { month: 'short' }));
+  fig.innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" width="${Wd}" height="${H}">${g}${marks(X, Y, Wd)}<line class="hair" y1="${T - 4}" y2="${H - B}"/></svg><div class="tip" hidden></div>`;
+  const hair = fig.querySelector('.hair'), tip = fig.querySelector('.tip'); let at = null;
+  const show = i => { at = Math.max(0, Math.min(pts.length - 1, i)); const x = X(pts[at].date); hair.setAttribute('x1', x); hair.setAttribute('x2', x); hair.style.opacity = 1; tip.innerHTML = say(pts[at]); tip.hidden = false; const w = tip.offsetWidth; tip.style.left = Math.max(0, Math.min(Wd - w, x - w / 2)) + 'px'; };
+  const hide = () => { hair.style.opacity = 0; tip.hidden = true; at = null; };
+  fig.onpointermove = fig.onpointerdown = e => { const x = e.clientX - fig.getBoundingClientRect().left; let k = 0; pts.forEach((p, i) => { if (Math.abs(X(p.date) - x) < Math.abs(X(pts[k].date) - x)) k = i; }); show(k); };
+  fig.onpointerleave = fig.onblur = hide;
+  fig.onkeydown = e => { if (e.key == 'ArrowLeft' || e.key == 'ArrowRight') { e.preventDefault(); show(at == null ? pts.length - 1 : at + (e.key == 'ArrowRight' ? 1 : -1)); } };
 }
-function schart(pts, from, to) {
-  if (!pts.length) return '<p class="mut empty">No steps yet.</p>';
-  const x = xs(from, to), hi = Math.max(GOAL * 1.2, ...pts.map(p => p.steps)), y = v => T + (1 - v / hi) * (H_ - T - B);
-  const n = Math.round((Dt.parse(to) - Dt.parse(from)) / 864e5) + 1, bw = Math.max(1, (W_ - L - R) / n * 0.7);
-  return `<svg viewBox="0 0 ${W_} ${H_}" class="bchart" role="img" aria-label="Steps per day">
-${[0, GOAL].map(v => `<line x1="${L}" x2="${W_ - R}" y1="${y(v)}" y2="${y(v)}" class="gl${v ? ' goal' : ''}"/><text x="${L - 5}" y="${y(v) + 4}" text-anchor="end">${k(v)}</text>`).join('')}${axis(from, to, x)}
-${pts.map(p => `<rect x="${x(p.date) - bw / 2}" y="${y(p.steps)}" width="${bw}" height="${y(0) - y(p.steps)}" class="${p.steps >= GOAL ? 'sh' : 'sl'}"><title>${Dt.fmt(p.date, { weekday: 'short', month: 'short', day: 'numeric' })}: ${p.steps.toLocaleString()} steps</title></rect>`).join('')}</svg>`;
+const nice = (lo, hi, n) => [.5, 1, 2, 5, 10, 20, 50].find(s => (hi - lo) / s <= n) || 100;
+function weightChart(fig, wts, from, to) {
+  // 7-day rolling average smooths out daily water-weight swings
+  const pts = wts.map(p => ({ date: p.date, w: +p.weight, avg: avg(wts.filter(q => q.date <= p.date && q.date > Dt.addDays(p.date, -7)).map(q => +q.weight)) })), vs = pts.map(p => p.w);
+  if (!pts.length) return;
+  const mn = Math.min(...vs), mx = Math.max(...vs), step = nice(mn, Math.max(mx, mn + 2), 4), lo = Math.floor(mn / step - .3) * step, hi = Math.ceil(mx / step + .3) * step, ticks = [];
+  for (let v = lo; v <= hi + 1e-9; v += step) ticks.push(v);
+  const last = pts.at(-1);
+  chart(fig, { pts, from, to, lo, hi, ticks, lab: v => +v.toFixed(1), say: p => `<b>${day(p.date)}</b> ${p.w} lb <span>average ${p.avg.toFixed(1)}</span>`,
+    marks: (X, Y, Wd) => `${pts.map(p => `<circle class="wd" cx="${X(p.date).toFixed(1)}" cy="${Y(p.w).toFixed(1)}" r="${pts.length > 60 ? 2 : 2.6}"/>`).join('')}${pts.length > 1 ? `<path class="bwl" d="M${pts.map(p => `${X(p.date).toFixed(1)} ${Y(p.avg).toFixed(1)}`).join('L')}"/>` : ''}<circle class="bdd" cx="${X(last.date)}" cy="${Y(last.avg)}" r="5"/><text class="lv on" x="${Math.min(Wd - 24, X(last.date))}" y="${Math.max(12, Y(last.avg) - 12)}" text-anchor="middle">${last.avg.toFixed(1)}</text>` });
+}
+function stepChart(fig, steps, from, to) {
+  // a long stretch reads better a week at a time
+  const n = (ms(to) - ms(from)) / 864e5 + 1, wk = n > 120, by = new Map();
+  if (wk) for (const p of steps) { const m = Dt.mondayOf(p.date); (by.get(m) || by.set(m, []).get(m)).push(p.steps); }
+  const pts = wk ? [...by].map(([m, l]) => ({ date: m < from ? from : m, steps: Math.round(avg(l)) })) : steps; if (!pts.length) return;
+  const hi = Math.max(GOAL * 1.2, ...pts.map(p => p.steps)) * 1.02;
+  chart(fig, { pts, from, to, lo: 0, hi, ticks: [0, GOAL / 2, GOAL], lab: k, goal: GOAL, say: p => `<b>${wk ? `Week of ${Dt.fmt(p.date, { month: 'short', day: 'numeric' })}` : day(p.date)}</b> ${p.steps.toLocaleString()} <span>${wk ? 'steps a day' : 'steps'}</span>`,
+    marks: (X, Y, Wd) => { const bw = Math.max(1.5, Math.min(22, (Wd - L - R) / (wk ? n / 7 : n) - 2)); return pts.map(p => { const h = Math.max(1, Y(0) - Y(p.steps)), r = Math.min(4, bw / 2, h); return `<path class="${p.steps >= GOAL ? 'sh' : 'sl'}" d="M${(X(p.date) - bw / 2).toFixed(1)} ${Y(0)}v${-(h - r)}q0 ${-r} ${r} ${-r}h${bw - 2 * r}q${r} 0 ${r} ${r}v${h - r}z"/>`; }).join(''); } });
 }

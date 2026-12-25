@@ -48,6 +48,19 @@ for (const t of ['pointerup', 'mouseup', 'pointercancel', 'dragend']) addEventLi
 addEventListener('click', () => { pressing = false; }, true);
 export const afterPress = f => { if (!pressing) return f(); if (!waiting.size) setTimeout(flush, 700); waiting.add(f); };
 
+// Date and time boxes fire a change for every digit typed and every turn of an iPhone's time wheel, and replacing one
+// that's in use shuts the wheel. settle(box, f) runs f once the box has been still for a moment, or is left. inUse(host)
+// says whether one of them is being used in there, so a redraw can leave that part of the page alone until it's done.
+export const isWhen = x => !!x?.matches?.('input[type=date],input[type=time]');
+export const inUse = host => isWhen(document.activeElement) && !!host?.contains(document.activeElement);
+const still = new Map();
+export function settle(x, f) {
+  still.get(x)?.off();
+  const off = () => { clearTimeout(t); x.removeEventListener('blur', left); still.delete(x); }, go = () => { off(); f(); }, left = () => setTimeout(() => still.get(x)?.go == go && go()), t = setTimeout(go, x.type == 'date' ? 1100 : 700);
+  x.addEventListener('blur', left); still.set(x, { off, go });
+}
+export const settleNow = () => [...still.values()].forEach(s => s.go());
+
 // A small form that slides up from the bottom. onSubmit(form) returns false to keep it open.
 export function sheet(title, body, onSubmit, ok = 'Save') {
   const d = document.createElement('div');

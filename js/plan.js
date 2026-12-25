@@ -6,7 +6,7 @@ import * as Dt from './dates.js';
 import { picker } from './picker.js';
 import * as P from './progress.js';
 import { importOldPlan, hasOldPlan } from './import-old.js';
-import { $, $$, esc, catDot, catColor, toast } from './util.js';
+import { $, $$, esc, catDot, catColor, toast, settle } from './util.js';
 
 const base = '#workout/plan';
 // '8' -> [8, null];  '5-8' or '5 to 8' -> [5, 8]
@@ -427,12 +427,13 @@ ${P.lastBox(P.lastTime(it.ex, w.date || Dt.today(), w.id, W.personOf(w)), true)}
     }
     else if (t.dataset.f == 'event_id') w.event_id = t.value || null;
     else if (t.dataset.k == 'zone' || t.dataset.k == 'bw') t.dispatchEvent(new Event('input', { bubbles: true }));
-    else if ('copydate' in t.dataset && Dt.isDate(t.value) && !copying) {
+    else if ('copydate' in t.dataset) settle(t, async () => {
+      if (!Dt.isDate(t.value) || copying) return;
       const to = t.value; copying = true;
       try { await W.copy(w, to); toast(`Copied to ${Dt.fmt(to, { weekday: 'short', month: 'short', day: 'numeric' })}`); $('.copyto', el).hidden = true; t.value = ''; }
       catch (err) { toast(err.message); }
       copying = false;
-    }
+    });
   });
   el.addEventListener('click', async ev => {
     const b = ev.target.closest('button'); if (!b) return;

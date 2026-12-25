@@ -10,7 +10,7 @@ import * as So from './sources.js';
 import * as W from './workouts.js';
 import * as E from './events.js';
 import * as Wo from './worship.js';
-import { $, $$, esc, toast, sheet, afterPress } from './util.js';
+import { $, $$, esc, toast, sheet, afterPress, settle, settleNow, isWhen, inUse } from './util.js';
 import { ic } from './icons.js';
 import { paint, paintItem, paintBlock, blockTitle, secOfBlock, secName, prefs, nowMins, openTimes, usual, autoPlace, planSheet, checkBlock, checkItem, checkPart, moveWorkout, repFields, bindRep, readRep, dayLoad } from './plansheet.js';
 import { openQuick, create, tags } from './quick.js';
@@ -30,8 +30,8 @@ const trayShut = () => cache.get('pltray', false);
 const rangeText = mon => { const z = Dt.addDays(mon, 6); return `${Dt.fmt(mon, { month: 'short', day: 'numeric' })} – ${Dt.fmt(z, mon.slice(0, 7) == z.slice(0, 7) ? { day: 'numeric' } : { month: 'short', day: 'numeric' })}`; };
 const hash = () => V.view == 'month' ? `#planner/month/${V.d.slice(0, 7)}` : `#planner/${V.view}/${V.d}`;
 // move within the planner without rebuilding the page around it
-function go(view, d, replace) {
-  const day = V.d != d; V.view = view; V.d = d; V.draft = null; if (day) V.sel = null;
+function go(view, d, replace, keepSel) {
+  const day = V.d != d; V.view = view; V.d = d; V.draft = null; if (day && !keepSel) V.sel = null;
   cache.set('plview', view);
   if (location.hash != hash()) history[replace ? 'replaceState' : 'pushState'](null, '', hash());
   dispatchEvent(new Event('hubnav')); redraw();
@@ -55,19 +55,21 @@ export default function planner(el, rest = []) {
   el.className = 'pl';
   el.innerHTML = '<header class="pl-top"></header><div class="pl-body"><aside class="tray" aria-label="To plan"></aside><div class="pl-main"></div><aside class="insp" aria-label="Details"></aside></div><div class="pl-fab"></div>';
   root = el;
-  let queued = false;
+  let queued = false, late = false;
   const draw = () => {
-    if (!el.isConnected) return;
+    late = false; if (!el.isConnected) return;
     if (dragging()) { if (!queued) { queued = true; setTimeout(() => { queued = false; redraw(); }, 300); } return; }
     keep(el, () => drawAll(el));
   };
   redraw = now => (now === true ? draw() : afterPress(draw));
   wireDrag(el, { drop, compose: (d, at, len) => { V.sel = null; V.draft = { d, at, len }; redraw(true); if (wide()) $('.insp [name=title]', el)?.focus(); }, H, step: () => (H() >= 96 ? 5 : 15) });
   el.addEventListener('click', clicks); el.addEventListener('change', changes); el.addEventListener('submit', submits); swipes(el);
+  el.addEventListener('focusout', e => { const box = $('.insp', el); if (isWhen(e.target) && box._late) setTimeout(() => { if (box._late && !inUse(box)) redraw(); }); });
   el.addEventListener('input', e => { if (e.target.name == 'title' && e.target.closest('.compose')) composeList(e.target.value); if (e.target.name == 'addq') addList(e.target.value); });
   const tick = setInterval(() => { if (!el.isConnected) return clearInterval(tick); placeNow(el); }, 30000);
   const offs = [D.onChange(re), W.onChange(re), E.onChange(re)];
-  function re() { if (!el.isConnected) return offs.forEach(f => f()); redraw(); }
+  // after whatever is making the change has finished with it (it may still have to say what's selected now)
+  function re() { if (!el.isConnected) return offs.forEach(f => f()); if (!late) { late = true; queueMicrotask(() => late && redraw()); } }
   Wo.load().then(() => redraw()).catch(() => {});
   drawAll(el, true);
 }
@@ -77,7 +79,8 @@ function swipes(el) {
   let s = null;
   el.addEventListener('touchstart', e => {
     const t = e.touches[0], at = x => e.target.closest?.(x);
-    s = e.touches.length != 1 || at('.insp,.tray,input,textarea') ? null : { x: t.clientX, y: t.clientY, t: Date.now(), n: at('.tick7') ? 7 : at('.monthv') ? 1 : V.view == 'day' && at('.pl-scroll') ? 1 : 0 };
+    // (the very edge belongs to the iPhone's own back swipe, and the all-day row scrolls sideways itself)
+    s = e.touches.length != 1 || at('.insp,.tray,.alld,input,textarea') || t.clientX < 20 || t.clientX > innerWidth - 12 ? null : { x: t.clientX, y: t.clientY, t: Date.now(), n: at('.tick7') ? 7 : at('.monthv') ? 1 : V.view == 'day' && at('.pl-scroll') ? 1 : 0 };
   }, { passive: true });
   el.addEventListener('touchend', e => {
     if (!s?.n || dragging()) return;
@@ -106,8 +109,10 @@ function drawAll(el, first) {
   $('.pl-top', el).innerHTML = top();
   $('.tray', el).innerHTML = tray();
   $('.pl-main', el).innerHTML = V.view == 'month' ? month() : timeline(V.view == 'day' ? [V.d] : Array.from({ length: 7 }, (_, i) => Dt.addDays(Dt.mondayOf(V.d), i)));
-  $('.insp', el).innerHTML = insp();
-  const f = $('.insp form', el); if (f) bindRep(f);
+  // a time being picked in the details stays put; the rest of the panel catches up when it's done
+  const box = $('.insp', el), now = V.sel || (V.draft ? 'new' : '');
+  if (inUse(box) && box._for == now) { box._late = true; fillWhen(box); }
+  else { box.innerHTML = insp(); box._for = now; box._late = false; const f = $('form', box); if (f) bindRep(f); }
   $('.pl-fab', el).innerHTML = fab();
   if (V.view != 'month') {
     const s = $('.pl-scroll', el);
@@ -245,6 +250,14 @@ ${big && big[1] - big[0] >= 45 && d >= Dt.today() ? `<p class="biggap">Longest o
 }
 const whenRow = (d, at, len) => `<div class="iw"><input type="date" name="d" value="${d}" aria-label="Day"><div class="iwt"><input type="time" name="at" value="${D.hm(at)}" step="300" aria-label="Starts"><span>to</span><input type="time" name="end" value="${D.hm(at + len)}" step="300" aria-label="Ends"></div><div class="iwl"><button type="button" data-len="-15" aria-label="15 minutes shorter">−</button><input name="len" value="${D.dur(len)}" aria-label="Length" autocomplete="off"><button type="button" data-len="15" aria-label="15 minutes longer">+</button></div></div>`;
 
+const headText = o => `${Dt.fmt(o.d, { weekday: 'long', month: 'long', day: 'numeric' })}<b>${D.range(o.at, o.at + o.len)}</b>`;
+// bring the other boxes in line with the one being changed
+function fillWhen(box) {
+  const o = V.draft || selected(); if (!o) return;
+  for (const [n, v] of [['d', o.d], ['at', D.hm(o.at)], ['end', D.hm(o.at + o.len)], ['len', D.dur(o.len)]]) { const x = $(`[name=${n}]`, box); if (x && x != document.activeElement && x.value != v) x.value = v; }
+  const p = $('.ihc p', box); if (p) p.innerHTML = headText(o);
+}
+const follow = id => { V.sel = id; const box = $('.insp', root); if (box) box._for = id; };
 function compose() {
   const x = V.draft, w = V.draft.tag;
   return `<form class="insp-in compose"><div class="ih"><span>New block</span><button type="button" class="icb" data-close aria-label="Close">${ic('x')}</button></div>
@@ -268,7 +281,7 @@ function detail(o) {
 ${it.parts ? `<div class="rfp">${it.parts.map(p => `<label><input type="checkbox" data-part="${esc(k)}" value="${p.id}"${p.done ? ' checked' : ''}><span>${esc(p.t)}</span></label>`).join('')}</div>` : ''}${k.startsWith('bk:') && it.book ? `<div class="rfp"><button type="button" class="sm" data-pages="${esc(k)}">Log pages${it.book.pages ? ` · p. ${it.book.page || 0} of ${it.book.pages}` : ''}</button></div>` : ''}${(it.ws || (it.w ? [it.w] : [])).map((w, i, l) => `<div class="rfw">${l.length > 1 ? `<b>${esc(it.parts[i].t)}</b>` : ''}<ul>${So.lines({ w }).map(([t]) => `<li>${esc(t)}</li>`).join('')}</ul><div class="acts"><a class="btn sm" href="#workout/today/${w.date}">${it.done ? 'See the log' : 'Log it'}</a>${it.done ? '' : `<button type="button" class="sm" data-wadj="${w.id}">Adjust</button><button type="button" class="sm" data-wmiss="${w.id}">${w.date < Dt.today() ? 'Didn’t do it' : 'Can’t make it'}</button>`}</div></div>`).join('')}</div>`;
   const place = one ? `placeholder="${esc(one.title)}"` : 'placeholder="Name this block"';
   return `<form class="insp-in det" style="${paintBlock(b)}"><div class="ihc"><button type="button" class="bck" data-idone aria-pressed="${done}" aria-label="${done ? 'Not done' : 'Done'}">${ic('check')}</button><span>${done ? 'Done' : esc(secName(b))}</span><button type="button" class="icb" data-close aria-label="Close">${ic('x')}</button>
-<textarea class="ititle" name="title" rows="1" ${place} aria-label="Title">${esc(b.title || (one ? '' : refs.length ? '' : b.was || ''))}</textarea><p>${Dt.fmt(o.d, { weekday: 'long', month: 'long', day: 'numeric' })}<b>${D.range(o.at, o.end)}</b></p></div>
+<textarea class="ititle" name="title" rows="1" ${place} aria-label="Title">${esc(b.title || (one ? '' : refs.length ? '' : b.was || ''))}</textarea><p>${headText(o)}</p></div>
 ${b.rep ? `<div class="scope" role="radiogroup" aria-label="Changes apply to">${[['one', 'Only this day'], ['next', 'From here on'], ['all', 'Every one']].map(([k, n]) => `<button type="button" role="radio" aria-checked="${V.scope == k}" data-scope="${k}">${n}</button>`).join('')}</div>` : ''}
 ${whenRow(o.d, o.at, o.len)}
 <div class="iq">${o.d >= Dt.today() ? '<button type="button" class="sm" data-later>Next open time</button>' : '<button type="button" class="sm" data-totoday>Move to today</button>'}<button type="button" class="sm" data-tomorrow>${o.d < Dt.today() ? 'Tomorrow' : 'Next day'}</button></div>
@@ -290,13 +303,13 @@ async function retime(o, patch, scope = 'one') {
   // one day of a standing workout time that changes day takes that day's own workouts along
   if (o.rep && scope == 'one' && patch.d && patch.d != o.d && o.b.refs?.includes('wd')) {
     const ws = So.slotWorkouts(o.d); patch = { ...patch, refs: o.b.refs.flatMap(k => (k == 'wd' ? ws.map(w => 'wo:' + w.id) : [k])) };
-    V.sel = D.editBlock(o, patch, 'one', 'Workout moved'); redraw();
+    follow(D.editBlock(o, patch, 'one', 'Workout moved')); redraw();
     for (const w of ws) if (!await moveWorkout('wo:' + w.id, patch.d)) { D.undo(); return; }
     toast(`Moved to ${Dt.fmt(patch.d, { weekday: 'long' })}, here and in Workout.`); return;
   }
   const before = o.id, rep = !!o.b.rep, wo = !rep && patch.d && patch.d != o.d ? (o.b.refs || []).filter(k => k.startsWith('wo:')) : [];
   const id = D.editBlock(o, patch, scope, 'Block moved');
-  if (V.sel == before) V.sel = id; redraw();
+  if (V.sel == before) follow(id); redraw();
   if (rep && scope == 'one') toast('Changed just this day.', ['Do it from here on', () => { D.undo(); const x = D.byOccId(before); if (x) { const n = D.editBlock(x, patch, 'next', 'Block moved'); if (V.sel) V.sel = n; redraw(); } }]);
   for (const k of wo) { const ok = await moveWorkout(k, patch.d); if (ok) toast(`The workout is on ${Dt.fmt(patch.d, { weekday: 'long' })} now too.`); else D.undo(); }
 }
@@ -381,7 +394,7 @@ function clicks(e) {
   if (q('[data-dup]')) { const n = JSON.parse(JSON.stringify(o.b)); for (const k of ['id', 'rep', 'skip', 'dn', 'ck', 'of', 'od', 'done']) delete n[k]; const b = D.addBlock({ ...n, d: o.d, at: Math.min(1440 - o.len, o.at + o.len) }, 'Block copied'); return select(b.id); }
   if (q('[data-del]')) return del(o);
 }
-function moveSel(o, d) { const at = openTimes(d, o.len, o.at)[0] ?? o.at; retime(o, { d, at }).then(() => { if (V.view == 'day') { const s = V.sel; go('day', d); V.sel = s; redraw(); } }); toast(`Moved to ${D.relShort(d)}.`); }
+function moveSel(o, d) { const at = openTimes(d, o.len, o.at)[0] ?? o.at; retime(o, { d, at }).then(() => { if (V.view == 'day') go('day', d, false, true); }); toast(`Moved to ${D.relShort(d)}.`); }
 function del(o) { const t = blockTitle(o); D.removeBlock(o, V.scope); V.scope = 'one'; close(); toast(`Removed “${t}”.`, ['Undo', undo]); }
 function use(key) {
   if (V.draft) { const x = V.draft, it = So.resolve(key, x.d), b = D.addBlock({ d: x.d, at: x.at, len: x.touched ? x.len : Math.min(So.lenFor(it), 1440 - x.at), refs: [key], was: it.title }, 'Planned'); V.draft = null; if (key.startsWith('wo:') && it.when != x.d) moveWorkout(key, x.d); return select(b.id); }
@@ -404,8 +417,11 @@ function fill() {
 }
 
 function changes(e) {
-  const t = e.target, f = t.closest('form'); if (!f) return;
-  if (V.draft) {
+  const t = e.target, f = t.closest('form'), id = V.sel, dr = V.draft; if (!f) return;
+  if (isWhen(t)) settle(t, () => { if (dr ? V.draft == dr : id) apply(t, f, id); }); else apply(t, f, id);
+}
+function apply(t, f, sel) {
+  if (V.draft && !sel) {
     const x = V.draft; x.title = f.title.value;
     if (t.name == 'd' && Dt.isDate(t.value)) { x.d = t.value; if (V.view == 'day') { V.d = x.d; history.replaceState(null, '', hash()); } }
     if (t.name == 'at' && D.fromHM(t.value) != null) x.at = Math.min(D.fromHM(t.value), 1435);
@@ -413,12 +429,12 @@ function changes(e) {
     if (t.name == 'len') { const m = D.parseDur(t.value); if (m >= 5) { x.len = Math.min(m, 1440 - x.at); x.touched = true; } }
     if (t.name != 'title') redraw(); return;
   }
-  const o = selected(); if (!o || !f.classList.contains('det')) return;
+  const o = D.byOccId(sel); if (!o || !f.classList.contains('det')) return;
   const set = p => { V.sel = D.editBlock(o, p, V.scope); redraw(); };
   if (t.name == 'title') return set({ title: t.value.trim() || undefined });
   if (t.name == 'notes' || t.name == 'place') return set({ [t.name]: t.value.trim() || undefined });
   if (t.name == 'url') { const u = t.value.trim(); return set({ url: u ? (/^https?:/i.test(u) ? u : 'https://' + u.replace(/^[a-z]+:\/*/i, '')) : undefined }); }
-  if (t.name == 'd' && Dt.isDate(t.value)) { const d = t.value; retime(o, { d }, V.scope).then(() => { if (V.view == 'day') { const s = V.sel; go('day', d); V.sel = s; redraw(); } }); return; }
+  if (t.name == 'd' && Dt.isDate(t.value)) { const d = t.value; const on = V.sel == sel; retime(o, { d }, V.scope).then(() => { if (on && V.view == 'day') go('day', d, false, true); }); return; }
   if (t.name == 'at' && D.fromHM(t.value) != null) return retime(o, { at: D.fromHM(t.value) }, V.scope);
   if (t.name == 'end' && D.fromHM(t.value) != null) { const z = D.fromHM(t.value) || 1440; if (z <= o.at) { toast('The end is before the start.'); return redraw(); } return retime(o, { len: z - o.at }, V.scope); }
   if (t.name == 'len') { const m = D.parseDur(t.value); if (!m || m < 5) return redraw(); if (o.b.refs?.length == 1) So.rememberLen(o.b.refs[0], m); return retime(o, { len: Math.min(m, 1440 - o.at) }, V.scope); }
@@ -426,12 +442,12 @@ function changes(e) {
   if (t.dataset.part) return checkPart(t.dataset.part, t.value, o.d);
   if (['rf', 'rn', 'rd', 'ru'].includes(t.name)) {
     const r = readRep(f, o.d); if (!r && !o.b.rep) return;
-    V.sel = D.setRepeat(o, r, V.scope == 'all' ? 'all' : 'next'); redraw();
+    follow(D.setRepeat(o, r, V.scope == 'all' ? 'all' : 'next')); redraw();
     toast(r ? `${D.repText(r, o.d)}.` : 'Stopped repeating. The days before stay.', ['Undo', undo]);
   }
 }
 function submits(e) {
-  e.preventDefault(); const f = e.target;
+  e.preventDefault(); const f = e.target; settleNow();
   if (V.draft) {
     const x = V.draft, T = tags(), v = f.title.value.trim(); if (!v) { f.title.focus(); return; }
     const p = parse(v, { tags: T }); if (!p.tag && x.tag) p.tag = T.find(y => y.area == x.tag) || null;

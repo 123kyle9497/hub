@@ -3,7 +3,9 @@ import * as E from './events.js';
 import * as W from './workouts.js';
 import * as Dt from './dates.js';
 import { isDone } from './history.js';
-import { $, esc, CATS, catDot, catColor, safeUrl, toast } from './util.js';
+import { planChip } from './plansheet.js';
+import { ic } from './icons.js';
+import { $, esc, CATS, catDot, catColor, safeUrl, toast, settle } from './util.js';
 
 const base = '#workout/events';
 
@@ -67,38 +69,35 @@ function detail(el, id) {
     const moving = cand.filter(w => w.event_id && E.byId(w.event_id)).length;
     const upc = t.ws.filter(w => !isDone(w) && w.date >= td), done = t.ws.filter(w => isDone(w) || w.date < td);
     const wrow = w => `<div class="evw${isDone(w) ? ' ok' : ''}" style="--c:${catColor(W.category(w))}">${catDot(W.category(w))}<a href="${w.date <= td ? `#workout/today/${w.date}` : `#workout/plan/w/${w.id}`}"><b>${esc(W.title(w))}</b><small>${Dt.fmt(w.date, { weekday: 'short', month: 'short', day: 'numeric' })}${isDone(w) ? ' · ✓ Done' : w.date < td ? ' · Not done' : ''}</small></a><button class="sm" data-untag="${w.id}" aria-label="Untag ${esc(W.title(w))}">✕</button></div>`;
-    const check = key => `<div class="card cl">${e[key].map((x, i) => `<button class="cli${x.done ? ' on' : ''}" data-tg="${key}" data-i="${i}" aria-pressed="${x.done}"><span class="box">${x.done ? '✓' : ''}</span>${esc(x.t)}</button>`).join('')}
+    const check = key => `<div class="card cl">${e[key].map((x, i) => `<div class="clir"><button class="cli${x.done ? ' on' : ''}" data-tg="${key}" data-i="${i}" aria-pressed="${x.done}"><span class="box">${x.done ? '✓' : ''}</span><span>${esc(x.t)}</span></button>${key == 'tasks' && !x.done && e.status != 'skipped' && e.status != 'done' && !(e.date < td) ? planChip(`ev:${e.id}:${x.t}`) : ''}</div>`).join('')}
 <form class="cladd" data-add="${key}"><input class="t" placeholder="${key == 'equipment' ? 'Add gear' : 'Add a task'}" aria-label="${key == 'equipment' ? 'Add gear' : 'Add a task'}"><button>Add</button></form></div>`;
     const cnt = key => e[key].length ? `<small class="mut">${e[key].filter(x => x.done).length} of ${e[key].length}${key == 'equipment' ? ' ready' : ' done'}</small>` : '';
     const links = e.links.map(l => ({ t: l.title || l.url, u: safeUrl(l.url) })).filter(l => l.u);
-    el.innerHTML = `<div class="hrow"><a class="back" href="${base}">‹ Events</a><a class="btn sm" href="${base}/e/${e.id}/edit">Edit</a></div>
-<h1>${esc(e.name)}</h1>
-<div class="evhead">${statusBadge(e)}<b>${E.countdown(e.date)}</b></div>
-<div class="card">
-<div class="row"><span class="mut">When</span><span>${when(e)}</span></div>
-${e.location ? `<div class="row"><span class="mut">Where</span><span>${esc(e.location)}</span></div>` : ''}
-${e.distance ? `<div class="row"><span class="mut">Distance</span><span>${esc(e.distance)}</span></div>` : ''}
-${e.result ? `<div class="row"><span class="mut">Result</span><span class="pre">${esc(e.result)}</span></div>` : ''}
-</div>
-${e.description ? `<p class="pre evtext">${esc(e.description)}</p>` : ''}
-<h2>Training</h2>
+    const n = E.daysTo(e.date), left = e.date && n >= 0;
+    el.innerHTML = `<a class="back" href="${base}">‹ Events</a>
+<div class="evhero evone"><div class="evt"><h1>${esc(e.name)}</h1><p>${[when(e), e.location, e.distance].filter(Boolean).map(esc).join(' · ')}</p><div class="eva">${statusBadge(e)}<a class="btn" href="${base}/e/${e.id}/edit">Edit</a></div></div>
+${left ? `<div class="evbig"><b>${n == 0 ? 'Today' : n}</b>${n == 0 ? '' : `<span>day${n == 1 ? '' : 's'} to go</span>`}</div>` : e.date ? `<div class="evbig past"><span>${E.countdown(e.date)}</span></div>` : ''}
+${t.ws.length ? `<div class="evprog">${bar(t)}</div>` : ''}</div>
+<div class="cols"><div class="c1"><section style="order:2"><h2>Training</h2>
 ${e.training_plan ? `<div class="card"><p class="pre evtext" style="margin:12px 0">${esc(e.training_plan)}</p></div>` : ''}
-<div class="card evtrain">${t.ws.length ? `<div style="padding:12px 0 4px">${bar(t)}</div>` : '<p class="mut">No workouts tagged yet. Tag them below, or plan new ones for this event.</p>'}
-${(showAll ? upc : upc.slice(0, 4)).map(wrow).join('')}
-${upc.length > 4 && !showAll ? `<button class="more" data-all>Show all ${upc.length} upcoming</button>` : ''}
+<div class="card evtrain">${t.ws.length ? '' : '<p class="mut">No workouts tagged yet. Tag them below, or plan new ones for this event.</p>'}
+${(showAll ? upc : upc.slice(0, 5)).map(wrow).join('')}
+${upc.length > 5 && !showAll ? `<button class="more" data-all>Show all ${upc.length} upcoming</button>` : ''}
 ${done.length ? (showDone ? done.slice().reverse().map(wrow).join('') : `<button class="more" data-done>Show ${done.length} past workout${done.length == 1 ? '' : 's'}</button>`) : ''}
 </div>
 <div class="two" style="margin-top:10px"><a class="btn wide" style="margin:0" href="#workout/plan/new/${e.date && e.date > td ? Dt.addDays(td, 1) : td}/${e.id}">+ Plan a workout</a><button class="wide" data-tagopen>Tag workouts</button></div>
-<div class="card tagger" ${sessionStorage.getItem('tagopen') == e.id ? '' : 'hidden'}>
+<div class="card pad tagger" ${sessionStorage.getItem('tagopen') == e.id ? '' : 'hidden'}>
 <p>Tag existing workouts to this event.</p>
 <div class="two"><label class="fl">From<input class="t" type="date" data-tf="from" value="${tag.from}"></label><label class="fl">To<input class="t" type="date" data-tf="to" value="${tag.to}"></label></div>
 <div class="seg" style="margin:10px 0">${CATS.map(c => `<button data-tc="${c}" class="${tag.cats.includes(c) ? 'on' : ''}" style="--c:${catColor(c)}">${c}</button>`).join('')}</div>
 ${moving ? `<p class="mut small">${moving} of these ${moving == 1 ? 'is' : 'are'} tagged to another event and will move here.</p>` : ''}
 <button class="p wide" data-tagdo ${cand.length ? '' : 'disabled'} style="width:100%;justify-content:center">${cand.length ? `Tag ${cand.length} workout${cand.length == 1 ? '' : 's'}` : 'No matching workouts'}</button>
-</div>
-<h2>Equipment ${cnt('equipment')}</h2>${check('equipment')}
-<h2>To do before ${cnt('tasks')}</h2>${check('tasks')}
-${links.length ? `<h2>Links</h2><div class="card">${links.map(l => `<div class="row"><a href="${esc(l.u)}" target="_blank" rel="noopener">${esc(l.t)}</a></div>`).join('')}</div>` : ''}`;
+</div></section></div>
+<div class="c2"><section style="order:1">${e.result ? `<h2>Result</h2><div class="card pad"><p class="pre" style="margin:0">${esc(e.result)}</p></div>` : ''}
+${e.description ? `<h2>About it</h2><div class="card pad"><p class="pre" style="margin:0">${esc(e.description)}</p></div>` : ''}
+<h2>To do before ${cnt('tasks')}</h2>${check('tasks')}</section>
+<section style="order:3"><h2>Equipment ${cnt('equipment')}</h2>${check('equipment')}
+${links.length ? `<h2>Links</h2><div class="card">${links.map(l => `<div class="row"><a href="${esc(l.u)}" target="_blank" rel="noopener">${esc(l.t)}</a></div>`).join('')}</div>` : ''}</section></div></div>`;
   };
 
   el.addEventListener('click', async ev => {
@@ -117,7 +116,7 @@ ${links.length ? `<h2>Links</h2><div class="card">${links.map(l => `<div class="
       catch (err) { toast(err.message); b.disabled = false; }
     }
   });
-  el.addEventListener('change', ev => { const t = ev.target; if (t.dataset.tf && Dt.isDate(t.value)) { tag[t.dataset.tf] = t.value; draw(); } });
+  el.addEventListener('change', ev => { const t = ev.target, k = t.dataset.tf; if (k) settle(t, () => { if (!Dt.isDate(t.value) || tag[k] == t.value) return; const on = document.activeElement == t; tag[k] = t.value; draw(); if (on) $(`[data-tf=${k}]`, el)?.focus({ preventScroll: true }); }); });
   el.addEventListener('submit', async ev => {
     ev.preventDefault();
     const f = ev.target, key = f.dataset.add, inp = f.querySelector('input'), e = E.byId(id);

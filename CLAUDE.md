@@ -4,8 +4,11 @@ Read this first. It is the handoff from earlier sessions: what the app is, how i
 the rules that must not be broken, and the design system to stay consistent with.
 
 ## What it is
-A free personal/family web app with Budget, Workout, Worship, Journal and Study sections and a Home dashboard.
-It is used as an iPhone home-screen app (PWA) and on a MacBook Air.
+A free personal/family web app with a Planner in the middle and Budget, Workout, Worship, Journal and Study around it.
+It is used as an iPhone home-screen app (PWA, iPhone 13, 390×844) and in Safari on a MacBook Air (about 1440×820).
+
+**The model, in one line:** each section keeps its own things (a bill, a workout, a chapter, an entry, an assignment)
+and its own features; every one of them gets its *time* in the Planner, which knows what still needs a time.
 
 - Code: GitHub `123kyle9497/hub` (private), branch `main`.
 - Hosting: Cloudflare Workers static assets at https://hub.ikylec.workers.dev. It deploys on every push to `main`.
@@ -21,13 +24,15 @@ It is used as an iPhone home-screen app (PWA) and on a MacBook Air.
   (next is `010_…`) for schema. Paste small SQL in chat. Large private SQL (anything with personal data) goes in the
   user's private claude.ai artifact https://claude.ai/artifact/KYLwWBmC4ecJc78TWveBm9, never in the repo.
 - Never change or drop stored data shapes. Only add optional fields. Old data must still render
-  (example: old dark-theme course colors are mapped to new inks at render time by `ink()` in `js/util.js`).
-- Preserve features and workflows unless the user asks otherwise.
+  (example: old course colors are mapped to today's at render time by `ink()` in `js/util.js`).
+- Preserve features and workflows unless the user asks otherwise. The user has said the core of Budget and Workout
+  must stay as it is, and that the current workout plan's data must never be lost.
 
 ## Shipping a change
 1. Edit files. There is no build step: plain ES modules.
 2. If any file is added, or a cached file changes, bump the cache name in `sw.js` (`const C = 'hub-vNN'`, now
-   **hub-v31**) and add new files to `SHELL` (fonts, js, data are all listed there).
+   **hub-v32**) and add new files to `SHELL` (fonts, js, data are all listed there). `WEB = 'hub-web-1'` is a second
+   cache for the Bible text (`data/web/`), kept across versions; bump it only if those files change.
 3. Commit to `main` and `git push -q origin main` (retry on network errors).
 4. Verify the deploy: poll `https://hub.ikylec.workers.dev/sw.js` until it contains the new cache name.
    It usually takes about a minute. In this environment plain `sleep` is blocked, so wait with
@@ -35,121 +40,128 @@ It is used as an iPhone home-screen app (PWA) and on a MacBook Air.
 5. Commit messages end with the session's Co-Authored-By / Claude-Session lines, as the system reminder gives them.
 
 ## Code map
-- `index.html`: shell (`#app`, `<nav>`, login form). `manifest.webmanifest`, icons.
-- `js/main.js`: hash router `render()`. The page is one of home|budget|workout|worship|journal|study.
-  - It sets `body[data-sec]` and `body[data-sub]`, which drive the section accent color.
-  - Each page is a `<header class="crumb">` followed by the page div.
-  - Also in this file: the sidebar/tab bar (`SECTIONS`, `drawNav`, foldable sections saved under the cache key
-    `navshut`), backups, sign out, and the check-off "pop" flourish.
-- `js/state.js`: one synced JSON blob `state.S`.
-  - Stored in Supabase table `hub_state` and in localStorage under `hub2`.
-  - Merged three ways between devices: arrays of objects with an `id` merge by id.
-  - `S.b` = budget, `S.e` = earmarks, `S.w` = worship, `S.st` = study.
-  - `hub_state_history` keeps server-side backups.
-- `js/db.js`: Supabase client, `cache` (localStorage `hub-*` keys).
-- `js/util.js`: `$ $$ esc money sheet toast toTop safeUrl catColor ink`.
-  - `sheet()` is the slide-up form used for every add/edit.
-- Budget: `budget.js` (month ledger), `earmarks.js`, `trends.js`.
-- Workout: `workout.js` (tabs + Me/Hers/Both bar) plus these modules:
-  - `today.js` (logging, timer), `plan.js` (month/day; the week view was removed at the user's request, old
-    `plan/week/…` links open the month), `history.js`, `library.js`, `exercises.js`
-  - Plan month: hover a workout for a preview, drag to move (⌥/Alt to copy), click to select then ⌘C/⌘X/⌘V,
-    Undo bar. Clicking a day opens a small card (its workouts with Delete, + Add workout) instead of a page;
-    Delete/Backspace deletes selected workouts (with Undo). On a phone: press and hold a day to pick its workouts up. Copies are fresh plans (logs stay behind).
-  - `history.js` has one search box over workouts, exercises, notes and dates. `picker.js` offers recently done
-    exercises with arrow-key navigation. `progress.js` `lastBox()` is the one-line "Last" strip.
-  - `charts.js` is History › Charts (`#workout/history/charts`): one small chart per exercise, done (filled) then planned
-    (hollow). It picks weight, reps, miles, miles at pace, minutes of segments whose pace is `hard`, or time per exercise; mixed pull ups split into two charts.
-    `PINNED` lists the charts shown by default, in order; the search box filters them live and also finds any other exercise.
-  - `workouts.js` (table `workouts`, `person` = me|her), `progress.js`, `events.js`/`eventsview.js`
-  - `body.js` (weight/steps in `daily_log`), `timer.js`, `picker.js`
-- Worship: `worship.js` (Bible plan, Westminster Shorter Catechism and Confession from `data/*.json`).
-- Journal: `journal.js` (`S.j`). Journals with a template each: cadence (daily, certain weekdays, weekly, monthly),
-  readings (Bible or book chapters, with thoughts), prayers of a stated kind, and the journal text (a topic plus
-  sections). Routes: `#journal`, `#journal/new`, `#journal/j/<id>[/edit]`, `#journal/e/<id>/<date>[/edit]`,
-  `#journal/history[/<yyyy-mm>[/<date>]]` (month calendar of entries). A reading's next chapter is derived from the
-  latest finished entry written after the reading's `set` time. Unsaved typing is kept per device in cache `jdraft`.
-  Data shape is documented at the top of `journal.js`. Section ink is plum (`--h-journal`).
-- Study: `study.js`.
-  - Routes: `#study` = This week overview. `#study/w/<date>` = another week.
-  - `#study/weber` = course-load calendar. `#study/l/<loadId>/(plan/<yyyy-mm>|day/<date>|courses|c/<courseId>)`.
-  - `#study/personal`, `#study/personal/<topicId>`.
-- `js/home.js`: the editorial front page (masthead, training lead, worship column, figures row, week planner,
-  ledger, coursework, index).
-- `css/app.css`: one stylesheet, in layers (later wins). See below.
-- `fonts/`: self-hosted OFL fonts (Fraunces, DM Sans, IBM Plex Mono) with their licenses.
+### Shell
+- `index.html`: `<main id="app">`, `<nav id="nav">`, login form. `manifest.webmanifest`, icons.
+- `js/main.js`: hash router `render()`. The page is one of planner|budget|workout|worship|journal|study; an empty
+  hash opens the planner and the old `#home` its Overview. It sets `body[data-sec]` / `body[data-sub]`, which drive the section color.
+  - `SECTIONS` lists every section and its pages. Mac: dark sidebar with folding sections, "+ Add" and what's left to
+    plan in each. Phone: tab bar at the bottom, the section's pages in its colored bar at the top.
+  - `body.focus` hides all of that for writing and reading (`#worship/go`, a Bible or Confession chapter, a journal entry).
+  - `quietRender()` redraws when another device changed something, but never while someone is typing or reading.
+- `js/state.js`: one synced JSON blob `state.S`, in Supabase table `hub_state` and localStorage `hub2`. Merged three
+  ways between devices: arrays of objects with an `id` merge by id, plain objects by key, other arrays last one wins.
+  `S.p` planner, `S.b` budget, `S.e` earmarks, `S.w` worship, `S.st` study, `S.j` journal, `S.wp` workout plans.
+  `hub_state_history` keeps server-side backups.
+- `js/db.js` (Supabase client, `cache` = localStorage `hub-*` keys), `js/dates.js`, `js/icons.js` (`ic(name)`).
+- `js/util.js`: `$ $$ esc money sheet toast toTop safeUrl catColor ink`, plus two rules for redrawing (see below).
 
-### Study data (`S.st`); all later fields are optional
+### Planner
+Routes: `#planner[/day/<date>[/<block>]]`, `/week/<date>`, `/month/<yyyy-mm>`, `/list[/<section>]` (To-dos), `/overview`.
+- `plandata.js` (`D`): the data and everything done to it (blocks, repeats, tasks, undo, free gaps, clock and length text).
+  The shape of `S.p` is documented at the top. `D.emit()` refreshes every chip and strip in the app.
+- `sources.js` (`So`): **the one place that knows every section.** It reads their things as "items" with a key
+  (`wo:<id>`, `st:<load>:<task>`, `bl:<month>:<line>`… all listed at the top) and checks them off where they live.
+  A new kind of plannable thing is added here and nowhere else. An item's kind is `once` (has an end), `daily`
+  (comes round again) or `going` (ongoing: a book, a course). `wd` is a standing workout time: whatever is planned that day.
+- `planner.js`: the page. Mac: "To plan" list, the grid, and a panel with every detail of the selected block.
+  Phone: week strip, day grid, a "To plan" tray and the details as sheets. `plandrag.js`: moving, stretching, sweeping out
+  a new block, dragging in from the list (a finger has to rest 260 ms first). `V` holds what is showing.
+- `plansheet.js`: what the sections use: `planChip(key)`, `planStrip(section)`, `planSheet` (give something a time),
+  `autoPlace` ("Fit into today"), `paint` (a block's color), shared repeat and length fields.
+- `quick.js` + `quickparse.js`: Add anything (N on a Mac, + on a phone): "Call Sam fri 3pm 30m #family".
+- `todos.js`: the unstructured list and every section's to-dos on one page. `home.js`: Overview.
+
+A block holds things by reference (`refs: [key]`), so checking off a block checks off the workout, bill or chapter itself.
+An occurrence's id is the block's id, or `id@date` for a repeating one. Edits ask for this one / from here on / all.
+
+### Budget
+`budget.js` (month ledger, `#budget`), `money.js` (`#budget/tasks`: money to-dos `S.b.tasks`, and bills = budget lines with an
+optional `due` day of the month; `src` ties a line's monthly copies together), `earmarks.js`, `trends.js`.
+Checking off a money to-do that has a budget line offers to record the amount. `S.b.lastCard` = the last account used.
+
+### Workout
+`workout.js` (tabs + Me/Hers/Both bar) plus:
+- `today.js` (logging, timer, "Coming up"), `history.js`, `library.js`, `exercises.js`, `workouts.js` (table `workouts`,
+  `person` = me|her), `progress.js` (`lastBox()` = the one-line "Last" strip), `events.js`/`eventsview.js`,
+  `body.js` (weight/steps in `daily_log`), `timer.js`, `picker.js`.
+- `plan.js`: the month Calendar (`#workout/plan`). Hover for a preview, drag to move (⌥/Alt to copy), click to select then
+  ⌘C/⌘X/⌘V, Undo bar. Clicking a day opens a small card. Delete/Backspace deletes selected workouts (with Undo). On a phone:
+  press and hold a day to pick its workouts up. Copies are fresh plans (logs stay behind). The week view was removed at the
+  user's request; old `plan/week/…` links open the month.
+- `charts.js` is History › Charts: one small chart per exercise, done (filled) then planned (hollow). `PINNED` lists the
+  charts shown by default, in order; the search box finds any other exercise.
+- **Workout plan** (`#workout/program`, `/p/<plan>`, `/t/<track>`): `program.js` (logic, `S.wp` documented at the top) and
+  `programview.js` (page). **The workouts in the calendar are the plan.** The page reads each exercise's progression out of
+  them, so nothing is stored twice. `S.wp` only holds plan names and dates, goals, notes, a change log and dealt-with misses.
+  - A missed or short workout shows under "Needs a look" with choices (pick up where you left off, catch up, use the easy
+    week, leave the plan as it is) and the new curve before anything is saved.
+  - Changing planned numbers keeps the originals in `item.plan0 = { sets | segs }`; "put it back" and Undo use it. Never drop it.
+  - Two plans in a row: the first one ends where the next one starts, and "Then:" shows how each lift carries over.
+
+### Worship
+`worship.js`: Today, one part at a time (`#worship/go/<part>/<date>`), Catechism (with practice), Confession, Bible
+(`#worship/bible/<book>/<chapter>`). `bible.js` loads `data/web/<book>.json`: the World English Bible, public domain
+(format and source in `data/web/README.txt`); ESV links go to esv.org. `S.w` is documented at the top of `worship.js`.
+
+### Journal
+`journal.js` (`S.j`, documented at the top): journals with a template each (cadence, readings, prayers, sections), the
+writing page, `#journal/prayers` (prayers kept and answered), `#journal/history` (calendar + search). A reading's next chapter
+comes from the latest finished entry written after the reading's `set` time. Unsaved typing is kept per device in cache `jdraft`.
+
+### Study
+- `studying.js`: `#study` = Studying: courses you're taking, books you're reading, topics, each with a weekly aim (`wk`), its
+  regular times and what's next. `#study/b/<topic>/<book>` = one book. This is what the planner is fed from.
+- `study.js`: `#study/week` (`#study/w/<date>`), `#study/weber` = course-load calendar,
+  `#study/l/<loadId>/(plan/<yyyy-mm>|day/<date>|courses|c/<courseId>)`, `#study/personal[/<topicId>]`.
+- `studyutil.js`: pure helpers (grades, syllabus parsing, class days, streaks, reading pace).
+
 ```
 loads:  [{ id, name, start, end, off: [date],            // off = no-class days
-           courses: [{ id, name, desc, prof, meets, color, links: [{ id, title, url }],
+           courses: [{ id, name, desc, prof, meets, color, links: [{ id, title, url }], wk, ses,
                        days: [0-6, Mon=0], time: 'HH:MM', until: 'HH:MM', weights: { kind: percent } }],
-           tasks:   [{ id, course, date, title, kind, notes, done, doneAt, score, max, rep }] }]  // rep = repeat-series id
-topics: [{ id, name,
-           books: [{ id, title, author, status: reading|next|done, page, pages, notes,
-                     started, finished, rating: 1-5, sessions: [{ id, date, from, to }] }],
-           tasks: [{ id, title, kind, notes, done, doneAt }],
-           log:   [{ id, date, text, kind: note|quote|question|word, book, page, answer, rv }] }]  // rv = last reviewed
+           tasks:   [{ id, course, date, title, kind, notes, done, doneAt, score, max, rep, est }] }]  // rep = repeat-series id
+topics: [{ id, name, wk, ses,                            // wk = minutes a week to aim for, ses = minutes a session
+           books: [{ id, title, author, status: reading|next|done, page, pages, notes, wk, ses, by, color,
+                     started, finished, rating: 1-5, sessions: [{ id, date, from, to }] }],            // by = finish by
+           tasks: [{ id, title, kind, notes, done, doneAt, date, est }],
+           log:   [{ id, date, text, kind: note|quote|question|word, book, page, answer, rv }] }]      // rv = last reviewed
 kind: task | reading | assignment | quiz | exam   (missing = task; quiz/exam are highlighted)
 ```
-Pure Study helpers (grades, syllabus parsing, class days, streaks, reading pace) live in `js/studyutil.js`.
-Journal #tags are parsed from the entry text, not stored.
-The default load has the fixed id `spring-2027`.
+All later fields are optional. The default load has the fixed id `spring-2027`. Journal #tags are parsed from the text, not stored.
 
-## Design system: "Warm Editorial Journal"
-Paper and ink, editorial and calm, not a SaaS dashboard. Keep new UI inside this system.
+### Two rules for redrawing
+- `afterPress(f)`: leaving a text box by pressing a button fires `change` in the middle of the press. Redraw with
+  `afterPress`, or the button is gone before the click lands.
+- `settle(box, f)` / `inUse(host)`: a date or time box fires `change` for each digit and each turn of the iPhone's wheel.
+  Never replace one while it is in use: it shuts the wheel and drops digits. Save through `settle`, skip redraws `inUse`.
 
-- **Tokens** (`:root` at the top of `app.css`):
-  - Paper: `--paper #F3EDE1` (with an SVG grain `--grain`), `--paper2`, `--sheet #FBF8F2` (cards), `--sheet2`.
-  - Rules: `--rule/--rule2/--rule3`.
-  - Ink: `--ink #2A251F`, `--ink2`, `--mut`, `--faint2`, `--faint`. Use faint shades only for decoration.
-  - Colors: `--forest --ledger --terra --sage/--sagedk --ochre/--ochredk --slate --plum --rose`.
-  - Status: `--good` (every completion is this green) and `--bad`.
-  - Workout categories: `--lift --run --bike --circuit --rehab --event`.
-  - Radii `--r-sm 3px`, `--r 4px`, `--r-lg 10px`. Shadows `--sh1 --sh2`. Easing `--ease`, transition `--t`.
-  - Old names (`--card --card2 --line* --s1..s4 --bg`) are aliases. Don't remove them.
-- **Section inks**: `--acc` comes from `body[data-sec]`.
-  - home forest, budget ledger green, workout terracotta, worship ochre-brown, journal plum, study slate, Study › Personal sage.
-  - An element can set `style="--acc:var(--h-xxx)"`; `--accbg`/`--accline` tints follow automatically.
-- **Type**:
-  - Fraunces (`--serif`) for page titles (h1 ~34–48px, italic `<em>` accents in the section ink), section heads
-    (h2 22px), big figures and reading text.
-  - DM Sans (`--text`) for body (15.5/1.55) and controls.
-  - IBM Plex Mono (`--mono`) for small uppercase tracked labels (`.eyebrow`, `.kick`, `.fl` form labels), dates and
-    ledger amounts.
-- **Components**:
-  - Paper cards (`.card`): sheet background, fine rule, soft warm shadow, nearly square.
-  - Ruled rows; dotted leaders to amounts; double rule under totals.
-  - Underline tabs (`.subnav`, `.vt`).
-  - Mono stamps (`.tag .badge .kd .stamp`).
-  - Square tick boxes (`.cli .box`, `.chk`) that fill green when done and pop (`.pop`, added in `main.js`).
-  - Hairline progress bars (`.blbar .stprog .wkbar`).
-  - Planner calendars (`.cal`) with shared hairlines, hatched out-of-range days, and today circled.
-  - Empty states in italic serif; loading text uses `.loading` (gentle pulse).
-  - The toast is ink with a check. Motion is subtle and all of it is off under `prefers-reduced-motion`.
-- **Navigation**:
-  - Desktop (≥860px): sidebar 236px on `--paper2` with an italic "Hub" wordmark and date, numbered serif sections,
-    sans sub-links, and folding chevrons.
-  - Phone (<860px): cream tab bar fixed at the bottom with an accent bar on the active tab.
-  - Phone layout is an app shell: `html, body` don't scroll, `#app` is the scroller. This keeps the tab bar pinned on
-    iPhone. Use `toTop()` to scroll to the top.
-- **Section personalities**:
-  - Home: newspaper front page.
-  - Budget: ledger paper with a red margin line and mono figures; earmarks as envelopes.
-  - Workout: training log on graph paper (only the logging cards).
-  - Worship: reading journal with italic ruled heads and a drop cap.
-  - Study: academic planner (agenda, exam cards, index-card courses); Personal is a reading journal and bookshelf.
-- **CSS layers in `app.css`, in order**:
-  1. Tokens and `@font-face`.
-  2. Structural base rules.
-  3. "Editorial journal layer".
-  4. Home.
-  5. Section styles.
-  6. Study.
-  7. "Refinement pass" (states, motion, empty states).
-  8. Phone app-shell block, which must stay last.
-- Desktop content width: page max 900px, or 1220px when the page has `.cols`, `.cal`, `.front` and the like
-  (see the `#app:has(...)` rule).
+## Design system
+Clean, dense and calm, with **solid color**. White cards on a cool light grey, near-black ink, and one strong color per
+section that it wears everywhere: its bar, its buttons and its blocks in the planner.
+
+- **Tokens** (top of `app.css`): `--bg #F2F4F8`, `--sheet #fff`, `--sheet2`, `--paper2`, rules `--rule/2/3`,
+  ink `--ink #15171F`, `--ink2`, `--mut`, `--faint2`, `--faint` (decoration only), status `--good --bad --warn`, `--now` (time line).
+- **Section color**, three forms: `--c-x` solid fill, `--on-x` the text on it, `--t-x` a readable text shade on white.
+  planner `#15171F`, budget `#00816A`, workout `#D4400C`, worship `#F5B32E` (dark text on it), journal `#8E24AA`,
+  study `#2A6DF0`, your own to-dos `#4B5468` or their area's color. `body[data-sec]` sets `--acc` (text), `--fill`/`--onfill`
+  (solid) and `--accbg`/`--accline` (tints). Blocks and ticks take `--k`/`--on` from `paint()`.
+- **Workout kinds**: `--lift --run --bike --circuit --rehab --event`.
+- **Type**: Figtree (`--text`) for everything; Fraunces (`--read`) only for text you read or write at length (Bible, catechism,
+  journal, quotes). Numbers are tabular. No uppercase tracked labels.
+- **Shape**: radii 8/12/18 (`--r-sm --r --r-lg`), hairline borders, almost no shadow except on things that float.
+- **Pieces**: `.card` (+ `.pad`), `.shead` section heads, `.tick` round check, `.pchip` plan chip (outline = no time yet,
+  solid = planned), `.pstrip` planner strip, `.phero`/dark hero cards, `.opt` choice chips, `.cal` calendars, `sheet()` for every form.
+- **Layout**: a page is 900px wide, or 1240px if it has `.cols`, `.cal`, `.pgs` and the like (see `#app:has(...)`).
+  `.cols` = one column on phones (order with `style="order:n"`), two from 1100px.
+- **Phone** (<860px): `html, body` don't scroll, `#app` is the scroller, so the tab bar stays pinned on iPhone. Use `toTop()`.
+  Inputs are 16px (Safari zooms in on anything smaller) and touch targets about 40px.
+- **Safari**: selects, dates and search boxes are reset (`appearance:none`) and drawn by us. Needs Safari 16.2+.
+- **CSS order in `app.css`** (later wins): tokens, base, shell; controls, sheets, charts; planner; budget, workout; shared
+  section pieces, workout plan; overview; worship, journal; study; phone, motion and print, which must stay last.
+- Charts: thin marks, hairline grid, a few labels in ink, a tooltip on hover/touch/arrow keys. Motion is off under
+  `prefers-reduced-motion`.
+- Old names (`--serif --mono --card --s1 --line` …) are aliases. Class names already taken by something else:
+  `.bk .rlog .big .bar .goal .gl .lb .wsa .sq .ok .flash`.
 
 ## Testing approach
 Nothing is committed for tests, because fixtures must not hold real data. Earlier sessions used Playwright
@@ -157,30 +169,25 @@ Nothing is committed for tests, because fixtures must not hold real data. Earlie
 - Serve the folder with `python3 -m http.server 8765`.
 - Fake Supabase by routing `https://cdn.jsdelivr.net/**` to a small fake client script that holds made-up data.
 - Fix the clock with `page.clock.install(...)`.
-- Screenshot every route at 390×844 and 1440×900. On the phone, size the viewport to `#app.scrollHeight`, because
+- Screenshot every route at 390×844 and 1440×820. On the phone, size the viewport to `#app.scrollHeight`, because
   only `#app` scrolls.
 
 Check:
-- Study flows (loads, courses, tasks, quick add, journal, books).
-- Me/Hers filtering.
-- Sync merge.
-- The phone tab bar staying pinned.
-- Reading check-offs.
-- Budget recording.
+- Planner: quick add, drag, stretch, sweep, drag in from the list, repeats (one / from here / all), undo, fit into today,
+  checking off a block of each section, typing in date and time boxes, a second device's change arriving mid-edit.
+- Workout plan: a miss, a short day, a day ahead, undo, putting numbers back, the hand-over to the next plan.
+- Study flows (loads, courses, tasks, quick add, journal, books). Me/Hers filtering. Sync merge. Reading check-offs.
+  Budget recording. The phone tab bar staying pinned.
 
 Syntax-check a module with `node --check` on a `.mjs` copy.
 
 ## Where things stand
-Done and live:
-- Budget (reconcile, earmark links, trends).
-- Workouts (records, last-time defaults, body weight/steps, events, timer, Me/Hers).
-- Worship (Bible plan, catechism, confession).
-- Journal (journals with templates, entries, month history).
-- Study (This week overview, task kinds, course professor/meets, learning journal, book progress).
-- The editorial redesign and a full refinement pass.
+Done: the Planner and everything feeding it, the workout plan, richer Study, Worship and Journal, money to-dos, and the
+redesign in solid colors.
 
 Known limits and ideas the user may raise:
-- On iPhone, tapping the status bar may not scroll to the top (a side effect of the app shell).
-- Study also has: grades with category weights, class days on the calendar, repeating tasks, syllabus paste,
-  drag-to-reschedule (calendar and This week), journal kinds/tags/search/review, reading sessions and a finished shelf.
-- Ideas not yet built: a Study week planner per course load.
+- Not yet tried in real Safari by an earlier session (only Chromium was available there).
+- On iPhone, tapping the status bar may not scroll to the top (a side effect of the app shell). A new app icon shows only
+  after removing the app from the home screen and adding it again.
+- `fonts/dmsans*`, `fonts/plexmono*` and their licenses belong to the earlier look and are no longer loaded.
+- Not built: notifications (they need a server to send them), and syncing with Apple or Google Calendar.

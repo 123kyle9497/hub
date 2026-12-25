@@ -107,7 +107,7 @@ export function planSheet(key, d0) {
 ${have.length ? `<div class="havel">${have.map(o => `<a href="#planner/day/${o.d}/${o.id}" data-x class="have" style="${paintItem(it)}"><b>${o.rep ? D.repText(o.b.rep, o.b.d) : D.rel(o.d)}</b><span>${D.range(o.at, o.end)}</span></a>`).join('')}</div><h3>Add another time</h3>` : ''}
 <div class="fl">Day<div class="dayrow">${[td, Dt.addDays(td, 1), Dt.addDays(td, 2), Dt.addDays(td, 3)].map(x => `<button type="button" class="opt" data-d="${x}">${D.rel(x)}</button>`).join('')}<input type="date" name="d" value="${d}" min="${td}" aria-label="Day"></div></div>
 <div class="fl">How long<div class="optrow">${lens.map(m => `<button type="button" class="opt" data-len="${m}">${D.dur(m)}</button>`).join('')}<input class="t" name="len" value="${D.dur(len)}" aria-label="Length" autocomplete="off"></div></div>
-<div class="fl">Starts<div class="optrow" data-times></div></div>
+<div class="fl">Starts<div class="optrow"><span class="dc" data-times></span><input type="time" name="at" aria-label="Start time"></div></div>
 ${repFields(rep)}${it.kind == 'going' ? '<button type="button" class="fold" data-aimit>Set a weekly aim and regular times</button>' : ''}`, () => {
     if (at == null) { toast('Pick a start time.'); return false; }
     const r = readRep(f, d), b = D.addBlock({ d, at, len, refs: [key], was: it.title, ...(r && { rep: r }) }, 'Planned');
@@ -117,7 +117,7 @@ ${repFields(rep)}${it.kind == 'going' ? '<button type="button" class="fold" data
   }, 'Plan it');
   const times = () => {
     const l = openTimes(d, len, usual(it)); if (at == null || at + len > 1440) at = l[0] ?? null;
-    f.querySelector('[data-times]').innerHTML = `${l.map(t => `<button type="button" class="opt${t == at ? ' on' : ''}" data-at="${t}">${D.clock(t)}</button>`).join('') || '<span class="mut">No open time that day.</span>'}<input type="time" name="at" value="${at == null ? '' : D.hm(at)}" aria-label="Start time">`;
+    f.querySelector('[data-times]').innerHTML = `${l.map(t => `<button type="button" class="opt${t == at ? ' on' : ''}" data-at="${t}">${D.clock(t)}</button>`).join('') || '<span class="mut">No open time that day.</span>'}`; if (f.at != document.activeElement) f.at.value = at == null ? '' : D.hm(at);
     f.querySelectorAll('[data-d]').forEach(b => b.classList.toggle('on', b.dataset.d == d));
     f.querySelectorAll('[data-len]').forEach(b => b.classList.toggle('on', +b.dataset.len == len));
   };
@@ -132,7 +132,7 @@ ${repFields(rep)}${it.kind == 'going' ? '<button type="button" class="fold" data
   f.addEventListener('change', e => {
     if (e.target.name == 'd' && Dt.isDate(e.target.value)) { d = e.target.value; at = null; times(); }
     if (e.target.name == 'len') { const m = readLen(f); if (m) { len = m; times(); } }
-    if (e.target.name == 'at') { at = D.fromHM(e.target.value); times(); }
+    if (e.target.name == 'at' && e.target.value) { at = D.fromHM(e.target.value); times(); }
   });
   bindRep(f); times();
 }
@@ -173,8 +173,13 @@ ${book ? `<label class="fl">Finish by <small>(optional)</small><input class="t" 
   const draw = () => {
     f.querySelector('[data-wks]').innerHTML = `${chips([0, 60, 120, 180, 240, 360, 480], wk, 'wk')}<input class="t" name="wk" value="${wk && ![60, 120, 180, 240, 360, 480].includes(wk) ? D.dur(wk) : ''}" placeholder="other" aria-label="Hours a week" autocomplete="off">`;
     f.querySelector('[data-lens]').innerHTML = `${chips([...new Set([20, 30, 45, 60, 90, 120, len])].sort((x, y) => x - y), len, 'ln')}`;
+    f.querySelector('.aimt').innerHTML = [...at.keys()].sort((x, y) => x - y).map(i => `<label><b>${Dt.DOW[i]}</b><input type="time" name="at${i}" step="300" value="${D.hm(at.get(i))}" aria-label="${Dt.DOW[i]} start"><span data-to="${i}"></span></label>`).join('');
+    sums();
+  };
+  // what it adds up to; the time boxes themselves are left alone, since one may be in use
+  const sums = () => {
     const ds = [...at.keys()].sort((x, y) => x - y);
-    f.querySelector('.aimt').innerHTML = ds.map(i => { const c = clash(i); return `<label><b>${Dt.DOW[i]}</b><input type="time" name="at${i}" step="300" value="${D.hm(at.get(i))}" aria-label="${Dt.DOW[i]} start"><span class="${c ? 'over' : ''}">${c ? esc(c) : `to ${D.clock(at.get(i) + len)}`}</span></label>`; }).join('');
+    f.querySelectorAll('[data-to]').forEach(s => { const i = +s.dataset.to, c = clash(i); s.className = c ? 'over' : ''; s.textContent = c || `to ${D.clock(at.get(i) + len)}`; });
     const got = ds.length * len, gap = wk - got, pg = parseInt(f.pages?.value) || book?.pages, by = f.by?.value;
     const goal = book && by && pg ? U.readingGoal({ ...book, pages: pg, by }, td, ds.length ? Array.from({ length: 400 }, (_, i) => Dt.addDays(start, i)).filter(d => ds.includes(D.dow(d))) : []) : null;
     f.querySelector('.aims').textContent = [ds.length ? `${ds.length} session${ds.length == 1 ? '' : 's'}, ${D.dur(got)} a week.` : '', wk ? (ds.length ? (gap > 0 ? `The planner asks for a time for the other ${D.dur(gap)} each week.` : 'That covers the week.') : `The planner lists ${D.dur(wk)} under “Left for the week” until it has times.`) : ds.length ? '' : 'With an aim, the planner reminds you each week until it’s planned.', goal ? `${Math.ceil(goal.per)} pages ${goal.planned ? 'a session' : 'a day'} finishes it by ${Dt.fmt(by, { month: 'short', day: 'numeric' })}.` : ''].filter(Boolean).join(' ');
@@ -186,9 +191,9 @@ ${book ? `<label class="fl">Finish by <small>(optional)</small><input class="t" 
   f.addEventListener('change', e => {
     const t = e.target;
     if (t.name == 'day') { const i = +t.value; if (t.checked) { const last = [...at.values()].at(-1), l = openTimes(nextDay(i), len, last ?? usual(it)); at.set(i, l[0] ?? last ?? usual(it)); } else at.delete(i); draw(); }
-    if (/^at\d$/.test(t.name)) { const m = D.fromHM(t.value); if (m != null) at.set(+t.name.slice(2), m); draw(); }
+    if (/^at\d$/.test(t.name)) { const m = D.fromHM(t.value); if (m != null) at.set(+t.name.slice(2), m); sums(); }
     if (t.name == 'wk') { wk = D.parseDur(/^\d+$/.test(t.value.trim()) ? t.value + 'h' : t.value) || 0; draw(); }
-    if (t.name == 'by' || t.name == 'pages') draw();
+    if (t.name == 'by' || t.name == 'pages') sums();
   });
   draw();
 }

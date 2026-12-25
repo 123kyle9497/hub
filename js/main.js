@@ -189,6 +189,10 @@ document.addEventListener('click', async e => {
   }, 'Restore');
 });
 addEventListener('online', resync);
+// An iPhone can leave the whole screen pushed up after its keyboard closes. Only #app scrolls on a phone, so put it back.
+addEventListener('focusout', () => setTimeout(() => {
+  if (matchMedia('(max-width:859px)').matches && !document.activeElement?.matches('input,textarea,select') && document.scrollingElement?.scrollTop) scrollTo(0, 0);
+}, 80));
 // A small flourish when something is checked off: the page redraws on a tap, so remember which
 // control was tapped and give its new copy a brief pop once it shows as done.
 document.addEventListener('click', e => {

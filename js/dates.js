@@ -8,4 +8,5 @@ export const addMonths = (m, n) => { const [y, mo] = m.split('-').map(Number); r
 export const fmt = (s, opt) => parse(s).toLocaleDateString('en-US', opt);
 export const monthName = m => fmt(m + '-01', { month: 'long', year: 'numeric' });
 export const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-export const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
+// (a year still being typed, 0002-01-20, isn't a date yet)
+export const isDate = s => /^[1-9]\d{3}-\d{2}-\d{2}$/.test(s || '');
