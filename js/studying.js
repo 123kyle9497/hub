@@ -10,7 +10,7 @@ import * as So from './sources.js';
 import * as U from './studyutil.js';
 import { cache } from './db.js';
 import { planStrip, planChip, aimSheet, nowMins } from './plansheet.js';
-import { st, taskRow, stamp, big, plural, day, uid, save, courseSheet, loadSheet, newTopic, entryHtml, entrySheet, reviewCard, reviewClicks, allLog, readSheet, bookSheet, scoreSheet, toggle, taskSheet, stars, pickLoad, lbase, tbase, STATUS } from './study.js';
+import { st, taskRow, stamp, big, plural, day, uid, save, courseSheet, syllabusSheet, loadSheet, newTopic, entryHtml, entrySheet, reviewCard, reviewClicks, allLog, readSheet, bookSheet, scoreSheet, toggle, taskSheet, stars, pickLoad, lbase, tbase, STATUS } from './study.js';
 import { $, $$, esc, sheet, toast, ink } from './util.js';
 import { ic } from './icons.js';
 
@@ -45,14 +45,14 @@ function hero(l) {
   const mins = l.courses.reduce((n, c) => n + So.weekMins(So.resolve(`co:${l.id}:${c.id}`), td), 0);
   return `<section class="phero shero"><div class="phh"><div><small>${esc(l.name)}</small><h1>${before ? `Starts in ${plural(D.daysBetween(td, l.start), 'day')}` : over ? 'Finished' : `Week ${i + 1} of ${ws.length}`}</h1><p>${next ? `Next class: ${esc(next.c.name)} ${rel(next.d)}${next.c.time ? ` at ${U.classTime({ time: next.c.time })}` : ''}` : `${day(l.start)} – ${day(l.end, { month: 'short', day: 'numeric', year: 'numeric' })}`}</p></div>
 <div class="pha"><a class="btn" href="${lbase(l)}">Term calendar</a><button data-editload>Edit</button></div></div>
-<div class="pwks" aria-label="What’s due each week">${ws.map((w, n) => `<a href="#study/w/${w.d}" class="${n == i ? 'now' : ''}${w.big.length ? ' ex' : ''}" title="Week ${n + 1}, ${day(w.d)}: ${w.n ? `${w.n} due` : 'nothing due'}${w.big.length ? `, ${w.big.map(k => k.title).join(', ').replace(/"/g, '')}` : ''}"><i style="height:${w.n ? Math.max(14, w.n / max * 100) : 5}%"><b style="height:${w.n ? w.done / w.n * 100 : 0}%"></b></i></a>`).join('')}</div>
+${ws.some(w => w.n) ? `<div class="pwks" aria-label="What’s due each week">${ws.map((w, n) => `<a href="#study/w/${w.d}" class="${n == i ? 'now' : ''}${w.big.length ? ' ex' : ''}" title="Week ${n + 1}, ${day(w.d)}: ${w.n ? `${w.n} due` : 'nothing due'}${w.big.length ? `, ${w.big.map(k => k.title).join(', ').replace(/"/g, '')}` : ''}"><i style="height:${w.n ? Math.max(14, w.n / max * 100) : 5}%"><b style="height:${w.n ? w.done / w.n * 100 : 0}%"></b></i></a>`).join('')}</div>` : ''}
 <div class="phn">${wk ? `<a href="#study/week"><b>${wk.n - wk.done}</b><span>left due this week</span></a><span><b>${mins ? D.dur(mins) : '0h'}</b>planned this week</span>` : `<span><b>${l.courses.length}</b>course${l.courses.length == 1 ? '' : 's'}</span><span><b>${l.tasks.length}</b>thing${l.tasks.length == 1 ? '' : 's'} due</span>`}${exam ? `<a href="${lbase(l)}/day/${exam.date}"><b>${left ? plural(left, 'day') : 'Today'}</b><span>${left ? 'to ' : ''}${esc(exam.title)}</span></a>` : ''}</div></section>`;
 }
 
 function courseCard(l, c) {
   const td = Dt.today(), g = U.courseGrade(c, l.tasks), open = l.tasks.filter(k => k.course == c.id && !k.done).sort((a, b) => a.date.localeCompare(b.date)), nx = U.nextClass(l, c, td, hm());
   return `<article class="crs" style="--c:${ink(c.color)};--k:${ink(c.color)}"><a class="crh" href="${lbase(l)}/c/${c.id}"><b>${esc(c.name)}</b>${g ? `<em>${g.letter}<small>${Math.round(g.p)}%</small></em>` : ''}<span>${esc(U.courseLine(c)) || 'Add its days, time and professor'}</span></a>
-<div class="crb">${nx ? `<p class="crn">Next class <b>${rel(nx)}${c.time ? ` at ${U.classTime({ time: c.time })}` : ''}</b></p>` : ''}<div class="crt">${open.slice(0, 3).map(k => taskRow(k, { key: `st:${l.id}:${k.id}`, course: c, when: dueText(k) })).join('') || '<p class="mut">Nothing due.</p>'}${open.length > 3 ? `<a class="morel" href="${lbase(l)}/c/${c.id}">${open.length - 3} more</a>` : ''}</div>${aimRow(`co:${l.id}:${c.id}`)}</div></article>`;
+<div class="crb">${nx ? `<p class="crn">Next class <b>${rel(nx)}${c.time ? ` at ${U.classTime({ time: c.time })}` : ''}</b></p>` : ''}<div class="crt">${open.slice(0, 3).map(k => taskRow(k, { key: `st:${l.id}:${k.id}`, course: c, when: dueText(k) })).join('') || (l.tasks.some(k => k.course == c.id) ? '<p class="mut">Nothing due.</p>' : `<p class="mut">Nothing in it yet.</p><button type="button" class="morel" data-syl="${c.id}">Paste its syllabus</button>`)}${open.length > 3 ? `<a class="morel" href="${lbase(l)}/c/${c.id}">${open.length - 3} more</a>` : ''}</div>${aimRow(`co:${l.id}:${c.id}`)}</div></article>`;
 }
 export const dueText = k => { const td = Dt.today(); return k.date ? `<span class="${k.date < td && !k.done ? 'late' : ''}">${k.date < td && !k.done ? 'Was due' : 'Due'} ${rel(k.date)}</span>` : ''; };
 
@@ -105,6 +105,7 @@ ${side1 || side2 ? `<div class="c2"><div style="order:3">${side1}</div><div styl
     if (q('[data-editload]')) return loadSheet(l);
     if (q('[data-newload]')) return loadSheet();
     if (q('[data-newcourse]')) return courseSheet(l, null, draw);
+    if ((x = q('[data-syl]'))) return syllabusSheet(l, l.courses.find(c => c.id == x.dataset.syl), draw);
     if (q('[data-newtopic]')) return newTopic();
     if (q('[data-newbook]')) return newBook(draw);
     if ((x = q('[data-load]'))) { cache.set('stload', x.dataset.load); return draw(); }

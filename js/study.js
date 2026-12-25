@@ -341,7 +341,7 @@ ${scored.length ? `<details class="gall"><summary>All scores · ${scored.length}
 }
 
 // Paste dated lines from a syllabus and turn them into tasks.
-function syllabusSheet(l, c, after) {
+export function syllabusSheet(l, c, after) {
   const f = sheet(`Paste a syllabus · ${c.name}`, `<p class="small mut" style="margin-top:0">One item per line, starting with its date. For example:<br><code>Jan 15 Read chapter 1</code><br><code>1/22 Quiz 1</code><br><code>Mon Feb 3 Midterm exam</code></p>
 <label class="fl">Schedule<textarea name="text" rows="8" placeholder="Paste the dated lines here"></textarea></label><div class="sylprev"></div>`, f => {
     const rows = U.parseSyllabus(f.text.value, l).filter(x => !x.skip);

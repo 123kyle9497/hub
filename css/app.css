@@ -847,7 +847,7 @@ ol.steps{padding-left:20px;margin:0}ol.steps li{margin-bottom:10px;line-height:1
 .pwks .easy i{background:repeating-linear-gradient(135deg,#3A4052 0 3px,#262A36 3px 6px)}
 .pwks .now i{outline:2px solid #fff;outline-offset:2px}
 .pwks a:hover i{background-color:#4B5266}
-.phn{display:flex;flex-wrap:wrap;gap:6px 28px}
+.phh+.phn{margin-top:18px}.phn{display:flex;flex-wrap:wrap;gap:6px 28px}
 .phn>*{display:flex;align-items:baseline;gap:7px;color:#C3C9D6;font-size:14px;text-decoration:none}
 .phn b{color:#fff;font-size:24px;font-weight:750;letter-spacing:-.02em;line-height:1.1}.phn a:hover span{text-decoration:underline}
 .pauto{align-items:flex-start;margin-bottom:22px}.pauto p{margin:2px 0 0;color:var(--ink2)}.pauto .acts{flex:0 0 auto}
