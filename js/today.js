@@ -60,7 +60,7 @@ ${ws.map(card).join('') || `<div class="card restday"><p><b>Nothing planned${d =
 
   // what's after this day, each with its time in the planner
   const next = d => { const l = W.shown().filter(w => w.date > d && w.date >= Dt.today() && !w.completed && !Pg.isSkipped(w)).sort((a, b) => a.date.localeCompare(b.date) || (a.sort || 0) - (b.sort || 0)).slice(0, 5);
-    return l.length ? `<section style="order:8"><div class="shead"><h2>Coming up</h2><a class="shr" href="#workout/program">Plan</a></div><div class="card cup">${l.map(w => `<div class="row"><a href="${base}/${w.date}"><small>${Dt.fmt(w.date, { weekday: 'short', month: 'short', day: 'numeric' })}</small><b>${catDot(W.category(w))}${esc(W.title(w))}${W.whoTag(w)}</b></a>${W.personOf(w) == 'me' ? planChip('wo:' + w.id) : ''}</div>`).join('')}</div></section>` : ''; };
+    return l.length ? `<section class="sect upn" style="order:8"><div class="shead"><h2>Coming up</h2><a class="shr" href="#workout/program">Plan</a></div><div class="card cup">${l.map(w => `<div class="row"><a href="${base}/${w.date}"><small>${Dt.fmt(w.date, { weekday: 'short', month: 'short', day: 'numeric' })}</small><b>${catDot(W.category(w))}${esc(W.title(w))}${W.whoTag(w)}</b></a>${W.personOf(w) == 'me' ? planChip('wo:' + w.id) : ''}</div>`).join('')}</div></section>` : ''; };
   const started = w => !w.items.length || w.items.some(i => [...(i.actual?.sets || []), ...(i.actual?.segs || [])].some(a => a.done));
   let steps = [];
   const card = w => {

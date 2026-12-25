@@ -60,6 +60,11 @@ export function settle(x, f) {
   x.addEventListener('blur', left); still.set(x, { off, go });
 }
 export const settleNow = () => [...still.values()].forEach(s => s.go());
+// Safari says "input" for what's typed into a date or time box but keeps "change" until the box is left, and sometimes leaves
+// it out altogether. So "change" is said here when the browser hasn't, and only once for the same value.
+const said = new WeakMap();
+addEventListener('input', e => { const x = e.target; if (!isWhen(x)) return; said.delete(x); setTimeout(() => { if (said.get(x) !== x.value) x.dispatchEvent(new Event('change', { bubbles: true })); }); }, true);
+addEventListener('change', e => { const x = e.target; if (!isWhen(x)) return; if (e.isTrusted && said.get(x) === x.value) e.stopImmediatePropagation(); else said.set(x, x.value); }, true);
 
 // A small form that slides up from the bottom. onSubmit(form) returns false to keep it open.
 export function sheet(title, body, onSubmit, ok = 'Save') {

@@ -11,7 +11,7 @@ export const BOOKS = [['Genesis', 50], ['Exodus', 40], ['Leviticus', 27], ['Numb
 const OSIS = 'Gen Exod Lev Num Deut Josh Judg Ruth 1Sam 2Sam 1Kgs 2Kgs 1Chr 2Chr Ezra Neh Esth Job Ps Prov Eccl Song Isa Jer Lam Ezek Dan Hos Joel Amos Obad Jonah Mic Nah Hab Zeph Hag Zech Mal Matt Mark Luke John Acts Rom 1Cor 2Cor Gal Eph Phil Col 1Thess 2Thess 1Tim 2Tim Titus Phlm Heb Jas 1Pet 2Pet 1John 2John 3John Jude Rev'.split(' ');
 export const chapters = b => BOOKS.find(x => x[0] == b)?.[1] || 1;
 export const slug = b => b.toLowerCase().replace(/ /g, '-');
-export const fromSlug = s => BOOKS.find(x => slug(x[0]) == s)?.[0];
+export const fromSlug = s => BOOKS.find(x => slug(x[0]) == s.toLowerCase())?.[0];
 // 'Genesis', 3 -> 'Genesis 3'; 'Psalms', 23 -> 'Psalm 23'; 'Jude', 1 -> 'Jude'
 export const refOf = (b, c) => (chapters(b) == 1 ? b : `${b == 'Psalms' ? 'Psalm' : b} ${c}`);
 // 'Psalm 23' -> ['Psalms', 23]

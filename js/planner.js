@@ -65,7 +65,7 @@ export default function planner(el, rest = []) {
   redraw = now => (now === true ? draw() : afterPress(draw));
   wireDrag(el, { drop, compose: (d, at, len) => { V.sel = null; V.draft = { d, at, len }; redraw(true); if (wide()) $('.insp [name=title]', el)?.focus(); }, H, step: () => (H() >= 96 ? 5 : 15) });
   el.addEventListener('click', clicks); el.addEventListener('change', changes); el.addEventListener('submit', submits); swipes(el);
-  el.addEventListener('focusout', e => { const box = $('.insp', el); if (isWhen(e.target) && box._late) setTimeout(() => { if (box._late && !inUse(box)) redraw(); }); });
+  el.addEventListener('focusout', e => { if (swapping) return; const box = $('.insp', el), t = e.target; if (t._owed) { t._owed = false; const f = t.closest('form'); if (f) apply(t, f, V.sel); } if (isWhen(e.target) && box._late) setTimeout(() => { if (box._late && !inUse(box)) redraw(); }); });
   el.addEventListener('input', e => { if (e.target.name == 'title' && e.target.closest('.compose')) composeList(e.target.value); if (e.target.name == 'addq') addList(e.target.value); });
   const tick = setInterval(() => { if (!el.isConnected) return clearInterval(tick); placeNow(el); }, 30000);
   const offs = [D.onChange(re), W.onChange(re), E.onChange(re)];
@@ -94,14 +94,16 @@ function swipes(el) {
 }
 
 // Redraw without losing the scroll position or the field being typed in
+let swapping = false;   // boxes that are taken away mid-redraw fire a change of their own, which isn't one
 function keep(el, fn) {
   const pos = ['.tray-in', '.pl-scroll', '.insp-in'].map(s => { const x = $(s, el); return [s, x?.scrollTop, x?.scrollLeft]; });
   const a = el.contains(document.activeElement) ? document.activeElement : null, k = a && (a.name ? `[name="${a.name}"]` : a.dataset.id ? `.blk[data-id="${CSS.escape(a.dataset.id)}"]` : null);
   let st = null; try { st = a?.selectionStart; } catch (e) {}
-  const v = a && 'value' in a && a.matches('input,textarea') && a.closest('.compose,.insp-add,.cladd') ? a.value : null;
-  fn();
+  // half-typed text goes along to the new box, and is saved when that one is left
+  const box = $('.insp', el), same = box?._for == (V.sel || (V.draft ? 'new' : '')), v = same && a?.matches('textarea,input:not([type]),input[type=text]') && a.closest('.insp') ? a.value : null, owed = v != null && (a._owed || v != a.defaultValue);
+  swapping = true; try { fn(); } finally { swapping = false; }
   for (const [s, y, x] of pos) { const n = $(s, el); if (n && y != null) { n.scrollTop = y; n.scrollLeft = x; } }
-  if (k) { const n = $(k, el); if (n) { if (v != null) n.value = v; n.focus({ preventScroll: true }); try { if (st != null) n.setSelectionRange(st, st); } catch (e) {} } }
+  if (k) { const n = $(k, el); if (n) { if (v != null) { n.value = v; n._owed = owed && !!n.closest('.det'); } n.focus({ preventScroll: true }); try { if (st != null) n.setSelectionRange(st, st); } catch (e) {} } }
 }
 
 function drawAll(el, first) {
@@ -186,15 +188,15 @@ function lay(list) {
   // only one level deep: a block that is itself on top of another doesn't carry more
   const up = new Set(over.map(o => o.x)); for (let i = over.length - 1; i >= 0; i--) if (up.has(over[i].host)) { under.push(over[i].x); up.delete(over[i].x); over.splice(i, 1); }
   side(under).forEach(x => { x.l = x.c / x.n; x.w = 1 / x.n; });
-  for (const h of new Set(over.map(o => o.host))) side(over.filter(o => o.host == h).map(o => o.x)).forEach(x => { x.over = true; x.w = h.w * .68 / x.n; x.l = h.l + h.w * .32 + x.w * x.c; });
+  for (const h of new Set(over.map(o => o.host))) { const on = over.filter(o => o.host == h).map(o => o.x); h.clear = Math.min(...on.map(x => x.at)) - h.at; side(on).forEach(x => { x.over = true; x.w = h.w * .68 / x.n; x.l = h.l + h.w * .32 + x.w * x.c; }); }
   return [...under, ...over.map(o => o.x)];
 }
 const pos = (x, h) => `top:${x.at / 60 * h}px;height:${Math.max(MINH, x.len / 60 * h) - 2}px;left:calc(${(x.l * 100).toFixed(3)}% + 1px);width:calc(${(x.w * 100).toFixed(3)}% - 3px)`;
 function blockHtml(o, h, x) {
   const px = Math.max(MINH, o.len / 60 * h), size = px < 30 ? 'xs' : px < 52 ? 's' : px < 96 ? 'm' : 'l', done = D.isDone(o), refs = (o.b.refs || []).map(k => So.resolve(k, o.d)).filter(Boolean);
   const todo = o.b.todo || [], parts = refs.flatMap(r => r.parts || []), all = [...todo.map(t => D.itemDone(o, t)), ...parts.map(p => p.done), ...(refs.length > 1 ? refs.filter(r => r.kind != 'going').map(r => r.done) : [])];
-  const list = size == 'l' ? [...(refs.length > 1 || o.b.title ? refs.map(r => [r.title, r.done]) : parts.length ? parts.map(p => [p.t, p.done]) : refs.length ? So.lines(refs[0]) : []), ...todo.map(t => [t.t, D.itemDone(o, t)])].slice(0, Math.floor((px - 58) / 18)) : [];
-  const meta = [all.length ? `${all.filter(Boolean).length}/${all.length}` : '', o.b.place ? esc(o.b.place) : '', refs.length == 1 && refs[0].sub ? esc(refs[0].sub) : ''].filter(Boolean);
+  const list = size == 'l' ? [...(refs.length > 1 || o.b.title ? refs.map(r => [r.title, r.done]) : parts.length ? parts.map(p => [p.t, p.done]) : refs.length ? So.lines(refs[0]) : []), ...todo.map(t => [t.t, D.itemDone(o, t)])].slice(0, Math.max(0, Math.floor((Math.min(px, (x.clear ?? 1e4) / 60 * h) - 58) / 18))) : [];
+  const meta = x.clear && V.view == 'week' ? [] : [all.length ? `${all.filter(Boolean).length}/${all.length}` : '', o.b.place ? esc(o.b.place) : '', refs.length == 1 && refs[0].sub ? esc(refs[0].sub) : ''].filter(Boolean);
   return `<div class="blk ${size}${done ? ' done' : ''}${o.id == V.sel ? ' sel' : ''}${x.over ? ' over' : ''}" data-id="${esc(o.id)}" tabindex="0" role="button" aria-label="${esc(blockTitle(o))}, ${D.range(o.at, o.end)}${done ? ', done' : ''}" style="${pos(x, h)};${paintBlock(o.b)}"><button class="bck" data-check aria-label="${done ? 'Not done' : 'Done'}" tabindex="-1">${ic('check')}</button><div class="bbd"><b>${esc(blockTitle(o))}</b><span class="btm">${size == 'xs' ? D.clock(o.at, true) : D.range(o.at, o.end)}${size == 'xs' ? '' : `<i>${D.dur(o.len)}</i>`}${o.rep ? ic('repeat') : ''}</span>${size == 'l' || size == 'm' ? (meta.length ? `<span class="bme">${meta.join(' · ')}</span>` : '') : ''}${list.length ? `<ul>${list.map(([t, d]) => `<li class="${d ? 'on' : ''}">${esc(t)}</li>`).join('')}</ul>` : ''}${size == 'l' && o.b.notes && px > 130 ? `<p>${esc(o.b.notes)}</p>` : ''}</div><i class="rs" data-rs></i></div>`;
 }
 const flagHtml = f => `<a class="flg${f.done ? ' done' : ''}${f.big ? ' big' : ''}" href="${f.href}" style="${paint(f.sec, f.area)}" title="${esc(f.title)}"><small>${esc(f.tag)}</small>${esc(f.title)}</a>`;
@@ -226,12 +228,12 @@ function month() {
   // what happens every day, or every weekday, is only counted here, so a cell shows what sets its day apart
   const same = o => o.rep && o.b.refs?.[0] != 'wd' && (o.b.rep.n || 1) == 1 && (o.b.rep.f == 'day' || (o.b.rep.f == 'week' && o.b.rep.days?.length > 4));
   const cell = d => {
-    const s = sum.get(d), all = D.on(d), usual = all.filter(same).length, os = all.filter(o => !same(o)).sort((a, b) => !!a.b.rep - !!b.b.rep || a.at - b.at), once = s.left.filter(x => x.kind == 'once');
+    const s = sum.get(d), all = D.on(d), same1 = all.filter(same), usual = same1.length, os = all.filter(o => !same(o)).sort((a, b) => !!a.b.rep - !!b.b.rep || a.at - b.at), once = s.left.filter(x => x.kind == 'once');
     const chips = [...s.flags.filter(f => f.tag != 'Class').map(f => `<span class="mc flag${f.done ? ' done' : ''}" style="${paint(f.sec, f.area)}">${ic('flag')}<b>${esc(f.title)}</b></span>`),
       ...os.map(o => `<span class="mc${D.isDone(o) ? ' done' : ''}" data-id="${esc(o.id)}" style="${paintBlock(o.b)}"><small>${D.clock(o.at, true)}</small><b>${esc(blockTitle(o))}</b></span>`),
       ...once.filter(x => !s.flags.some(f => f.key == x.key)).map(x => `<span class="mc want" data-key="${esc(x.key)}" data-kd="${d}" data-len="${So.lenFor(x)}" style="${paintItem(x)}"><b>${esc(x.title)}</b></span>`)];
     const show = chips.length > (usual ? room : room + 1) ? room : chips.length, more = chips.length - show;
-    return `<div class="mcell${d.slice(0, 7) != m ? ' out' : ''}${d == td ? ' today' : ''}${d == V.d ? ' on' : ''}${d < td ? ' past' : ''}" data-cell="${d}"><button class="mdn" data-mday="${d}" aria-label="${Dt.fmt(d, { weekday: 'long', month: 'long', day: 'numeric' })}, ${all.length} planned">${+d.slice(8)}</button><div class="mch">${chips.slice(0, show).join('')}${more || usual ? `<small class="mmore">${[more ? `+${more} more` : '', usual ? `${usual} as usual` : ''].filter(Boolean).join(', ')}</small>` : ''}</div>${loadBar(load(d))}</div>`;
+    return `<div class="mcell${d.slice(0, 7) != m ? ' out' : ''}${d == td ? ' today' : ''}${d == V.d ? ' on' : ''}${d < td ? ' past' : ''}" data-cell="${d}"><button class="mdn" data-mday="${d}" aria-label="${Dt.fmt(d, { weekday: 'long', month: 'long', day: 'numeric' })}, ${all.length} planned">${+d.slice(8)}</button><div class="mch">${chips.slice(0, show).join('')}${more || usual ? `<small class="mmore">${[more ? `+${more} more` : '', usual > 1 ? `${usual} as usual` : usual && !more ? `${D.clock(same1[0].at, true)} ${esc(blockTitle(same1[0]))}` : ''].filter(Boolean).join(', ')}</small>` : ''}</div>${loadBar(load(d))}</div>`;
   };
   return `<div class="monthv"><div class="mhead">${Dt.DOW.map(x => `<span>${x}</span>`).join('')}</div><div class="mgrid" style="--w:${n / 7}">${days.map(cell).join('')}</div></div><div class="mag">${agenda(V.d)}</div>`;
 }
@@ -424,7 +426,7 @@ function fill() {
 }
 
 function changes(e) {
-  const t = e.target, f = t.closest('form'), id = V.sel, dr = V.draft; if (!f) return;
+  const t = e.target, f = t.closest('form'), id = V.sel, dr = V.draft; if (!f || swapping) return; t._owed = false;
   if (isWhen(t)) settle(t, () => { if (dr ? V.draft == dr : id) apply(t, f, id); }); else apply(t, f, id);
 }
 function apply(t, f, sel) {

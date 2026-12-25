@@ -67,6 +67,7 @@ export function openQuick(pre = {}) {
 <ul class="qaac" hidden></ul><div class="qachips"></div><div class="qahave"></div>
 <div class="qafoot"><label class="qaday">${ic('planner')}<span>Day</span><input type="date" name="d" aria-label="Day"></label><label class="qaday">${ic('clock')}<span>Time</span><input type="time" name="t" aria-label="Time"></label><label class="qaday">${ic('tag')}<span>Where</span><select name="w" aria-label="Where it belongs"><option value="">My list</option>${T.map((t, i) => `<option value="${i}">${esc(t.name)}</option>`).join('')}</select></label><button type="button" class="ghostb" data-x>Cancel</button><button class="p" type="submit">Add</button></div></form>`;
   const f = $('form', d), q = f.q, hl = $('.qahl', d);
+  f.t.closest('label').addEventListener('click', e => { if (e.target != f.t) f.t.focus(); });   // Safari doesn't go into a time box from its label
   let at = null, p;
   const read = () => {
     p = parse(q.value, { tags: T, keep, tag });
@@ -106,6 +107,7 @@ export function openQuick(pre = {}) {
   document.addEventListener('keydown', key, true);
   q.addEventListener('input', draw); q.addEventListener('scroll', () => { hl.scrollLeft = q.scrollLeft; });
   f.addEventListener('change', e => {
+    if (e.target == q) return;   // already drawn as it was typed, and a redraw now would cost the button being pressed its click
     if (e.target.name == 'd') { date = e.target.value || null; dropDate = !date; const s = p.spans.find(x => x.type == 'date'); if (s) keep.push(q.value.slice(s.s, s.e)); }
     if (e.target.name == 't') { at = D.fromHM(e.target.value); const s = p.spans.find(x => x.type == 'time'); if (s) keep.push(q.value.slice(s.s, s.e)); }
     if (e.target.name == 'w') { tag = T[+e.target.value] && e.target.value !== '' ? T[+e.target.value] : null; const s = p.spans.find(x => x.type == 'tag'); if (s) { q.value = (q.value.slice(0, s.s) + q.value.slice(s.e)).replace(/\s+/g, ' ').trim(); } }

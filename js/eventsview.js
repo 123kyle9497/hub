@@ -5,7 +5,7 @@ import * as Dt from './dates.js';
 import { isDone } from './history.js';
 import { planChip } from './plansheet.js';
 import { ic } from './icons.js';
-import { $, esc, CATS, catDot, catColor, safeUrl, toast, settle } from './util.js';
+import { $, esc, CATS, catDot, catColor, safeUrl, toast, settle, afterPress } from './util.js';
 
 const base = '#workout/events';
 
@@ -116,7 +116,7 @@ ${links.length ? `<h2>Links</h2><div class="card">${links.map(l => `<div class="
       catch (err) { toast(err.message); b.disabled = false; }
     }
   });
-  el.addEventListener('change', ev => { const t = ev.target, k = t.dataset.tf; if (k) settle(t, () => { if (!Dt.isDate(t.value) || tag[k] == t.value) return; const on = document.activeElement == t; tag[k] = t.value; draw(); if (on) $(`[data-tf=${k}]`, el)?.focus({ preventScroll: true }); }); });
+  el.addEventListener('change', ev => { const t = ev.target, k = t.dataset.tf; if (k) settle(t, () => { if (!Dt.isDate(t.value) || tag[k] == t.value) return; const on = document.activeElement == t; tag[k] = t.value; afterPress(() => { draw(); if (on) $(`[data-tf=${k}]`, el)?.focus({ preventScroll: true }); }); }); });
   el.addEventListener('submit', async ev => {
     ev.preventDefault();
     const f = ev.target, key = f.dataset.add, inp = f.querySelector('input'), e = E.byId(id);

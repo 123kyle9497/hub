@@ -128,7 +128,7 @@ function once() {
   const out = [], s = S();
   for (const t of D.tasks()) out.push(fromMine(t));
   for (const t of Mo.all()) out.push(fromMoney(t));
-  for (const w of W.shown()) if (!Pg.isSkipped(w)) out.push(fromWorkout(w));
+  for (const w of W.all()) if (W.personOf(w) == 'me' && !Pg.isSkipped(w)) out.push(fromWorkout(w));   // your own, whoever Workout is showing
   for (const e of E.upcoming()) if (e.status != 'skipped' && e.status != 'done') for (const t of e.tasks || []) out.push(fromEvent(e, t));
   for (const l of s.st?.loads || []) for (const k of l.tasks) out.push(fromStudy(l, k));
   for (const t of s.st?.topics || []) for (const k of t.tasks) out.push(fromTopicTask(t, k));

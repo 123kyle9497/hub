@@ -5,7 +5,7 @@ import * as D from './plandata.js';
 import * as So from './sources.js';
 import * as state from './state.js';
 import * as U from './studyutil.js';
-import { $$, esc, sheet, toast } from './util.js';
+import { $$, esc, sheet, toast, afterPress } from './util.js';
 import { ic } from './icons.js';
 
 export const prefs = () => ({ from: 360, to: 1320, ...(D.P()?.prefs || {}) });
@@ -192,7 +192,7 @@ ${book ? `<label class="fl">Finish by <small>(optional)</small><input class="t" 
     const t = e.target;
     if (t.name == 'day') { const i = +t.value; if (t.checked) { const last = [...at.values()].at(-1), l = openTimes(nextDay(i), len, last ?? usual(it)); at.set(i, l[0] ?? last ?? usual(it)); } else at.delete(i); draw(); }
     if (/^at\d$/.test(t.name)) { const m = D.fromHM(t.value); if (m != null) at.set(+t.name.slice(2), m); sums(); }
-    if (t.name == 'wk') { wk = D.parseDur(/^\d+$/.test(t.value.trim()) ? t.value + 'h' : t.value) || 0; draw(); }
+    if (t.name == 'wk') { wk = D.parseDur(/^\d+$/.test(t.value.trim()) ? t.value + 'h' : t.value) || 0; afterPress(draw); }
     if (t.name == 'by' || t.name == 'pages') sums();
   });
   draw();
