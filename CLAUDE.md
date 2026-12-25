@@ -48,6 +48,8 @@ and its own features; every one of them gets its *time* in the Planner, which kn
     plan in each. Phone: tab bar at the bottom, the section's pages in its colored bar at the top.
   - `body.focus` hides all of that for writing and reading (`#worship/go`, a Bible or Confession chapter, a journal entry).
   - `quietRender()` redraws when another device changed something, but never while someone is typing or reading.
+  - A page opens at its top. Back (the button, a swipe, or a link with class `back`) returns to where you were on it; another date
+    on the same page stays put. `pageOf()` says what counts as the same page.
 - `js/state.js`: one synced JSON blob `state.S`, in Supabase table `hub_state` and localStorage `hub2`. Merged three
   ways between devices: arrays of objects with an `id` merge by id, plain objects by key, other arrays last one wins.
   `S.p` planner, `S.b` budget, `S.e` earmarks, `S.w` worship, `S.st` study, `S.j` journal, `S.wp` workout plans.
@@ -74,6 +76,7 @@ Routes: `#planner[/day/<date>[/<block>]]`, `/week/<date>`, `/month/<yyyy-mm>`, `
 - `todos.js`: the unstructured list and every section's to-dos on one page. `home.js`: Overview.
 
 A block holds things by reference (`refs: [key]`), so checking off a block checks off the workout, bill or chapter itself.
+A block on the grid shows whole lines only: `room()` gives its text a height, and css wraps what doesn't fit out of sight.
 An occurrence's id is the block's id, or `id@date` for a repeating one. Edits ask for this one / from here on / all.
 
 ### Budget

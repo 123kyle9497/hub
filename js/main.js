@@ -38,8 +38,8 @@ const curSub = (page, sub = '') => (page == 'planner' ? (GRID.includes(sub) ? V.
   : page == 'journal' ? (['history', 'prayers'].includes(sub) ? sub : '')
   : page == 'study' ? (sub == 'personal' ? 'personal' : ['weber', 'l'].includes(sub) ? 'weber' : ['week', 'w'].includes(sub) ? 'week' : '')
   : ['today', 'go'].includes(sub) ? '' : sub || '');
-const where = () => {
-  const [top, ...rest] = location.hash.slice(1).split('/').filter(Boolean);
+const where = (h = location.hash) => {
+  const [top, ...rest] = h.slice(1).split('/').filter(Boolean);
   return top == 'home' ? ['planner', ['overview']] : PAGES[top] ? [top, rest] : ['planner', rest];
 };
 
@@ -68,13 +68,28 @@ function render() {
 }
 const foot = () => `<span data-sync>${esc(state.getStatus())}</span>${ctx.user ? '<span class="fbtns"><button data-backups>Backups</button><button data-out>Sign out</button></span>' : ''}`;
 
-let lastHash = location.hash;
+// ---------- moving between pages ----------
+// A page opens at its top. Going back returns to where you were on it: with the Back button or a swipe by the place in the
+// browser's history (its state holds a key), with the app's own back links by the page. A new date on the same page stays put.
+const phone = matchMedia('(max-width:859px)'), scrolled = () => (phone.matches ? app.scrollTop : scrollY);
+const setY = y => (phone.matches ? app : window).scrollTo(0, y);
+const byEntry = new Map(), byPage = new Map(); let lastHash = location.hash, entry = null, came = '', viaBack = false, hand = 0;
+const pageOf = h => { const [p, [a = '', ...r]] = where(h); return [p, a == 'w' ? 'week' : a || (p == 'workout' ? 'today' : ''), ...r.filter(x => !/^\d{4}-\d\d(-\d\d)?$|^month$/.test(x))].join('/'); };
+const mark = () => { entry = history.state?.k; if (!entry) { entry = Date.now().toString(36) + Math.random().toString(36).slice(2, 6); history.replaceState({ ...history.state, k: entry }, ''); } };
+for (const n of ['wheel', 'pointerdown', 'touchstart', 'keydown']) addEventListener(n, () => { hand = performance.now(); }, { passive: true, capture: true });
+// (some pages load their text a moment later and are only then tall enough; a hand on the page ends the wait)
+function backTo(y) { const t = performance.now(); (function step() { if (hand > t) return; setY(y); if (Math.abs(scrolled() - y) > 2 && performance.now() - t < 900) requestAnimationFrame(step); })(); }
+addEventListener('click', e => {
+  const a = e.target.closest?.('#app a[href^="#"]');
+  viaBack = !!a && !a.closest('.band') && (a.matches('.back') || (!!came && pageOf(a.getAttribute('href')) == came));
+}, true);
+history.scrollRestoration = 'manual'; mark();
 addEventListener('hashchange', () => {
-  // only jump to the top when moving to a different screen
-  const same = location.hash.split('/').slice(0, 2).join('/') == lastHash.split('/').slice(0, 2).join('/') && !location.hash.includes('/edit') && !lastHash.includes('/edit');
-  lastHash = location.hash;
-  render();
-  if (!same) toTop();
+  const y = scrolled(), from = pageOf(lastHash), to = pageOf(location.hash), k = history.state?.k, link = viaBack; viaBack = false;
+  if (entry) byEntry.set(entry, y); if (from != to) { byPage.set(from, y); came = from; }
+  lastHash = location.hash; mark(); render();
+  const z = k && byEntry.has(k) ? byEntry.get(k) : from == to ? y : link ? byPage.get(to) || 0 : 0;
+  if (z) backTo(z); else toTop();
 });
 
 // The solid bar at the top of a section: its name, its pages, and a way to add something
@@ -107,7 +122,7 @@ ${SECTIONS.map(([k, name, subs]) => { const o = isOpen(k, page); return `<div cl
 }
 const recount = () => { const n = counts(); $$('[data-cnt]', nav).forEach(b => { const x = n[b.dataset.cnt]; b.textContent = x || ''; b.title = tip(x); }); };
 D.onChange(recount); W.onChange(recount);
-addEventListener('hubnav', () => { lastHash = location.hash; const [p, r] = where(); document.body.dataset.sub = r[0] || ''; drawNav(p, r[0]); });
+addEventListener('hubnav', () => { lastHash = location.hash; entry = history.state?.k; const [p, r] = where(); document.body.dataset.sub = r[0] || ''; drawNav(p, r[0]); });
 nav.addEventListener('click', e => {
   const b = e.target.closest('[data-nx]'); if (!b) return;
   const k = b.dataset.nx, ns = b.parentElement, on = ns.classList.contains('shut');
