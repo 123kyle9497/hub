@@ -193,6 +193,8 @@ section that it wears everywhere: its bar, its buttons and its blocks in the pla
   Inputs are 16px (Safari zooms in on anything smaller) and touch targets about 40px: small buttons and links get an invisible
   `::after` that reaches past their edges (one list, in the phone part of `app.css`; add new ones there), and a to-do's whole row is its button.
   With the keyboard open, `keyboard()` in `util.js` sets `--kb` and `--vt`, and forms fill what's left of the screen.
+  A finger resting on a bar or on the planner's grid selects nothing and opens no link preview, and two quick taps don't zoom
+  (the `pointer:coarse` rule near the end of `app.css`); two fingers still zoom.
 - **Legible**: text is at least 4.5:1 against what's behind it, on solid colors too. A button on a solid color is darker than it (`--veil`), never lighter.
 - **Safari**: selects, dates and search boxes are reset (`appearance:none`) and drawn by us. Needs Safari 16.2+.
 - **CSS order in `app.css`** (later wins): tokens, base, shell; controls, sheets, charts; planner; budget, workout; shared

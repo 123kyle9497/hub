@@ -1362,6 +1362,8 @@ body.dragging .pl.trayopen .tray{opacity:0}
 /* a day's strips are too thin to aim at: the press goes to the day */
 .cal .stp{pointer-events:none}
 }
+/* a press is a press: a finger resting on a bar or on the grid brings up no Copy and no link preview, and two quick taps don't zoom (two fingers do) */
+@media(pointer:coarse){:where(*){touch-action:manipulation}#nav,.band,.pl-top,.pl-fab,.wkh,.alld,.pl-scroll>.grid,.monthv{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}}
 @media(max-width:380px){.ls input{width:54px}.ls input[data-a=weight]{width:68px}.timer .trest{padding:0 16px}}
 
 /* ================= 9 motion ================= */
