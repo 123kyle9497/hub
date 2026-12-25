@@ -52,9 +52,15 @@ and its own features; every one of them gets its *time* in the Planner, which kn
   - A page opens at its top. Back (the button, a swipe, or a link with class `back`) returns to where you were on it; another date
     on the same page stays put. `pageOf()` says what counts as the same page.
 - `js/state.js`: one synced JSON blob `state.S`, in Supabase table `hub_state` and localStorage `hub2`. Merged three
-  ways between devices: arrays of objects with an `id` merge by id, plain objects by key, other arrays last one wins.
+  ways between devices: arrays of objects with an `id` merge by id, plain objects by key, lists of words or numbers by what was
+  added and taken out, other arrays last one wins.
   `S.p` planner, `S.b` budget, `S.e` earmarks, `S.w` worship, `S.st` study, `S.j` journal, `S.wp` workout plans.
   `hub_state_history` keeps server-side backups.
+  - **No device overwrites another.** A save says which copy it was made from (`updated_at`, kept as `hub2-at`) and only goes through if the
+    server still has that one; otherwise it takes in the newer one first (`take`, `merge`) and tries again. `S._v` (which save of each
+    window a copy builds on) shows when a save whose answer got lost did arrive. Versions before hub-v32 save without asking, so
+    this only holds once every device has the new one.
+  - Several windows on one device share `hub2`: `look()` takes in what another one kept (`_k` says who wrote what, never sent to the server).
 - **On a weak signal, or none** (a gym, a basement) the app must open at once, never ask for the password and lose nothing:
   - `sw.js`: network first, but if the page takes over half a second or a file over two, all of it comes from the device's copy
     (two versions never mix). `main.js` shows a newer version as soon as it's here, unless you've already touched something.

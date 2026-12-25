@@ -149,6 +149,9 @@ document.addEventListener('click', async e => {
   location.reload();
 });
 
+// signed out in another window: this one has nothing left to show either
+addEventListener('storage', e => { if (e.key === null) location.reload(); });
+
 // Re-draw after new data arrives, unless the person is in the middle of editing.
 // The planner redraws itself in place, so what's open and selected stays put.
 // part way down a chapter, with a note typed, or in the middle of a review
