@@ -47,6 +47,8 @@ export function classTime(c) {
   const a = f(c.time), b = f(c.until);
   return a && b ? `${a.slice(-2) == b.slice(-2) ? a.slice(0, -3) : a} – ${b}` : a;
 }
+// "Mon Wed, 9:30 – 10:45 AM · Room 204 · Dr. Ames": where the line wraps, a short part stays in one piece
+export const courseLine = c => [[daysText(c), classTime(c)].filter(Boolean).join(', '), c.meets, c.prof].filter(Boolean).map(s => (s.length < 28 ? s.replace(/ /g, '\u00a0') : s)).join(' · ');
 // the next day a course meets, today included until class starts
 export function nextClass(l, c, td, hm = '00:00') {
   for (let i = 0, d = td < l.start ? l.start : td; i < 21 && d <= l.end; i++, d = Dt.addDays(d, 1)) if (classesOn(l, d).includes(c) && (d > td || !c.time || c.time.padStart(5, '0') > hm)) return d;

@@ -78,7 +78,8 @@ Routes: `#planner[/day/<date>[/<block>]]`, `/week/<date>`, `/month/<yyyy-mm>`, `
 A block holds things by reference (`refs: [key]`), so checking off a block checks off the workout, bill or chapter itself.
 A block on the grid shows whole lines only: `room()` gives its text a height, and css wraps what doesn't fit out of sight.
 `lanes.js` decides how overlapping blocks share the width: a long block (work) keeps all of it and what falls inside lies on top,
-beside its name; anything else stands side by side. Where a block gets narrow its name wins over its time and its circle.
+beside its name; anything else stands side by side. Where a block gets narrow its name wins over its time and its circle
+(`whenIn()` picks the longest way to tell the time that still fits, and a block of 44px or more may use two lines).
 Adding up a day goes through `D.own`/`D.total`, so overlapping time never counts twice.
 An occurrence's id is the block's id, or `id@date` for a repeating one. Edits ask for this one / from here on / all.
 
@@ -88,7 +89,7 @@ optional `due` day of the month; `src` ties a line's monthly copies together), `
 Checking off a money to-do that has a budget line offers to record the amount. `S.b.lastCard` = the last account used.
 
 ### Workout
-`workout.js` (tabs + Me/Hers/Both bar) plus:
+`workout.js` (tabs + the Me/Hers/Both switch, which sits in the section's bar on a wide window) plus:
 - `today.js` (logging, timer, "Coming up"), `history.js`, `library.js`, `exercises.js`, `workouts.js` (table `workouts`,
   `person` = me|her), `progress.js` (`lastBox()` = the one-line "Last" strip), `events.js`/`eventsview.js`,
   `body.js` (weight/steps in `daily_log`), `timer.js`, `picker.js`.

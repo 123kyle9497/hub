@@ -5,7 +5,7 @@ import * as D from './plandata.js';
 import * as So from './sources.js';
 import * as state from './state.js';
 import * as U from './studyutil.js';
-import { $$, esc, sheet, toast, afterPress } from './util.js';
+import { $$, esc, sheet, toast, afterPress, cap } from './util.js';
 import { ic } from './icons.js';
 
 export const prefs = () => ({ from: 360, to: 1320, ...(D.P()?.prefs || {}) });
@@ -58,13 +58,13 @@ export function planChip(key, d) {
   const it = So.resolve(key, d); if (!it || (it.done && it.kind != 'going')) return '';
   const p = So.plan(it, d), a = `data-plan="${esc(key)}"${d ? ` data-pd="${d}"` : ''}`;
   if (it.kind == 'going') return `<button type="button" class="pchip${p.next ? ' on' : ''}" ${a} style="${paintItem(it)}">${ic('clock')}${p.next ? `Next ${D.relShort(p.next.d)} ${D.clock(p.next.at, true)}` : 'Plan time'}</button>`;
-  return `<button type="button" class="pchip${p.next ? ' on' : ''}" ${a} style="${paintItem(it)}" aria-label="${p.next ? 'Change the time for' : 'Plan'} ${esc(it.title)}">${ic('clock')}${p.next ? `${p.next.d == Dt.today() ? '' : D.relShort(p.next.d) + ' '}${D.clock(p.next.at, true)}` : 'Plan'}</button>`;
+  return `<button type="button" class="pchip${p.next ? ' on' : ''}" ${a} style="${paintItem(it)}" aria-label="${p.next ? 'Change the time for' : 'Plan'} ${esc(it.title)}">${ic('clock')}${p.next ? `${p.next.d == Dt.today() ? '' : cap(D.relShort(p.next.d)) + ' '}${D.clock(p.next.at, true)}` : 'Plan'}</button>`;
 }
 export function planStrip(sec) {
   const p = D.P(); if (!p) return `<div data-pstrip="${sec}"></div>`;
   const { next, left } = So.forSection(sec), n = left.length;
   return `<div class="pstrip" data-pstrip="${sec}" style="${paint(sec)}"><a class="psl" href="#planner">${ic('planner')}<span>In the planner</span></a>
-${next.length ? `<div class="psb">${next.slice(0, 4).map(o => `<a class="psc" href="#planner/day/${o.d}/${o.id}"><small>${D.relShort(o.d)} ${D.clock(o.at, true)}</small><b>${esc(blockTitle(o))}</b></a>`).join('')}</div>` : n ? '' : '<span class="psq">Nothing to plan in the next two weeks.</span>'}
+${next.length ? `<div class="psb">${next.slice(0, 4).map(o => `<a class="psc" href="#planner/day/${o.d}/${o.id}"><small>${cap(D.relShort(o.d))} ${D.clock(o.at, true)}</small><b>${esc(blockTitle(o))}</b></a>`).join('')}</div>` : n ? '' : '<span class="psq">Nothing to plan in the next two weeks.</span>'}
 ${n ? `<a class="psn" href="#planner/list/${sec}"><b>${n}</b> without a time</a>` : ''}</div>`;
 }
 D.onChange(() => {

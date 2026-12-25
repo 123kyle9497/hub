@@ -10,7 +10,7 @@ import * as So from './sources.js';
 import * as W from './workouts.js';
 import * as E from './events.js';
 import * as Wo from './worship.js';
-import { $, $$, esc, toast, sheet, afterPress, settle, settleNow, isWhen, inUse } from './util.js';
+import { $, $$, esc, toast, sheet, afterPress, settle, settleNow, isWhen, inUse, cap } from './util.js';
 import { ic } from './icons.js';
 import { paint, paintItem, paintBlock, blockTitle, secOfBlock, secName, prefs, nowMins, openTimes, usual, autoPlace, planSheet, checkBlock, checkItem, checkPart, moveWorkout, repFields, bindRep, readRep, dayLoad } from './plansheet.js';
 import { openQuick, create, tags } from './quick.js';
@@ -153,7 +153,7 @@ function item(it, d) {
   const sub = [it.sub && it.sub != it.title ? it.sub : '', it.amt ? So.amount(it) : ''].filter(Boolean).join(' · ');
   const aim = it.wk ? `<span class="tiaim"><i style="width:${Math.min(100, p.mins / it.wk * 100)}%"></i></span><small>${D.dur(p.mins)} of ${D.dur(it.wk)} this week</small>` : p.state == 'part' ? `<small>${D.dur(p.mins)} of ${D.dur(it.est)} planned</small>` : '';
   return `<div class="ti${it.late ? ' late' : ''}${it.big ? ' big' : ''}" data-key="${esc(it.key)}" data-kd="${d}" data-len="${len}" style="${paintItem(it)}">${it.kind == 'going' ? '<i class="tsq"></i>' : `<button class="tick" data-tick aria-label="Done: ${esc(it.title)}"></button>`}
-<button class="tib" data-item><b>${it.pri ? `<i class="pri p${it.pri}" title="Priority ${it.pri}">${ic('flag')}</i>` : ''}${esc(it.title)}</b>${w || sub ? `<span class="tim">${w ? `<em>${w}</em>` : ''}${sub ? `<span>${esc(sub)}</span>` : ''}</span>` : ''}${aim}</button>
+<button class="tib" data-item><b>${it.pri ? `<i class="pri p${it.pri}" title="Priority ${it.pri}">${ic('flag')}</i>` : ''}${esc(it.title)}</b>${w || sub ? `<span class="tim">${w ? `<em>${cap(w)}</em>` : ''}${sub ? `<span>${esc(sub)}</span>` : ''}</span>` : ''}${aim}</button>
 <button class="tau" data-auto title="Plan at the next open time" aria-label="Plan ${esc(it.title)} at the next open time">${D.dur(len)}</button></div>`;
 }
 function tray() {
@@ -176,8 +176,9 @@ const pos = (x, h) => `top:${x.at / 60 * h}px;height:${Math.max(MINH, x.len / 60
 const room = (x, h) => { const px = Math.min(Math.max(MINH, x.len / 60 * h), (x.clear ?? 1e4) / 60 * h) - 2; return `;--h:${px.toFixed(1)}px;--tl:${px < 46 ? 1 : 2}`; };
 // A block's time, as much of it as fits: 9:30 – 11 AM, 9:30 – 11, 9:30 AM, 9:30a. `used` is what else stands in that line, in px.
 const colW = () => { const m = $('.pl-main', root)?.clientWidth || innerWidth; return V.view == 'day' ? m - (wide() ? 68 : 58) : wide() ? (m - 58) / 7 : 112; };
+const pen = document.createElement('canvas').getContext('2d'), nameW = t => { pen.font = `650 ${wide() ? 13.5 : 14.5}px Figtree, system-ui, sans-serif`; return pen.measureText(t).width + 9; };
 const whenIn = (a, z, x, used = 0) => {
-  const wk = V.view == 'week', px = colW() * (x.half ? x.w / 2 : x.w) - (wk ? 15 : 19), max = (px - (used && px > 62 && !(wk && x.w < .62) ? (wk ? 20 : 28) : 0) - used) / 6.8, r = D.range(a, z);
+  const wk = V.view == 'week', px = colW() * (x.half ? x.w / 2 : x.w) - (wk ? 15 : 19), max = (px - (used && px > 72 && !(wk && x.w < .62) ? (wk ? 20 : 28) : 0) - used) / 6.8, r = D.range(a, z);
   return [r, r.replace(/ [AP]M/g, ''), D.clock(a).replace(':00', '')].find(t => t.length <= max) || D.clock(a, true);
 };
 function blockHtml(o, h, x) {
@@ -186,8 +187,9 @@ function blockHtml(o, h, x) {
   const list = size == 'l' ? [...(refs.length > 1 || o.b.title ? refs.map(r => [r.title, r.done]) : parts.length ? parts.map(p => [p.t, p.done]) : refs.length ? So.lines(refs[0]) : []), ...todo.map(t => [t.t, D.itemDone(o, t)])].slice(0, Math.max(0, Math.floor((fit - 40) / 18))) : [];
   const meta = x.clear && V.view == 'week' ? [] : [all.length ? `${all.filter(Boolean).length}/${all.length}` : '', o.b.place ? esc(o.b.place) : '', refs.length == 1 && refs[0].sub ? esc(refs[0].sub) : ''].filter(Boolean);
   const nl = size == 'l' && o.b.notes ? Math.floor((fit - 20 - 18 * ((V.view == 'week' ? 3 : 2) + !!meta.length + list.length)) / 18) : 0;
-  const brief = size == 'xs' || (size == 's' && (x.w < .62 || V.view == 'week')), dur = brief || (!wide() && (size == 's' || x.w < .62)) ? '' : D.dur(o.len);
-  return `<div class="blk ${size}${V.view == 'week' && x.w < .62 ? ' nar' : ''}${done ? ' done' : ''}${o.id == V.sel ? ' sel' : ''}${x.over ? ' over' : ''}${x.half ? ' half' : ''}"${x.clear ? ` data-clear="${Math.round(x.clear / 60 * h)}"` : ''} data-id="${esc(o.id)}" tabindex="0" role="button" aria-label="${esc(blockTitle(o))}, ${D.range(o.at, o.end)}${done ? ', done' : ''}" style="${pos(x, h)};${paintBlock(o.b)}${size == 'm' || size == 'l' ? room(x, h) : ''}"><button class="bck" data-check aria-label="${done ? 'Not done' : 'Done'}" tabindex="-1">${ic('check')}</button><div class="bbd"><b>${esc(blockTitle(o))}</b><span class="btm"><span>${brief ? D.clock(o.at, true) : whenIn(o.at, o.end, x, 1 + (V.view == 'week' ? 0 : (dur ? 6 + 7 * dur.length : 0) + (o.rep ? 18 : 0)))}</span>${dur && `<i>${dur}</i>`}${o.rep ? ic('repeat') : ''}</span>${size == 'l' || size == 'm' ? (meta.length ? `<span class="bme">${meta.join(' · ')}</span>` : '') : ''}${list.length ? `<ul>${list.map(([t, d]) => `<li class="${d ? 'on' : ''}">${esc(t)}</li>`).join('')}</ul>` : ''}${nl > 0 ? `<p style="-webkit-line-clamp:${nl}">${esc(o.b.notes)}</p>` : ''}</div><i class="rs" data-rs></i></div>`;
+  const two = size == 's' && px >= 44, brief = size == 'xs' || (size == 's' && !two && V.view == 'week'), side = 1 + (size == 's' && !two && !brief ? nameW(blockTitle(o)) : 0) + (o.rep && V.view != 'week' ? 18 : 0);
+  const long = D.dur(o.len), full = side + 6 + 7 * long.length, dur = brief || (!wide() && (size == 's' || x.w < .62)) || (V.view != 'week' && whenIn(o.at, o.end, x, full) != D.range(o.at, o.end)) ? '' : long;
+  return `<div class="blk ${size}${two ? ' two' : ''}${V.view == 'week' && x.w < .62 ? ' nar' : ''}${done ? ' done' : ''}${o.id == V.sel ? ' sel' : ''}${x.over ? ' over' : ''}${x.half ? ' half' : ''}"${x.clear ? ` data-clear="${Math.round(x.clear / 60 * h)}"` : ''} data-id="${esc(o.id)}" tabindex="0" role="button" aria-label="${esc(blockTitle(o))}, ${D.range(o.at, o.end)}${done ? ', done' : ''}" style="${pos(x, h)};${paintBlock(o.b)}${size == 'm' || size == 'l' ? room(x, h) : ''}"><button class="bck" data-check aria-label="${done ? 'Not done' : 'Done'}" tabindex="-1">${ic('check')}</button><div class="bbd"><b>${esc(blockTitle(o))}</b><span class="btm"><span>${brief ? D.clock(o.at, true) : whenIn(o.at, o.end, x, dur && V.view != 'week' ? full : side)}</span>${dur && `<i>${dur}</i>`}${o.rep ? ic('repeat') : ''}</span>${size == 'l' || size == 'm' ? (meta.length ? `<span class="bme">${meta.join(' · ')}</span>` : '') : ''}${list.length ? `<ul>${list.map(([t, d]) => `<li class="${d ? 'on' : ''}">${esc(t)}</li>`).join('')}</ul>` : ''}${nl > 0 ? `<p style="-webkit-line-clamp:${nl}">${esc(o.b.notes)}</p>` : ''}</div><i class="rs" data-rs></i></div>`;
 }
 const flagHtml = f => `<a class="flg${f.done ? ' done' : ''}${f.big ? ' big' : ''}" href="${f.href}" style="${paint(f.sec, f.area)}" title="${esc(f.title)}"><small>${esc(f.tag)}</small>${esc(f.title)}</a>`;
 function timeline(days) {

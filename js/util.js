@@ -102,4 +102,5 @@ export const COLORS = ['#0E8074', '#C4501B', '#2563C9', '#A16207', '#7C4DCE', '#
 // Colors saved under the two earlier looks (dark screen, then paper) keep their place in the list.
 const WAS = [['#5ccbb9', '#2f6b5e'], ['#ff9c86', '#b8573a'], ['#8fb3ff', '#45607c'], ['#f2b866', '#b07d22'], ['#c39bff', '#7d5a86', '#7a5a80'], ['#93d98f', '#5e7f4f'], ['#ff8fc4', '#a84865'], ['#e6d77a', '#8a6a3f']];
 const INKS = Object.fromEntries(WAS.flatMap((l, i) => l.map(c => [c, COLORS[i]])));
+export const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 export const ink = c => INKS[String(c || '').toLowerCase()] || c || 'var(--acc)';

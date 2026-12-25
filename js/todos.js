@@ -5,7 +5,7 @@ import * as D from './plandata.js';
 import * as So from './sources.js';
 import * as W from './workouts.js';
 import { cache } from './db.js';
-import { $, esc, sheet, toast } from './util.js';
+import { $, esc, sheet, toast, cap } from './util.js';
 import { ic } from './icons.js';
 import { paint, paintItem, planChip, repFields, bindRep, readRep, lenField, readLen, checkItem } from './plansheet.js';
 import { create, say, tags } from './quick.js';
@@ -58,7 +58,7 @@ export function areasSheet(after = () => {}) {
 export function itemRow(it) {
   const td = Dt.today();
   const mine = it.key.startsWith('my:'), t = mine ? D.taskById(it.key.slice(3)) : null, late = !it.done && it.when && it.when < td, st = (t?.sub || []), on = st.filter(s => s.done).length;
-  const bits = [it.when ? `<em class="${late ? 'late' : ''}">${late ? 'Was ' : ''}${it.due ? 'due ' : ''}${D.relShort(it.when)}</em>` : '', it.deadline && it.deadline != it.when ? `<em>due ${D.relShort(it.deadline)}</em>` : '', it.sub ? `<span>${esc(it.sub)}</span>` : '', it.amt ? `<span>${So.amount(it)}</span>` : '', it.rep ? `<span>${D.repText(it.rep, it.when)}</span>` : '', st.length ? `<span>${on} of ${st.length} steps</span>` : '', it.wk ? `<span>${D.dur(So.weekMins(it, td))} of ${D.dur(it.wk)} planned this week</span>` : ''].filter(Boolean).join('');
+  const bits = [it.when ? `<em class="${late ? 'late' : ''}">${cap(`${late ? 'was ' : ''}${it.due ? 'due ' : ''}${D.relShort(it.when)}`)}</em>` : '', it.deadline && it.deadline != it.when ? `<em>Due ${D.relShort(it.deadline)}</em>` : '', it.sub ? `<span>${esc(it.sub)}</span>` : '', it.amt ? `<span>${So.amount(it)}</span>` : '', it.rep ? `<span>${D.repText(it.rep, it.when)}</span>` : '', st.length ? `<span>${on} of ${st.length} steps</span>` : '', it.wk ? `<span>${D.dur(So.weekMins(it, td))} of ${D.dur(it.wk)} planned this week</span>` : ''].filter(Boolean).join('');
   const body = `<b>${it.pri ? `<i class="pri p${it.pri}">${ic('flag')}</i>` : ''}${esc(it.title)}</b>${bits ? `<span class="meta">${bits}</span>` : ''}${t?.notes ? `<small>${esc(t.notes)}</small>` : ''}`;
   return `<div class="todo${it.done ? ' done' : ''}" style="${paintItem(it)}"${mine && !it.done ? ` draggable="true" data-id="${t.id}"` : ''}>${it.kind == 'going' ? '<i class="tsq"></i>' : `<button class="tick" data-tick="${esc(it.key)}" aria-pressed="${it.done}" aria-label="${it.done ? 'Not done' : 'Done'}: ${esc(it.title)}"></button>`}${mine ? `<button class="todob" data-edit="${t.id}">${body}</button>` : `<a class="todob" href="${it.href}">${body}</a>`}${it.done ? '' : planChip(it.key)}</div>`;
 }

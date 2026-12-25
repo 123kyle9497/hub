@@ -18,7 +18,7 @@ import { openQuick } from './quick.js';
 import { summary } from './budget.js';
 import { earBal } from './earmarks.js';
 import { isDone } from './progress.js';
-import { $, esc, money, catDot } from './util.js';
+import { $, esc, money, catDot, cap } from './util.js';
 import { ic } from './icons.js';
 
 const hello = () => { const h = new Date().getHours(); return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'; };
@@ -118,7 +118,7 @@ function studyC(items) {
   const ex = (st?.loads || []).flatMap(l => l.tasks.filter(k => !k.done && ['exam', 'quiz'].includes(k.kind) && k.date >= td)).sort((a, b) => a.date.localeCompare(b.date))[0];
   const going = So.going(td).filter(x => x.wk), aim = going.reduce((n, x) => n + x.wk, 0), did = going.reduce((n, x) => n + So.weekSplit(x, td).all, 0), one = books[0];
   return card('study', '#study', rows(items, 'study', 5) || '<p class="ovr">Nothing due in the next week.</p>',
-  `${aim ? fig('#study', 'This week', D.dur(did), `<small>of ${D.dur(aim)}</small>`) : fig('#study', 'Reading', books.length)}${ex ? fig('#study', 'Next exam', D.relShort(ex.date).replace(/^./, c => c.toUpperCase()), `<small>${esc(ex.title)}</small>`) : fig('#study/week', 'Next exam', 'None')}${one ? fig(`#study/b/${one.t.id}/${one.b.id}`, 'Reading', one.b.pages ? `${Math.round((one.b.page || 0) / one.b.pages * 100)}%` : 'Now', `<small>${esc(one.b.title)}</small>`) : ''}`);
+  `${aim ? fig('#study', 'This week', D.dur(did), `<small>of ${D.dur(aim)}</small>`) : fig('#study', 'Reading', books.length)}${ex ? fig('#study', 'Next exam', cap(D.relShort(ex.date)), `<small>${esc(ex.title)}</small>`) : fig('#study/week', 'Next exam', 'None')}${one ? fig(`#study/b/${one.t.id}/${one.b.id}`, 'Reading', one.b.pages ? `${Math.round((one.b.page || 0) / one.b.pages * 100)}%` : 'Now', `<small>${esc(one.b.title)}</small>`) : ''}`);
 }
 
 function journalC(td, items) {

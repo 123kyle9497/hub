@@ -51,7 +51,7 @@ function hero(l) {
 
 function courseCard(l, c) {
   const td = Dt.today(), g = U.courseGrade(c, l.tasks), open = l.tasks.filter(k => k.course == c.id && !k.done).sort((a, b) => a.date.localeCompare(b.date)), nx = U.nextClass(l, c, td, hm());
-  return `<article class="crs" style="--c:${ink(c.color)};--k:${ink(c.color)}"><a class="crh" href="${lbase(l)}/c/${c.id}"><b>${esc(c.name)}</b>${g ? `<em>${g.letter}<small>${Math.round(g.p)}%</small></em>` : ''}<span>${[[U.daysText(c), U.classTime(c)].filter(Boolean).join(', '), c.meets, c.prof].filter(Boolean).map(esc).join(' · ') || 'Add its days, time and professor'}</span></a>
+  return `<article class="crs" style="--c:${ink(c.color)};--k:${ink(c.color)}"><a class="crh" href="${lbase(l)}/c/${c.id}"><b>${esc(c.name)}</b>${g ? `<em>${g.letter}<small>${Math.round(g.p)}%</small></em>` : ''}<span>${esc(U.courseLine(c)) || 'Add its days, time and professor'}</span></a>
 <div class="crb">${nx ? `<p class="crn">Next class <b>${rel(nx)}${c.time ? ` at ${U.classTime({ time: c.time })}` : ''}</b></p>` : ''}<div class="crt">${open.slice(0, 3).map(k => taskRow(k, { key: `st:${l.id}:${k.id}`, course: c, when: dueText(k) })).join('') || '<p class="mut">Nothing due.</p>'}${open.length > 3 ? `<a class="morel" href="${lbase(l)}/c/${c.id}">${open.length - 3} more</a>` : ''}</div>${aimRow(`co:${l.id}:${c.id}`)}</div></article>`;
 }
 export const dueText = k => { const td = Dt.today(); return k.date ? `<span class="${k.date < td && !k.done ? 'late' : ''}">${k.date < td && !k.done ? 'Was due' : 'Due'} ${rel(k.date)}</span>` : ''; };

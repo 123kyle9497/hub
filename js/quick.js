@@ -6,7 +6,7 @@ import * as Dt from './dates.js';
 import * as D from './plandata.js';
 import * as So from './sources.js';
 import * as Mo from './money.js';
-import { $, $$, esc, toast, money } from './util.js';
+import { $, $$, esc, toast, money, cap } from './util.js';
 import { ic } from './icons.js';
 import { parse } from './quickparse.js';
 import { paint, paintItem, autoPlace } from './plansheet.js';
@@ -21,7 +21,6 @@ export function tags() {
   return out;
 }
 const same = (a, b) => a && b && a.tag == b.tag && a.sec == b.sec;
-const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
 // Make what a parsed line describes. Returns { block?, task?, msg }
 export function create(p, over = {}) {

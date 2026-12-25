@@ -19,7 +19,7 @@ export default function workout(el, [sub = 'today', ...rest]) {
   if (!TABS.some(t => t[0] == sub)) sub = 'today';
   cache.set('wsub', sub);
   const editing = sub == 'plan' && ['w', 'new'].includes(rest[0]);
-  el.innerHTML = `${PEOPLE_TABS.includes(sub) && !editing ? `<div class="whobar"><span>Showing</span><div class="seg wseg">${WHO.map(([k, l]) => `<button data-who="${k}" class="${W.who() == k ? 'on' : ''}">${l}</button>`).join('')}</div></div>` : ''}<div class="sec"></div>`;
+  el.innerHTML = `${PEOPLE_TABS.includes(sub) && !editing ? `<div class="whobar"><span>Showing</span><div class="seg wseg" role="group" aria-label="Whose workouts">${WHO.map(([k, l]) => `<button data-who="${k}" class="${W.who() == k ? 'on' : ''}">${l}</button>`).join('')}</div></div>` : ''}<div class="sec"></div>`;
   el.querySelectorAll('[data-who]').forEach(b => b.onclick = () => { W.setWho(b.dataset.who); workout(el, [sub, ...rest]); });
   const sec = el.querySelector('.sec');
   if (sub == 'library') library(sec, rest);
