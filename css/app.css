@@ -647,7 +647,7 @@ body.grid #app{height:100vh;height:100dvh}
 /* no room for everything: the name matters most, then the time, then the circle (a block can be checked off once it's open) */
 /* a short block has one line, or two from 44px: a name that needs all of it pushes the time out of sight */
 .blk:is(.s,.xs) .bbd{flex-wrap:wrap;height:18px;align-items:center}.blk.xs .bbd{height:15px}.blk:is(.s,.xs) .bbd b{max-width:100%}.pl[data-view=week] .blk.xs.nar .bbd b{font-size:11.5px}
-.blk.two .bbd{height:auto;max-height:36px;gap:0 8px;align-content:flex-start}.blk.two .bbd b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.pl[data-view=week] .blk.two .bbd{max-height:33px}
+.blk.two .bbd{height:auto;max-height:35px;gap:0 8px;align-content:flex-start}.blk.two .bbd b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.pl[data-view=week] .blk.two .bbd{max-height:33px}
 @container blk (max-width:72px){.blk>.bck{display:none}}
 /* what's left for a long block's name beside the blocks on top of it (lanes.js) */
 .pl[data-view] .blk.half{padding-right:calc(var(--bw)*.5 + 3px)}.pl[data-view] .blk.tuck{padding-right:calc(var(--bw)*.68 + 3px)}.blk.tuck .bbd>:not(b){display:none}
@@ -1329,7 +1329,7 @@ body.focus #nav,body.focus .band,body.focus #foot{display:none}body.focus .page{
 .alld{grid-template-columns:50px minmax(0,1fr);padding-right:8px}.alld>div{max-height:70px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.alld>div .flg{flex:0 0 auto;max-width:230px}
 .hours{width:50px}.hours span{right:7px}.cols7{left:50px}.grid.one .col{margin-right:8px}
 .pl-scroll>.grid{margin-bottom:84px}.zoomc{display:none}
-.blk{font-size:13px}.pl[data-view=week] .fixd{padding-inline:5px}.bck{width:22px;height:22px}.bck .ic{width:14px;height:14px}.blk.xs .bck{width:13px;height:13px}.blk.s .bck{width:19px;height:19px}.bbd b{font-size:14.5px}.blk.two .bbd{max-height:38px}.rs{height:14px}
+.blk{font-size:13px}.pl[data-view=week] .fixd{padding-inline:5px}.bck{width:22px;height:22px}.bck .ic{width:14px;height:14px}.blk.xs .bck{width:13px;height:13px}.blk.s .bck{width:19px;height:19px}.bbd b{font-size:14.5px}.blk.two .bbd{max-height:37px}.rs{height:14px}
 .pl[data-view=week] .pl-scroll>.grid{width:calc(50px + 7*112px)}.pl[data-view=week] .hours{position:sticky;left:0;height:100%;background:var(--sheet);border-right:1px solid var(--rule)}.pl[data-view=week] .cols7{left:50px;right:auto;width:calc(7*112px)}
 .wkh{grid-template-columns:50px repeat(7,112px);overflow:hidden}.wkh .gut{position:sticky;left:0;z-index:2;background:var(--sheet)}.wkd b{font-size:18px}
 .pl[data-view=month] .pl-main{overflow-y:auto;-webkit-overflow-scrolling:touch}
