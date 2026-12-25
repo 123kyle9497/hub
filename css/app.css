@@ -519,18 +519,21 @@ body.grid #app{overflow:hidden}
 .bme{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.9}
 .blk ul{margin:4px 0 0;padding:0;list-style:none}.blk li{position:relative;padding-left:14px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.blk li::before{content:"";position:absolute;left:1px;top:6px;width:6px;height:6px;border-radius:50%;border:1.5px solid currentColor}.blk li.on{opacity:.75;text-decoration:line-through}.blk li.on::before{background:currentColor}
 .blk p{margin:6px 0 0;white-space:pre-wrap;opacity:.9}
-.blk.s{padding:4px 8px}.blk.s .bbd{display:flex;gap:8px;align-items:center}.blk.s .bbd b{white-space:nowrap;flex:0 1 auto}.blk.s .btm{flex:0 1 auto;overflow:hidden}.blk.s .bck{align-self:center}
-.blk.xs{z-index:1;box-shadow:0 0 0 1px var(--sheet);padding:0 7px;align-items:center;border-radius:6px}.blk.xs .bbd{display:flex;gap:7px;align-items:center;height:100%}.blk.xs .bbd b{font-size:12.5px;line-height:1.15;white-space:nowrap;flex:0 1 auto}.blk.xs .btm{font-size:11.5px;overflow:hidden}.blk.xs .bck{width:13px;height:13px;border-width:1.5px}.blk.xs .bck .ic{width:9px;height:9px}
-.blk.m .bbd b,.blk.l .bbd b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.pl[data-view=week] .blk{padding:4px 6px;gap:5px}.pl[data-view=week] .blk.xs{padding-block:0}.pl[data-view=week] .blk.s .btm{display:none}.pl[data-view=week] .blk.xs .btm{display:none}.pl[data-view=week] .bbd b{font-size:12.5px}.pl[data-view=week] .bck{width:15px;height:15px}.pl[data-view=week] .btm i{display:none}
+.blk.s{padding:4px 8px}.blk.s .bbd{display:flex;gap:8px;align-items:baseline}.blk.s .bbd b{white-space:nowrap;flex:0 1 auto}.blk.s .btm{flex:0 0 auto}.blk.s .bck{align-self:center}
+.blk.xs{z-index:1;box-shadow:0 0 0 1px var(--sheet);padding:0 7px;align-items:center;border-radius:6px}.blk.xs .bbd{display:flex;gap:7px;align-items:center;height:100%}.blk.xs .bbd b{font-size:12.5px;line-height:1.15;white-space:nowrap;flex:0 1 auto}.blk.xs .btm{font-size:11.5px;flex:0 0 auto}.blk.xs .bck{width:13px;height:13px;border-width:1.5px}.blk.xs .bck .ic{width:9px;height:9px}
+.blk.m .bbd b,.blk.l .bbd b,.fixd b,.bbd p{display:-webkit-box;-webkit-line-clamp:var(--tl,1);-webkit-box-orient:vertical}
+/* whole lines only: what doesn't fit under the lines before it wraps into a second column, out of sight */
+.blk.m .bbd,.blk.l .bbd,.fixd{display:flex;flex-flow:column wrap;align-content:flex-start}.blk.m .bbd,.blk.l .bbd{max-height:calc(var(--h) - 12px)}.pl[data-view=week] :is(.blk.m,.blk.l) .bbd{max-height:calc(var(--h) - 8px)}
+.blk.m .bbd>*,.blk.l .bbd>*,.fixd>*,.bbd li{flex:0 0 auto;width:100%}.bbd ul{display:contents}.bbd li:first-child{margin-top:4px}.blk .bbd p{white-space:pre-line;overflow:hidden}
+.pl[data-view=week] .blk{padding:4px 6px;gap:5px}.pl[data-view=week] .blk.xs{padding-block:0}.pl[data-view=week] .blk.s .btm{display:none}.pl[data-view=week] .blk.xs .btm{display:none}.pl[data-view=week] .bbd b{font-size:12.5px}.pl[data-view=week] .bck{width:15px;height:15px}.pl[data-view=week] :is(.btm i,.btm .ic,.nar>.bck){display:none}.pl[data-view=week] .blk.nar{padding-inline:4px}
 .blk.done{background:color-mix(in srgb,var(--k) 17%,#fff);color:var(--ink2)}.blk.done b{font-weight:550;text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--ink2) 45%,transparent)}
 .blk.done .bck{background:var(--good)!important;border-color:var(--good);opacity:1;color:#fff}.blk.done .bck .ic{opacity:1}
 .rs{position:absolute;left:0;right:0;bottom:0;height:8px;cursor:ns-resize;touch-action:none}
 .blk:hover .rs::after,.blk.sel .rs::after{content:"";position:absolute;left:50%;bottom:2px;width:22px;height:3px;margin-left:-11px;border-radius:2px;background:currentColor;opacity:.65}
 .blk.draft{background:color-mix(in srgb,var(--ink) 8%,#fff);color:var(--ink);border:2px dashed var(--ink);z-index:4;pointer-events:none}
 .blk.ghost{opacity:.9;box-shadow:var(--sh2);z-index:6;pointer-events:none}.blk.lift{opacity:.32}.blk.join{box-shadow:0 0 0 2px #fff,0 0 0 5px var(--good);z-index:5}
-.fixd{position:absolute;display:block;padding:5px 8px;border-radius:9px;border:1.5px solid color-mix(in srgb,var(--dot) 60%,#fff);background:color-mix(in srgb,var(--dot) 9%,#fff);color:var(--ink);font-size:12.5px;line-height:1.3;text-decoration:none;overflow:hidden}
-.fixd b{display:block;font-weight:650;color:color-mix(in srgb,var(--dot) 80%,#000);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fixd span,.fixd small{display:block;font-size:12.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fixd{position:absolute;column-gap:20px;padding:4px 7px;border-radius:9px;border:1.5px solid color-mix(in srgb,var(--dot) 60%,#fff);background:color-mix(in srgb,var(--dot) 9%,#fff);color:var(--ink);font-size:12.5px;line-height:1.3;text-decoration:none;overflow:hidden}
+.fixd b{font-weight:650;color:color-mix(in srgb,var(--dot) 80%,#000);overflow:hidden;overflow-wrap:anywhere}.fixd span,.fixd small{display:block;font-size:12.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nowl{position:absolute;left:0;right:0;height:2px;margin-top:-1px;background:var(--now);z-index:3;pointer-events:none}.nowl::before{content:"";position:absolute;left:-5px;top:-4px;width:10px;height:10px;border-radius:50%;background:var(--now)}
 .grid.one .nowl::after{content:attr(data-t);position:absolute;right:calc(100% + 6px);top:-8px;padding:2px 5px;border-radius:5px;background:var(--now);color:#fff;font:650 11.5px/1.2 var(--text);white-space:nowrap}
 .zoomc{position:absolute;right:14px;bottom:14px;z-index:5;display:flex;border:1px solid var(--rule2);border-radius:10px;background:var(--sheet);box-shadow:var(--sh1);overflow:hidden}
@@ -634,7 +637,7 @@ body.grid #app{height:100vh;height:100dvh}
 @media(min-width:1680px){.pl[data-view=week] .pl-body{grid-template-columns:284px minmax(0,1fr) 312px}.pl[data-view=week] .insp,.pl.open[data-view=week] .insp{display:block;position:static;width:auto;border-left:1px solid var(--rule);border-radius:0;box-shadow:none}}
 /* text stays in view while a long block scrolls past */
 .blk{overflow:clip}.blk>.bbd,.blk>.bck{position:sticky;top:6px;align-self:flex-start}.blk.xs>.bbd,.blk.xs>.bck,.blk.s>.bck{position:static;align-self:center}.blk.s>.bbd{align-self:center;position:static}
-.btm{overflow:hidden;text-overflow:ellipsis}
+.btm{overflow:hidden}.btm>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .flg.want{border:0;background:none;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--k) 70%,#fff);cursor:grab;text-align:left;-webkit-touch-callout:none}.flg.want:hover{background:color-mix(in srgb,var(--k) 12%,#fff)}.flg.want::before{display:none}.flg.want b{overflow:hidden;text-overflow:ellipsis;font-weight:600}
 .wkd .wkm{display:block;width:auto;padding:1px 6px;font:600 12px/1.4 var(--text);color:var(--mut)}
 .wkf .flg.want{display:block;width:100%}
@@ -1305,7 +1308,7 @@ body.focus #nav,body.focus .band,body.focus #foot{display:none}body.focus .page{
 .alld{grid-template-columns:50px minmax(0,1fr);padding-right:8px}.alld>div{max-height:70px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.alld>div .flg{flex:0 0 auto;max-width:230px}
 .hours{width:50px}.hours span{right:7px}.cols7{left:50px}.grid.one .col{margin-right:8px}
 .pl-scroll>.grid{margin-bottom:84px}.zoomc{display:none}
-.blk{font-size:13px}.bck{width:22px;height:22px}.bck .ic{width:14px;height:14px}.blk.xs .bck{width:13px;height:13px}.blk.s .bck{width:19px;height:19px}.bbd b{font-size:14.5px}.rs{height:14px}
+.blk{font-size:13px}.pl[data-view=week] .fixd{padding-inline:5px}.bck{width:22px;height:22px}.bck .ic{width:14px;height:14px}.blk.xs .bck{width:13px;height:13px}.blk.s .bck{width:19px;height:19px}.bbd b{font-size:14.5px}.rs{height:14px}
 .pl[data-view=week] .pl-scroll>.grid{width:calc(50px + 7*112px)}.pl[data-view=week] .hours{position:sticky;left:0;height:100%;background:var(--sheet);border-right:1px solid var(--rule)}.pl[data-view=week] .cols7{left:50px;right:auto;width:calc(7*112px)}
 .wkh{grid-template-columns:50px repeat(7,112px);overflow:hidden}.wkh .gut{position:sticky;left:0;z-index:2;background:var(--sheet)}.wkd b{font-size:18px}
 .pl[data-view=month] .pl-main{overflow-y:auto;-webkit-overflow-scrolling:touch}
