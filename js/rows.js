@@ -24,17 +24,22 @@ export const refused = e => /^(22|23|42(?!501)|PGRST[12])/.test(e?.code || ''); 
 export function rows({ table, key, clean, mix = merge, only }) {
   let list = cache.get(key, []), fresh = false, wrong = null;   // fresh: `there` has something the device doesn't. wrong: why they couldn't be read
   // there: every row as the server last had it, as text. outbox and gone: what was changed and deleted here, and hasn't been sent.
-  // from: for each in the outbox the row it was changed from, and the saves that got no answer: { was, tries: [[when, what it was like here]] }
+  // from: for each in the outbox the row it was changed from, and the saves that got no answer: { was, tries: [[[when], what it was like here]] }
   const there = new Map(), outbox = new Set(), gone = new Set(), from = new Map(), out = key + '-out', subs = new Set();
   const byId = id => list.find(x => x.id == id), left = () => outbox.size + gone.size;
   const know = l => l.forEach(r => { const t = JSON.stringify(r); if (there.get(r.id) !== t) { there.set(r.id, t); fresh = true; } }), forget = id => { if (there.delete(id)) fresh = true; };
+  const alike = (a, b) => same({ ...a, updated_at: 0 }, { ...b, updated_at: 0 });
+  // `key`-del: { id: when it was deleted on this device, or minus when it was brought back }. Another window can still have something to send
+  // about a row: whatever was done last on this device counts
+  const marks = () => cache.get(key + '-del', {}), mark = (id, t) => { const { [id]: _, ...l } = marks(); cache.set(key + '-del', Object.fromEntries([...Object.entries(l).slice(-99), [id, t]])); };
+  const dead = (id, w) => marks()[id] > when(w), back = id => marks()[id] < 0;
   const done = id => { outbox.delete(id); from.delete(id); gone.delete(id); if (!left()) waiting(table, false); };
 
   // what was changed here ({ w, was, tries }) on top of another copy of the row
   const onto = ({ w, was, tries = [] }, now) => {
     if (!now) return { w, was: now, tries };   // deleted there: what was done here brings it back
-    const own = tries.find(x => Date.parse(x[0]) == when(now)), base = own ? own[1] : was, older = tries.map(x => x[1]);   // own: a save of ours did arrive
-    return { w: mix(base, w, now, older), was: now, tries: tries.map(([t, x]) => [t, mix(base, x, now, older)]) };
+    const own = tries.find(([l]) => l.includes(when(now))), base = own ? own[1] : was, older = tries.map(x => x[1]);   // own: a save of ours did arrive
+    return { w: mix(base, w, now, older), was: now, tries: tries.map(([l, x]) => [l, mix(base, x, now, older)]) };
   };
 
   // ---------- on the device ----------
@@ -42,8 +47,8 @@ export function rows({ table, key, clean, mix = merge, only }) {
   const unsynced = () => left() + others().reduce((n, [, o]) => n + Object.keys(o).length, 0);
   let due = false, soon = null;
   const write = taken => {   // taken: another window whose part is ours now
-    due = false; clearTimeout(soon); soon = null; const box = cache.get(out, {}), mine = {}, alike = (a, b) => same({ ...a, updated_at: 0 }, { ...b, updated_at: 0 });
-    for (const id of outbox) { const w = byId(id), { was, tries = [] } = from.get(id) || {}; if (w) mine[id] = { w, was, tries: tries.map(([t, x]) => [t, alike(x, w) ? 0 : x]) }; }   // 0: the same as w
+    due = false; clearTimeout(soon); soon = null; const box = cache.get(out, {}), mine = {};
+    for (const id of outbox) { const w = byId(id), { was, tries = [] } = from.get(id) || {}; if (w) mine[id] = { w, was, tries: tries.map(([l, x]) => [l, alike(x, w) ? 0 : x]) }; }   // 0: the same as w
     for (const id of gone) mine[id] = { w: null };
     delete box[me]; delete box[taken]; if (left()) box[me] = mine;
     if (!cache.set(out, box)) return false;
@@ -54,12 +59,12 @@ export function rows({ table, key, clean, mix = merge, only }) {
   const keepSoon = () => { soon ||= setTimeout(() => write(), 300); };   // what the server has can wait for the next ones
   const emit = () => { keep(); subs.forEach(f => f()); };
   const show = (id, w) => { const cur = byId(id); if (!w) list = list.filter(x => x != cur); else if (cur) Object.assign(cur, w); else list.push(w); };
-  // What another window has (x), together with what's here. Where both changed the same thing, what's here stays.
+  // What another window has (x), together with what's here: both on top of the newest copy from the server that either knows. Where both
+  // changed the same thing, what's here stays.
   const lay = (id, { w, was, tries = [] }) => {
-    const x = { w, was, tries: tries.map(([t, y]) => [t, y || structuredClone(w)]) }, t = parse(there.get(id));
-    if (!outbox.has(id)) return t ? onto(x, t) : x;
-    const ours = { tries: [], ...from.get(id), w: structuredClone(byId(id)) }; if (!ours.was) return { w: ours.w, was, tries: [...x.tries, ...ours.tries] };
-    const y = onto(x, ours.was); return { w: mix(ours.was, ours.w, y.w, []), was: ours.was, tries: [...y.tries, ...ours.tries] };
+    const x = { w, was, tries: tries.map(([l, y]) => [l, y || structuredClone(w)]) }, ours = outbox.has(id) && { tries: [], ...from.get(id), w: structuredClone(byId(id)) }, known = ours ? ours.was : parse(there.get(id));
+    const to = (when(known) > when(was) ? known : was) || null, on = y => (!to || when(y.was) == when(to) ? y : onto(y, to)), a = on(x); if (!ours) return a;
+    const b = on(ours); return { w: mix(to, b.w, a.w, []), was: to, tries: [...a.tries, ...b.tries] };
   };
   async function tidy(first) {
     for (const [win] of others()) {
@@ -70,6 +75,7 @@ export function rows({ table, key, clean, mix = merge, only }) {
   }
   function take(win, o) {
     for (const [id, x] of Object.entries(o)) try {
+      if (x.w ? dead(id, x.w) : back(id)) continue;
       if (x.w) { const { w, ...f } = lay(id, x); show(id, w); outbox.add(id); gone.delete(id); from.set(id, f); }
       else if (x.w === null && !outbox.has(id)) { show(id, null); gone.add(id); }
       touch(id);
@@ -106,7 +112,7 @@ export function rows({ table, key, clean, mix = merge, only }) {
   let timer = null, running = null;
   const again = ms => { clearTimeout(timer); timer = setTimeout(flush, ms); };
   function put(x) {
-    const row = clean(x), cur = byId(row.id);
+    const row = clean(x), cur = byId(row.id); if (marks()[row.id] > 0) mark(row.id, -Date.now());
     if (!outbox.has(row.id)) from.set(row.id, { was: parse(there.get(row.id)) });
     if (cur) Object.assign(cur, row); else list.push(row);
     touch(row.id); outbox.add(row.id); gone.delete(row.id); emit(); again(50); return cur || row;
@@ -114,11 +120,12 @@ export function rows({ table, key, clean, mix = merge, only }) {
   function remove(id) {
     const f = from.get(id), never = outbox.has(id) && f?.was === null && !f.tries?.length;   // made here and never sent
     list = list.filter(x => x.id != id); done(id); if (!never) gone.add(id);
-    touch(id); emit(); again(50);
+    mark(id, Date.now()); touch(id); emit(); again(50);
   }
   async function send(id) {
     const t = () => ctx.sb.from(table);
     if (gone.has(id)) {
+      if (back(id)) return done(id);   // in another window; it comes with the next refresh
       const { error } = await t().delete().eq('id', id); if (error) throw error;
       forget(id); if (gone.has(id)) done(id); else if (outbox.has(id)) from.set(id, {});   // else: brought back meanwhile
       touch(id); return keep();
@@ -128,8 +135,10 @@ export function rows({ table, key, clean, mix = merge, only }) {
     let row = mine, was = f.was, now;
     for (let n = 0; !now; n++) {
       if (gone.has(id)) return;   // deleted here meanwhile
+      if (dead(id, byId(id))) { show(id, null); done(id); forget(id); return emit(); }   // or in another window
       if (n > 9) throw new Error('it keeps changing on another device');
-      const tries = f.tries || []; f.tries = [...tries.slice(-3), [row.updated_at, mine]]; from.set(id, f); keep();
+      const tries = f.tries || [], last = tries.at(-1), again = last && alike(last[1], mine);   // the same once more: only when
+      f.tries = again ? [...tries.slice(0, -1), [[...last[0].slice(-199), when(row)], mine]] : [...tries.slice(-5), [[when(row)], mine]]; from.set(id, f); keep();
       const q = was ? t().update(row).eq('id', id) : t().insert(row), { data, error } = await (was && n < 5 ? q.eq('updated_at', was.updated_at) : q).select();
       if (error && (was || error.code != '23505')) throw error;   // that code: there is one already
       if ((now = data?.[0])) break;
@@ -161,7 +170,7 @@ export function rows({ table, key, clean, mix = merge, only }) {
 
   // What this device still had to send when the app was last closed, or has in another window, is there at once
   know(list); fresh = false;
-  for (const [, o] of others()) for (const id in o) try { const x = o[id]; if (x.w !== undefined) show(id, x.w && lay(id, x).w); } catch (e) {}
+  for (const [, o] of others()) for (const id in o) try { const x = o[id]; if (x.w ? !dead(id, x.w) : x.w === null && !back(id)) show(id, x.w && lay(id, x).w); } catch (e) {}
   tidy(true).catch(() => {});
 
   return { all: () => list, byId, put, remove, refresh, arrived, flush, sent, unsynced, error: () => wrong, why: () => (wrong ? says(wrong) : ''), onChange(f) { subs.add(f); return () => subs.delete(f); } };

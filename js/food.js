@@ -4,7 +4,7 @@
 //
 //   { id, date, at: 'HH:MM', name, said, photos: [id], items: [food], note, sources: [{ title, url }], run, kcal, protein, carbs, fat, fiber }
 //     items  the foods, see macros.js; the five numbers are what they add up to. null: not counted yet. []: Claude can't tell and asks, in `note`
-//     run    which count the foods are from. "hand:…": typed in or changed by hand
+//     run    which count the foods are from. "hand:<count>:…": changed by hand since that count, or typed in (then there's no count in it)
 //   state.S.f = { kcal, protein, carbs, fat }: what to aim for in a day, each of them optional
 import { ctx, cache, everything, says } from './db.js';
 import * as state from './state.js';
@@ -13,7 +13,7 @@ import { PARTS, total } from './macros.js';
 import * as Pics from './pics.js';
 import * as Dt from './dates.js';
 
-const uid = () => crypto.randomUUID(), byHand = m => /^hand/.test(m?.run || ''), hand = () => 'hand:' + uid();
+const uid = () => crypto.randomUUID(), byHand = m => /^hand:/.test(m?.run || ''), count0 = m => (byHand(m) ? m.run.split(':')[1] : m?.run || ''), hand = m => `hand:${count0(m)}:${uid().slice(0, 8)}`;
 
 const clean = m => ({
   id: m.id || uid(),
@@ -32,9 +32,12 @@ const clean = m => ({
 // Two versions of a meal together (rows.js says of what). Its foods belong together: two counts never end up side by side in one meal.
 // A newer count takes the place of the one before, and what was changed by hand stands.
 export function mix(was, here, there, older = []) {
-  const out = state.merge(was ?? undefined, here, there); if (here.run === there.run) return out;
-  const known = [was, ...older].some(x => x && x.run === there.run), mine = byHand(here) && here.run !== was?.run;   // known: what's there is what it was before here
-  if (mine && !known && byHand(there) && was?.items?.some(x => there.items?.some(y => y.id == x.id))) return { ...out, run: here.run, ...total(out.items) };   // both changed the same count by hand: food by food
+  const has = (m, x) => m?.items?.some(y => y.id == x.id);
+  // One of ours can have arrived without us knowing. A food that was put in then, and taken out again here, isn't new from elsewhere
+  const back = (there.items || []).filter(x => !has(here, x) && !has(was, x) && older.some(o => o?.items?.some(y => state.same(x, y))));
+  const out = state.merge({ ...was, items: [...(was?.items || []), ...back] }, here, there); if (here.run === there.run) return { ...out, ...total(out.items) };
+  const known = [was, ...older].some(x => x && x.run === there.run && state.same(x.items, there.items)), mine = byHand(here) && here.run !== was?.run;   // known: what's there is what it was before here
+  if (mine && !known && byHand(there) && count0(here) == count0(there)) return { ...out, run: here.run, ...total(out.items) };   // both changed the same count by hand: food by food
   const from = known || mine ? here : there;
   for (const k of ['run', 'name', 'items', 'note', 'sources', ...PARTS]) out[k] = structuredClone(from[k]);
   return out;
@@ -152,7 +155,7 @@ export function add({ text, photos, date, at }) { Pics.use(photos); const m = R.
 export function tell(id, text, photos = []) { Pics.use(photos); const m = byId(id); ask(R.put({ ...m, said: [m.said, text.trim()].filter(Boolean).join('\n\n'), photos: [...m.photos, ...photos] })); }
 // From its form, or typed in by hand. `was` is the meal as it was when the form opened, so that what has changed since then stays
 export function save(m, was) {
-  const x = was && state.same([m.name, m.items], [was.name, was.items]) ? m : { ...m, run: hand() }, cur = m.id && byId(m.id);
+  const x = was && state.same([m.name, m.items], [was.name, was.items]) ? m : { ...m, run: hand(m) }, cur = m.id && byId(m.id);
   return R.put(cur && was ? mix(was, x, cur) : x);
 }
 export const eatAgain = (m, date, at) => R.put({ date, at, name: m.name, said: m.said, items: m.items.map(x => ({ ...x, id: uid().slice(0, 8) })), note: m.note, sources: m.sources, run: hand() });

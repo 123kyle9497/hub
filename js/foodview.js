@@ -146,7 +146,7 @@ function mealSheet(id, start) {
     if (l.length || m.items?.length) m.items = l; if (!m.name && l.length) m.name = l.map(x => x.name).slice(0, 3).join(', ');
     if (!was || touched || looks(m) != looks(was)) Food.save(m, was);
   };
-  const f = sheet(was ? called(m) : 'Enter it yourself', '<div data-in></div><div data-w></div><div data-end></div>', () => {
+  const f = sheet(was ? called(m) : 'Enter it yourself', '<div data-in></div><div class="mlw" data-w></div><div class="mlend" data-end></div>', () => {
     if (!box?.full()) return keep();
     box.send(); return !box.coming();   // something was typed for Claude and not sent off: that's what Save is for, then
   });
@@ -154,7 +154,7 @@ function mealSheet(id, start) {
   const draw = () => {
     const l = m.items || [], src = (m.sources || []).filter(x => /^https?:/i.test(x.url));
     inn.innerHTML = `<p class="shsub">${was ? `${D.rel(m.date)}${m.at ? `, ${clock(m.at)}` : ''}` : 'For the amount you had. Leave out what you don’t know.'}</p>
-${m.photos.length ? `<div class="mlph">${m.photos.map(p => `<button type="button" data-zoom="${p}" aria-label="Look at the photo"><img data-pic="${p}" alt=""></button>`).join('')}</div>` : ''}${m.said && m.said.toLowerCase() != called(m).toLowerCase() ? `<p class="mls">“${linked(m.said)}”</p>` : ''}<div data-how></div>
+${m.photos.length ? `<div class="mlph">${m.photos.map(p => `<button type="button" data-zoom="${p}" aria-label="Look at the photo"><img data-pic="${p}" alt=""></button>`).join('')}</div>` : ''}${m.said && m.said.toLowerCase() != called(m).toLowerCase() ? `<p class="mls">“${linked(m.said)}”</p>` : ''}<div class="mlhow" data-how></div>
 ${l.length ? `${was ? `<div class="mlfig">${PARTS.map(k => `<div><b data-t="${k}"></b><span>${k == 'kcal' ? 'kcal' : `${k == 'fiber' ? '' : dot(k)}${NAMES[k]}`}</span></div>`).join('')}</div><div data-split></div>` : ''}
 <div class="mlt5${was ? '' : ' new'}">${was ? `<div class="mlth"><span>Food</span><span>kcal</span>${MACROS.map(k => `<span>${NAMES[k]}</span>`).join('')}<span></span></div>` : ''}${l.map(line).join('')}</div>` : ''}
 ${l.length || !was ? `<button type="button" class="lnk mladd" data-add>${ic('plus')}${was ? 'Add a food' : 'Another food'}</button>` : ''}
