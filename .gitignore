@@ -1,2 +1,5 @@
 .DS_Store
 *.local.sql
+node_modules/
+.wrangler/
+.dev.vars*

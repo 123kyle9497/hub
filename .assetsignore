@@ -1,0 +1,11 @@
+# Files that aren't part of the app, so they aren't served. (Everything else in the repo is public.)
+/worker
+/node_modules
+/package.json
+/package-lock.json
+/wrangler.jsonc
+/.wrangler
+/.dev.vars*
+/.git
+/.gitignore
+/.assetsignore

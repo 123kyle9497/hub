@@ -1,0 +1,9 @@
+{
+  "name": "hub",
+  "private": true,
+  "type": "module",
+  "description": "Only for the server part (worker/), which Cloudflare builds when it deploys. The app itself has no build step and uses none of this.",
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0"
+  }
+}
