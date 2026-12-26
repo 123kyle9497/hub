@@ -26,6 +26,8 @@
 /* status, and the kinds of workout */
 --good:#107845;--bad:#C8281E;--warn:#9A5B00;--now:#D92018;
 --lift:#C2410C;--run:#0C76A8;--bike:#87690A;--circuit:#6D4BC8;--rehab:#2A7A57;--event:#C2185B;
+/* what food is made of. Told apart with every kind of color blindness, and 3:1 on white; words beside them stay in ink */
+--protein:#7044D6;--carbs:#0E8FB3;--fat:#C27C00;
 /* a button on a solid colour darkens it, so the text on it only gets clearer; on the dark planner bar it lightens */
 --veil:rgba(0,0,0,.16);--veil2:rgba(0,0,0,.28);
 /* type */
@@ -854,6 +856,34 @@ details.more2{margin-top:14px}details.more2 summary{color:var(--mut);cursor:poin
 .evsel{width:100%;margin-top:7px;padding:11px 13px;font-size:16px}.row select.evsel{width:auto;flex:0 0 auto}
 /* body */
 ol.steps{padding-left:20px;margin:0}ol.steps li{margin-bottom:10px;line-height:1.5}.cfield{margin:6px 0}.cf{display:flex;gap:6px;align-items:center}.cf code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--bg);padding:7px 9px;border-radius:8px;font-size:12px}
+/* food */
+.food{scroll-margin-top:calc(var(--bar) + 16px)}.food .shead{align-items:center;margin-bottom:8px}.cols>.c1>.food{margin-bottom:30px}
+.mlnav{display:flex;align-items:center;margin:0 -7px 0 auto}.mlnav .lnk{margin-right:4px}.mlnav b{min-width:88px;text-align:center;font-size:14.5px}.mlnav .ic{width:17px;height:17px}.mlnav :disabled{opacity:.25}
+.card.mlc{padding:16px 16px 4px}.food.off :is(.mlc,.mlnav){display:none}[data-p=help]>.card{margin-bottom:10px}[data-p=help] .steps{margin:10px 0 14px}.mlh{margin:0 0 4px;font-size:16px}.mlh+p{margin:0 0 14px}
+/* the day: calories, split by what they come from, and how far each of the three is */
+.mlt{display:flex;align-items:baseline;gap:6px}.mlt b{font:750 38px/1 var(--text);letter-spacing:-.03em;font-variant-numeric:normal}.mlt>span{color:var(--mut);font-weight:550}.mlt .lnk{margin:0 -8px 0 auto;font-weight:600}
+.mlb{display:flex;gap:2px;height:8px;margin-top:12px;border-radius:4px;background:var(--paper2);overflow:hidden}.mlb i{flex:0 1 auto;background:var(--c)}
+.mlm{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:14px}.mlm>div>span:first-child{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:13px;font-weight:550}.mlm b{display:block;margin-top:3px;font-size:18px;font-weight:700;line-height:1.2;letter-spacing:-.01em}.mlm b small{font-size:13px;font-weight:500;letter-spacing:0;color:var(--mut)}.mlm .pbar{margin-top:7px}
+@media(min-width:1100px){[data-p=sum]:not(:empty){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:34px;align-items:end}.mlm{margin:0}}
+/* saying what it was */
+.mlnew{margin-top:18px}.mlnew textarea,[data-w] textarea{display:block;min-height:70px;resize:none}
+.mla{display:flex;align-items:center;gap:8px;margin-top:8px}.mla [data-send]{margin-left:auto}.mla label:focus-within{outline:2px solid var(--fill);outline-offset:2px}
+.mlph{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.mlph:empty{display:none}.mlph>*{position:relative;width:72px;height:72px;padding:0;border:0;border-radius:12px;background:var(--paper2);overflow:hidden}.mlph img{display:block;width:100%;height:100%;object-fit:cover}.mlph button[data-zoom]{cursor:zoom-in}
+.mlph [data-out]{position:absolute;top:0;right:0;width:36px;height:36px;padding:0 5px 5px 0;justify-content:flex-end;align-items:flex-start;border:0;background:none}.mlph [data-out] .ic{width:24px;height:24px;margin:4px 0 0;padding:5px;border-radius:50%;background:rgba(21,23,31,.72);color:#fff;stroke-width:2.6}
+.chips.mlu{margin:14px -16px 0;padding:0 16px 2px}.chips.mlu:empty{display:none}
+/* what was eaten */
+.mll{margin-top:12px;border-top:1px solid var(--rule)}.mll:empty{margin-top:14px;border:0}.mlr .loading{color:var(--acc);font-weight:550}.mlr .late{color:var(--bad)}.mlr em{font-style:normal;font-weight:600;color:var(--ink2)}
+.mlp{width:44px;height:44px;border-radius:10px;object-fit:cover;background:var(--paper2)}img.none{visibility:hidden}
+.mlk{display:flex;flex-direction:column;align-items:flex-end;flex:0 0 auto;line-height:1.35}.mlk b{font-size:15px}.mlk b small{font-weight:500;color:var(--mut)}.mlk b i{font-style:normal;color:var(--mut);font-weight:500;margin-right:1px}.mlk>small{color:var(--mut)}
+.row:has(.mlrec){flex-wrap:wrap;row-gap:0}.mlrec{flex:0 0 auto;margin:-2px auto 0 0;padding:0;border:0;background:none!important;color:var(--mut);font:500 13px/1.4 var(--text)}.mlrec:hover{color:var(--acc)}.sheet:focus{outline:0}
+.fig .mlbar{fill:var(--c)}.fig .mlgoal{stroke:var(--ink2);stroke-width:1.5;stroke-dasharray:6 4}.fig .mlgt{fill:var(--ink2);font-weight:600;paint-order:stroke;stroke:var(--sheet);stroke-width:4px;stroke-linejoin:round}
+/* one meal: every food with its numbers */
+.mls{margin:10px 0 0;color:var(--mut);font-size:14px;overflow-wrap:anywhere;white-space:pre-line}
+.mlfig{display:grid;grid-template-columns:repeat(5,auto);justify-content:space-between;gap:8px;margin-top:18px}.mlfig b{display:block;font:750 23px/1.1 var(--text);letter-spacing:-.02em}.mlfig span{display:flex;align-items:center;gap:5px;color:var(--mut);font-size:13px}.mlfig .cdot{width:8px;height:8px}
+.mlt5{margin-top:14px}.mlth,.mlf{display:grid;grid-template-columns:minmax(0,1fr) 44px repeat(3,48px) 34px;align-items:center;gap:0 2px;border-bottom:1px solid var(--rule);text-align:right}.mlth{padding:0 0 6px;font-size:12.5px;font-weight:550;color:var(--mut)}.mlth span:first-child{text-align:left}
+.mlf{padding:9px 0}.mlf .icb{justify-self:end;width:32px;height:38px;color:var(--faint2)}.mln{text-align:left}.mln b{display:block;font-size:15px;line-height:1.3;overflow-wrap:anywhere}.mlq{display:flex;align-items:center;gap:6px;margin-top:4px;color:var(--mut);font-size:14px}.mlq input{width:62px;padding:6px 8px;border-radius:8px;text-align:center;font-weight:600}.mlf [data-v=kcal]{font-weight:650}
+.mle{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px;padding:12px;border-radius:var(--r);background:var(--sheet2);text-align:left}.mle label{font:600 13px/1.35 var(--text);color:var(--ink2)}.mle input{display:block;width:100%;margin-top:5px;padding:9px 10px;text-align:left;font-weight:450}.mle .w{grid-column:1/-1}.mle .lnk{justify-self:start;margin-left:-8px;color:var(--bad)}
+.mlt5.new{margin-top:12px}.mlt5.new .mlf{border:0;padding:0 0 10px}.mlt5.new .mle{margin:0}.mlgo{gap:16px 12px;margin-top:14px}.mlgo .fl{margin:0}.mlgo+.innote{margin-top:16px}.mladd{margin:8px 0 0 -8px}.mladd .ic{width:16px;height:16px}[data-w]:not([hidden]){margin-top:18px}[data-end]:not(:empty){margin-top:18px;border-top:1px solid var(--rule)}[data-how] .warn{margin:12px 0}[data-how] .acts{margin-top:12px}
 /* ----- shared by the section pages: a titled part of a page ----- */
 .sect{margin:0 0 26px;min-width:0}
 .shead{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;min-height:28px}
@@ -1333,7 +1363,7 @@ h1{font-size:27px}
 .crshead{padding:16px}.crshead .grow{flex:1 0 100%}.crshead .acts{width:100%}.crshead .acts button:first-child{flex:1;justify-content:center}
 .addlink{grid-template-columns:minmax(0,1fr) auto}.addlink input:first-child{grid-column:1/3}
 .sthd .acts{width:100%}.sthd .acts .sm{padding-inline:11px}.sthd .vt{flex:1 0 auto}.sthd .vt .btn{flex:1 0 auto;justify-content:center;padding-inline:7px}
-.card{padding:4px 14px}.card.pad{padding:14px}.fig.bfig{height:190px}.evone{grid-template-columns:minmax(0,1fr);gap:14px}.evone .evprog{margin-top:0}.lw{padding:0 14px 14px}.lwh{margin:0 -14px 6px;padding:13px 14px}
+.card{padding:4px 14px}.card.pad{padding:14px}.fig.bfig{height:190px}.card.mlc{padding:14px 14px 4px}.chips.mlu{margin-inline:-14px;padding-inline:14px}.food{scroll-margin-top:12px}.mlnew .btn,.mlnew button:not([data-out]){padding-block:11px}.mlq input{padding-block:8px}.evone{grid-template-columns:minmax(0,1fr);gap:14px}.evone .evprog{margin-top:0}.lw{padding:0 14px 14px}.lwh{margin:0 -14px 6px;padding:13px 14px}
 
 body.grid #toast{bottom:calc(150px + env(safe-area-inset-bottom,0px))}
 /* over an open form the message goes to the top, whatever page is behind it */
@@ -1396,8 +1426,8 @@ body.focus #nav,body.focus .band,body.focus #foot{display:none}body.focus .page{
 body.dragging .pl.trayopen .tray{opacity:0;pointer-events:none}
 .qabg{align-items:flex-end;padding:0}.qa{max-width:none;margin:0;padding:16px 16px calc(14px + env(safe-area-inset-bottom,0px));border-radius:20px 20px 0 0}.qaline input,.qahl{font-size:19px!important}
 /* a finger needs more room than what it's aimed at: small buttons and links take a press a little past their edges */
-:where(.lnk,.shr,.back,.bandt,.eyebrow,.stepl,.trkh,.jtag,.sm,.pchip,.tau,.tix,.dvm,.dvt,.morel,.fold,.addln,.tgh,.pgh,.psl,.psn,.gh>a,.legend a,.rdv a,.fbtns>button,.hday a,.rdg>a,.agcls a,.adl a,.pry header a,.vt>.btn){position:relative}
-:is(.lnk,.shr,.back,.bandt,.eyebrow,.stepl,.trkh,.jtag,.sm,.pchip,.tau,.tix,.dvm,.dvt,.morel,.fold,.addln,.tgh,.pgh,.psl,.psn,.gh>a,.legend a,.rdv a,.fbtns>button,.hday a,.rdg>a,.agcls a,.adl a,.pry header a,.vt>.btn)::after{content:"";position:absolute;inset:-7px -3px}
+:where(.lnk,.shr,.back,.bandt,.eyebrow,.stepl,.trkh,.jtag,.sm,.pchip,.tau,.tix,.dvm,.dvt,.morel,.fold,.addln,.tgh,.pgh,.psl,.psn,.gh>a,.legend a,.rdv a,.fbtns>button,.hday a,.rdg>a,.agcls a,.adl a,.pry header a,.vt>.btn,.mlrec){position:relative}
+:is(.lnk,.shr,.back,.bandt,.eyebrow,.stepl,.trkh,.jtag,.sm,.pchip,.tau,.tix,.dvm,.dvt,.morel,.fold,.addln,.tgh,.pgh,.psl,.psn,.gh>a,.legend a,.rdv a,.fbtns>button,.hday a,.rdg>a,.agcls a,.adl a,.pry header a,.vt>.btn,.mlrec)::after{content:"";position:absolute;inset:-7px -3px}
 :is(.back,.gh>a,.rdg>a,.eyebrow,.lnk)::after{inset:-11px -6px}.vt>.btn::after{inset:-3px 0}.hday a::after,.ova p .lnk::after{inset:-3px}.nxt::after{content:none}
 .check,.delchk{min-height:42px}.alld .flg{min-height:36px;display:flex;align-items:center}
 /* a day's strips are too thin to aim at: the press goes to the day */

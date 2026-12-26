@@ -1,8 +1,10 @@
-// Body: daily steps and weight. Steps can come from an Apple Shortcut (see setup below),
-// since a web page can't read Apple Health itself.
+// Body: daily steps and weight, and what was eaten (foodview.js) beside them. Steps can come from an Apple Shortcut
+// (see setup below), since a web page can't read Apple Health itself.
 import { ctx, cache, everything, says } from './db.js';
 import { SUPABASE_URL, SUPABASE_KEY } from '../config.js';
 import * as Dt from './dates.js';
+import * as Food from './food.js';
+import food, { NAMES, num } from './foodview.js';
 import { esc, toast } from './util.js';
 
 let list = cache.get('daily', []), loadErr = '', token = null;
@@ -47,8 +49,9 @@ const avg = a => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
 const k = n => (n >= 1000 ? `${+(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `${n}`);
 const GOAL = 10000;
 
-export default function body(el) {
-  let range = cache.get('body-range', 90), showSetup = false, charts = () => {};
+export default function body(el, [day] = []) {
+  let range = cache.get('body-range', 90), showSetup = false, charts = () => {}, part = cache.get('food-part', 'kcal');
+  const eats = food(Dt.isDate(day) ? day : null);   // one piece, that lives on while the rest of the page is drawn again: something may be typed in it
   const draw = () => {
     const td = Dt.today(), from = Dt.addDays(td, -range + 1);
     if (loadErr == 'setup') {
@@ -59,9 +62,10 @@ export default function body(el) {
     const steps = inR.filter(x => x.steps != null), wts = list.filter(x => x.weight != null);
     const tdRow = list.find(x => x.date == td), last7 = list.filter(x => x.date > Dt.addDays(td, -7) && x.steps != null);
     const lastW = wts.at(-1), monthAgo = [...wts].reverse().find(x => x.date <= Dt.addDays(td, -30));
-    const hit = steps.filter(x => x.steps >= GOAL).length, inW = wts.filter(x => x.date >= from);
+    const hit = steps.filter(x => x.steps >= GOAL).length, inW = wts.filter(x => x.date >= from), ate = Food.days(), inF = ate.filter(x => x.date >= from && x.date <= td);
     // no empty stretch at the start when there's less than the whole range to show
-    const first = [inR[0]?.date || from, Dt.addDays(td, -20)].sort()[0], start = first > from ? first : from;
+    const first = [inR[0]?.date || td, inF[0]?.date || td, Dt.addDays(td, -20)].sort()[0], start = first > from ? first : from;
+    const rec = new Map([...ate.slice(-14).map(x => [x.date, { date: x.date, x }])]); for (const x of list.slice(-14)) rec.set(x.date, { ...rec.get(x.date), ...x });
     el.innerHTML = `<h1>Body</h1><div class="cols"><div class="c2"><section style="order:1"><div class="tiles">
 <div class="tile"><b>${tdRow?.steps != null ? tdRow.steps.toLocaleString() : '—'}</b><span>Steps today</span></div>
 <div class="tile"><b>${last7.length ? Math.round(avg(last7.map(x => x.steps))).toLocaleString() : '—'}</b><span>Avg steps, 7 days</span></div>
@@ -72,12 +76,14 @@ export default function body(el) {
 </section><section style="order:4"><h2>iPhone steps</h2>
 <div class="card pad">${showSetup ? setup() : `<p class="mut" style="margin-top:0">Your iPhone counts steps in the Health app. A Shortcut can send each day's total here automatically.</p><button data-setup>${token ? 'Show setup' : 'Set it up'}</button>`}</div>
 <h2>Recent days</h2>
-<div class="card">${[...list].reverse().slice(0, 14).map(x => `<div class="row"><span>${Dt.fmt(x.date, { weekday: 'short', month: 'short', day: 'numeric' })}</span><span class="rr2">${x.steps != null ? `<span>${x.steps.toLocaleString()} steps</span>` : ''}${x.weight != null ? `<b>${x.weight} lb</b>` : ''}<button class="sm ghostb" data-edit="${x.date}" aria-label="Edit">⋯</button></span></div>`).join('') || '<p class="mut">Nothing logged yet.</p>'}</div>
-${loadErr ? `<p class="mut small">Couldn't load: ${esc(loadErr)}</p>` : ''}</section></div><div class="c1"><section style="order:3"><div class="chips rng">${[[30, '1 month'], [90, '3 months'], [365, '1 year']].map(([n, l]) => `<button class="chip${n == range ? ' on' : ''}" data-r="${n}">${l}</button>`).join('')}</div>
+<div class="card">${[...rec.values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 14).map(x => `<div class="row"><span>${Dt.fmt(x.date, { weekday: 'short', month: 'short', day: 'numeric' })}</span><span class="rr2">${x.steps != null ? `<span>${x.steps.toLocaleString()} steps</span>` : ''}${x.weight != null ? `<b>${x.weight} lb</b>` : ''}<button class="sm ghostb" data-edit="${x.date}" aria-label="Edit">⋯</button></span>${x.x ? `<button class="mlrec" data-eat="${x.date}">${num(x.x.kcal)} kcal, ${num(x.x.protein)} g protein</button>` : ''}</div>`).join('') || '<p class="mut">Nothing logged yet.</p>'}</div>
+${loadErr ? `<p class="mut small">Couldn't load: ${esc(loadErr)}</p>` : ''}</section></div><div class="c1"><section data-food></section><section style="order:3"><div class="chips rng">${[[30, '1 month'], [90, '3 months'], [365, '1 year']].map(([n, l]) => `<button class="chip${n == range ? ' on' : ''}" data-r="${n}">${l}</button>`).join('')}</div>
 <h2>Weight</h2><div class="card pad">${inW.length ? `<div class="fig bfig" data-ch="w" tabindex="0" role="img" aria-label="Weight over time. Left and right arrows step through the days."></div><p class="legend"><span><i class="cdot" style="--c:var(--faint2)"></i>Each weigh-in</span><span><i class="ln" style="--c:var(--acc)"></i>7-day average</span></p>` : '<p class="mut empty">Log your weight to see the trend.</p>'}</div>
+${inF.length ? `<h2>Calories and macros</h2><div class="card pad"><div class="wseg sm" role="group" aria-label="What to show">${Object.keys(NAMES).filter(k => k != 'fiber').map(k => `<button data-part="${k}" aria-pressed="${k == part}" class="${k == part ? 'on' : ''}">${NAMES[k]}</button>`).join('')}</div><div class="fig bfig" data-ch="f" tabindex="0" role="img" aria-label="${NAMES[part]} each day. Left and right arrows step through the days."></div><p class="mut small" style="margin:8px 0 0">${eatSay(inF, wts, part, td)}</p></div>` : ''}
 <h2>Steps</h2><div class="card pad">${steps.length ? '<div class="fig bfig" data-ch="s" tabindex="0" role="img" aria-label="Steps each day. Left and right arrows step through the days."></div>' : ''}<p class="mut small" style="margin:8px 0 0">${steps.length ? `${hit} of ${steps.length} days at ${k(GOAL)}+ · average ${Math.round(avg(steps.map(x => x.steps))).toLocaleString()}` : 'No steps yet. Type them in, or set up the iPhone Shortcut.'}</p></div>
 </section></div></div>`;
-    charts = () => { const w = el.querySelector('[data-ch=w]'), s = el.querySelector('[data-ch=s]'); if (w) weightChart(w, inW, start, td); if (s) stepChart(s, steps, start, td); };
+    const slot = el.querySelector('[data-food]'); eats.el.style.order = 0; slot.replaceWith(eats.el);
+    charts = () => { const [w, f, s] = ['w', 'f', 's'].map(x => el.querySelector(`[data-ch=${x}]`)); if (w) weightChart(w, inW, start, td, ate); if (f) foodChart(f, inF, start, td, part); if (s) stepChart(s, steps, start, td); };
     charts();
   };
   const field = (label, v) => `<div class="cfield"><span class="mut small">${label}</span><div class="cf"><code>${esc(v)}</code><button type="button" class="sm" data-copy="${esc(v)}">Copy</button></div></div>`;
@@ -117,6 +123,8 @@ Request Body <b>JSON</b>, three fields:${field('p_token (Text)', token)}<div cla
     const b = e.target.closest('button'); if (!b) return;
     const D = b.dataset;
     if (D.r) { range = +D.r; cache.set('body-range', range); draw(); }
+    else if (D.part) { part = D.part; cache.set('food-part', part); draw(); }
+    else if (D.eat) { eats.go(D.eat); eats.el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     else if ('retry' in D) refresh();
     else if ('setup' in D) { showSetup = true; if (token == null) { try { await loadToken(); } catch { token = ''; } } draw(); }
     else if ('hide' in D) { showSetup = false; draw(); }
@@ -132,7 +140,9 @@ Request Body <b>JSON</b>, three fields:${field('p_token (Text)', token)}<div cla
   });
   draw(); refresh();
   const size = () => (el.isConnected ? charts() : removeEventListener('resize', size)); addEventListener('resize', size);
-  const off = onChange(() => { if (!el.isConnected) return off(); if (!el.contains(document.activeElement) || document.activeElement.tagName == 'BUTTON') draw(); });
+  const offs = [onChange(re), Food.onChange(() => { const k = JSON.stringify(Food.days()) + JSON.stringify(Food.goals()); if (k != re.k) { re.k = k; re(); } })];
+  function re() { if (!el.isConnected) return offs.forEach(f => f()); if (!el.contains(document.activeElement) || document.activeElement.tagName == 'BUTTON') draw(); }
+  re.k = JSON.stringify(Food.days()) + JSON.stringify(Food.goals());
 }
 
 // ---------- charts ----------
@@ -155,14 +165,14 @@ function chart(fig, { pts, from, to, lo, hi, ticks, lab, goal, marks, say }) {
   fig.onkeydown = e => { if (e.key == 'ArrowLeft' || e.key == 'ArrowRight') { e.preventDefault(); show(at == null ? pts.length - 1 : at + (e.key == 'ArrowRight' ? 1 : -1)); } };
 }
 const nice = (lo, hi, n) => [.5, 1, 2, 5, 10, 20, 50].find(s => (hi - lo) / s <= n) || 100;
-function weightChart(fig, wts, from, to) {
+function weightChart(fig, wts, from, to, ate) {
   // 7-day rolling average smooths out daily water-weight swings
   const pts = wts.map(p => ({ date: p.date, w: +p.weight, avg: avg(wts.filter(q => q.date <= p.date && q.date > Dt.addDays(p.date, -7)).map(q => +q.weight)) })), vs = pts.map(p => p.w);
   if (!pts.length) return;
   const mn = Math.min(...vs), mx = Math.max(...vs), step = nice(mn, Math.max(mx, mn + 2), 4), lo = Math.floor(mn / step - .3) * step, hi = Math.ceil(mx / step + .3) * step, ticks = [];
   for (let v = lo; v <= hi + 1e-9; v += step) ticks.push(v);
   const last = pts.at(-1);
-  chart(fig, { pts, from, to, lo, hi, ticks, lab: v => +v.toFixed(1), say: p => `<b>${day(p.date)}</b> ${p.w} lb <span>average ${p.avg.toFixed(1)}</span>`,
+  chart(fig, { pts, from, to, lo, hi, ticks, lab: v => +v.toFixed(1), say: p => { const x = ate.find(x => x.date == p.date); return `<b>${day(p.date)}</b> ${p.w} lb <span>average ${p.avg.toFixed(1)}${x ? `, ${num(x.kcal)} kcal` : ''}</span>`; },
     marks: (X, Y, Wd) => `${pts.map(p => `<circle class="wd" cx="${X(p.date).toFixed(1)}" cy="${Y(p.w).toFixed(1)}" r="${pts.length > 60 ? 2 : 2.6}"/>`).join('')}${pts.length > 1 ? `<path class="bwl" d="M${pts.map(p => `${X(p.date).toFixed(1)} ${Y(p.avg).toFixed(1)}`).join('L')}"/>` : ''}<circle class="bdd" cx="${X(last.date)}" cy="${Y(last.avg)}" r="5"/><text class="lv on" x="${Math.min(Wd - 24, X(last.date))}" y="${Math.max(12, Y(last.avg) - 12)}" text-anchor="middle">${last.avg.toFixed(1)}</text>` });
 }
 function stepChart(fig, steps, from, to) {
@@ -173,4 +183,18 @@ function stepChart(fig, steps, from, to) {
   const hi = Math.max(GOAL * 1.2, ...pts.map(p => p.steps)) * 1.02;
   chart(fig, { pts, from, to, lo: 0, hi, ticks: [0, GOAL / 2, GOAL], lab: k, goal: GOAL, say: p => `<b>${wk ? `Week of ${Dt.fmt(p.date, { month: 'short', day: 'numeric' })}` : day(p.date)}</b> ${p.steps.toLocaleString()} <span>${wk ? 'steps a day' : 'steps'}</span>`,
     marks: (X, Y, Wd) => { const bw = Math.max(1.5, Math.min(22, (Wd - L - R) / (wk ? n / 7 : n) - 2)); return pts.map(p => { const h = Math.max(1, Y(0) - Y(p.steps)), r = Math.min(4, bw / 2, h); return `<path class="${p.steps >= GOAL ? 'sh' : 'sl'}" d="M${(X(p.date) - bw / 2).toFixed(1)} ${Y(0)}v${-(h - r)}q0 ${-r} ${r} ${-r}h${bw - 2 * r}q${r} 0 ${r} ${r}v${h - r}z"/>`; }).join(''); } });
+}
+// What was eaten each day, and what the weight did meanwhile. Today isn't over yet, so it stays out of the average
+function eatSay(l, wts, k, td) {
+  const had = l.filter(x => x.date < td); if (!had.length) return 'The average shows from tomorrow.';
+  const first = had[0].date, w = [wts.filter(x => x.date > Dt.addDays(first, -4) && x.date < Dt.addDays(first, 4)), wts.filter(x => x.date > Dt.addDays(td, -7))].map(l => avg(l.map(x => +x.weight)));
+  return `${num(avg(had.map(x => x[k])))} ${k == 'kcal' ? 'kcal' : `g of ${NAMES[k].toLowerCase()}`} a day on average, over ${had.length} day${had.length > 1 ? 's' : ''} you logged.${first < Dt.addDays(td, -13) && w[0] && w[1] ? ` In that time your weight went from ${w[0].toFixed(1)} to ${w[1].toFixed(1)} lb.` : ''}`;
+}
+function foodChart(fig, l, from, to, key) {
+  const n = (ms(to) - ms(from)) / 864e5 + 1, wk = n > 120, by = new Map(), goal = Food.goals()[key], unit = key == 'kcal' ? 'kcal' : 'g';
+  if (wk) for (const p of l) { const m = Dt.mondayOf(p.date); (by.get(m) || by.set(m, []).get(m)).push(p); }
+  const pts = wk ? [...by].map(([m, x]) => ({ date: m < from ? from : m, ...Object.fromEntries(Object.keys(NAMES).map(k => [k, avg(x.map(y => y[k]))])) })) : l, top = Math.max(goal || 0, ...pts.map(p => p[key])) || 1;
+  const step = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000].find(s => top / s <= 4) || 5000, ticks = []; for (let v = 0; v <= top + step * .2; v += step) ticks.push(v);
+  chart(fig, { pts, from, to, lo: 0, hi: Math.max(top * 1.06, ticks.at(-1)), ticks, lab: v => num(v), say: p => `<b>${wk ? `Week of ${Dt.fmt(p.date, { month: 'short', day: 'numeric' })}` : day(p.date)}</b> ${num(p[key])} ${unit}${wk ? ' a day' : ''} <span>${key == 'kcal' ? `${num(p.protein)} protein, ${num(p.carbs)} carbs, ${num(p.fat)} fat` : `${num(p.kcal)} kcal`}</span>`,
+    marks: (X, Y, Wd) => { const bw = Math.max(1.5, Math.min(22, (Wd - L - R) / (wk ? n / 7 : n) - 2)); return `<g style="--c:var(${key == 'kcal' ? '--fill' : `--${key}`})">${pts.map(p => { const h = Math.max(1, Y(0) - Y(p[key])), r = Math.min(4, bw / 2, h); return `<path class="mlbar" d="M${(X(p.date) - bw / 2).toFixed(1)} ${Y(0)}v${-(h - r)}q0 ${-r} ${r} ${-r}h${bw - 2 * r}q${r} 0 ${r} ${r}v${h - r}z"/>`; }).join('')}</g>${goal ? `<line class="mlgoal" x1="${L}" x2="${Wd - R}" y1="${Y(goal)}" y2="${Y(goal)}"/><text class="mlgt" x="${Wd - R}" y="${Y(goal) - 6}" text-anchor="end">Goal ${num(goal)}</text>` : ''}`; } });
 }

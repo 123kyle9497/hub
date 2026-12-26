@@ -16,11 +16,11 @@ export async function loadClient() {
 // What went wrong, in words. Each browser says "no signal" in its own way.
 export const says = e => (/failed to fetch|load failed|networkerror|network connection/i.test(e?.message || '') ? 'there’s no signal right now' : e?.message || 'unknown error');
 
-// Every row of a table. Supabase hands out at most 1000 at a time, so keep asking until there are no more.
-export async function everything(table, cols, by) {
+// Every row of a table, or those that `only` leaves (q => q.gte(…)). Supabase hands out at most 1000 at a time, so keep asking until there are no more.
+export async function everything(table, cols, by, only = q => q) {
   const out = new Map();
   for (let at = 0; ; at += 1000) {
-    const { data, error } = await ctx.sb.from(table).select(cols).order(by).range(at, at + 999);
+    const { data, error } = await only(ctx.sb.from(table).select(cols)).order(by).range(at, at + 999);
     if (error && !(at && error.code == 'PGRST103')) return { error };   // that code: nothing past the last row
     const had = out.size; for (const r of data || []) out.set(r[by], r);
     if (!data || data.length < 1000 || out.size == had) return { data: [...out.values()] };
