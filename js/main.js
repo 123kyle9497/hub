@@ -5,6 +5,8 @@ import * as X from './exercises.js';
 import * as W from './workouts.js';
 import * as E from './events.js';
 import * as Body from './body.js';
+import * as Food from './food.js';
+import * as Pics from './pics.js';
 import * as D from './plandata.js';
 import * as So from './sources.js';
 import { $, $$, cap, esc, money, sheet, toast, toTop } from './util.js';
@@ -140,12 +142,12 @@ document.addEventListener('click', e => {
 });
 
 document.addEventListener('click', async e => {
-  if (!e.target.closest('[data-out]')) return;
+  if (!e.target.closest('.fbtns [data-out]')) return;
   // signing out empties this device, so what's still on its way goes first
-  const left = () => state.unsaved() || W.unsynced();
-  if (left()) await Promise.race([Promise.all([state.push(), W.flush()]), new Promise(r => setTimeout(r, 4000))]);
+  const left = () => state.unsaved() || W.unsynced() || Food.unsynced();
+  if (left()) await Promise.race([Promise.all([state.push(), W.flush(), Food.flush()]), new Promise(r => setTimeout(r, 4000))]);
   if (!confirm(left() ? 'Some changes on this device haven’t reached your account yet. Signing out would lose them. Sign out anyway?' : 'Sign out of Hub on this device?')) return;
-  await ctx.sb?.auth.signOut();
+  await ctx.sb?.auth.signOut(); await Pics.clear();
   localStorage.clear(); leave();
 });
 // The device is empty now. Whatever is still going on may not write anything to it until the page is a new one.
@@ -168,7 +170,7 @@ state.setOnRemote(quietRender);
 // ---- sign-in and sync ----
 const askLogin = on => { $('#login').style.display = on ? 'flex' : 'none'; }, asking = () => $('#login').style.display == 'flex';
 let asked = 0, starting = null, later = null;
-const latest = () => { asked = Date.now(); return Promise.all([state.pull(), X.refresh(), W.refresh(), E.refresh(), Body.refresh()]); };
+const latest = () => { asked = Date.now(); return Promise.all([state.pull(), X.refresh(), W.refresh(), E.refresh(), Body.refresh(), Food.refresh()]); };
 $('#lform').addEventListener('submit', async e => {
   e.preventDefault(); $('#lerr').textContent = '';
   const { data, error } = await ctx.sb.auth.signInWithPassword({ email: $('#lemail').value.trim(), password: $('#lpass').value });
@@ -201,7 +203,7 @@ const resync = now => {
 document.addEventListener('visibilitychange', resync);
 addEventListener('focus', resync);
 // put away: send the last change now, before the phone stops the app
-document.addEventListener('visibilitychange', () => { if (document.visibilityState == 'hidden') { W.flush(); state.push(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState == 'hidden') { W.flush(); Food.flush(); state.push(); } });
 setInterval(() => { if (ctx.user && document.visibilityState == 'visible') state.pull(); }, 120000);
 
 // Backups: earlier versions of everything in the synced bundle, kept by the server
@@ -217,7 +219,7 @@ document.addEventListener('click', async e => {
   let list;
   try { list = await state.backups(); } catch (err) { toast(err.message); return; }
   if (!list.length) { toast('No backups yet. One is kept each time something changes (at most every 15 minutes).'); return; }
-  sheet('Restore a backup', `<p class="mut small" style="margin-top:0">Your planner, budget, earmarks, worship, journals and studies as they were before each change. Workouts and steps aren't affected. Restoring keeps today's copy as a backup too, so you can undo it.</p>
+  sheet('Restore a backup', `<p class="mut small" style="margin-top:0">Your planner, budget, earmarks, worship, journals and studies as they were before each change. Workouts, steps and meals aren't affected. Restoring keeps today's copy as a backup too, so you can undo it.</p>
 <div class="bkl">${list.map(v => `<label class="bk"><input type="radio" name="v" value="${v.id}"><span><b>${new Date(v.saved_at).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</b><small>${esc(bsum(v.data))}</small></span></label>`).join('')}</div>
 <p class="mut small">Now: ${esc(bsum(state.S))}</p>`, f => {
     const v = list.find(x => String(x.id) == f.v.value);

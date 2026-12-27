@@ -1,0 +1,14 @@
+// How Cloudflare serves Hub: every file as it is, except /api/*, which goes to worker/index.js.
+// The Claude key isn't here. It's a secret of the Worker: Cloudflare > Workers & Pages > hub > Settings > Variables and Secrets.
+{
+  "name": "hub",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-17",
+  "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "durable_objects": { "bindings": [{ "name": "COUNTER", "class_name": "Counter" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Counter"] }],
+  "observability": { "enabled": true },
+  "keep_vars": true,   // a key that was added as Text instead of Secret isn't dropped by the next version
+  // Every other branch gets a copy of its own (a "Preview"), beside the live one. It has no key, so it counts nothing.
+  "previews": { "durable_objects": { "bindings": [{ "name": "COUNTER", "class_name": "Counter" }] } }
+}
