@@ -1363,7 +1363,7 @@ h1{font-size:27px}
 .crshead{padding:16px}.crshead .grow{flex:1 0 100%}.crshead .acts{width:100%}.crshead .acts button:first-child{flex:1;justify-content:center}
 .addlink{grid-template-columns:minmax(0,1fr) auto}.addlink input:first-child{grid-column:1/3}
 .sthd .acts{width:100%}.sthd .acts .sm{padding-inline:11px}.sthd .vt{flex:1 0 auto}.sthd .vt .btn{flex:1 0 auto;justify-content:center;padding-inline:7px}
-.card{padding:4px 14px}.card.pad{padding:14px}.fig.bfig{height:190px}.card.mlc{padding:14px 14px 4px}.chips.mlu{margin-inline:-14px;padding-inline:14px}.food{scroll-margin-top:12px}.mlnew .btn,.mlnew button:not([data-less]){padding-block:11px}.mln{display:contents}.mln b{grid-column:1/-1}.mlq input{padding-block:8px}.evone{grid-template-columns:minmax(0,1fr);gap:14px}.evone .evprog{margin-top:0}.lw{padding:0 14px 14px}.lwh{margin:0 -14px 6px;padding:13px 14px}
+.card{padding:4px 14px}.card.pad{padding:14px}.fig.bfig{height:190px}.card.mlc{padding:14px 14px 4px}.chips.mlu{margin-inline:-14px;padding-inline:14px}.food{scroll-margin-top:12px}.mlnew .btn,.mlnew button:not([data-less]){padding-block:11px}.mln{display:contents}.mln b{grid-column:1/-1}.mlq{gap:3px 4px}.mlq input{padding-block:8px}.evone{grid-template-columns:minmax(0,1fr);gap:14px}.evone .evprog{margin-top:0}.lw{padding:0 14px 14px}.lwh{margin:0 -14px 6px;padding:13px 14px}
 
 body.grid #toast{bottom:calc(150px + env(safe-area-inset-bottom,0px))}
 /* over an open form the message goes to the top, whatever page is behind it */
