@@ -8,5 +8,7 @@
   "durable_objects": { "bindings": [{ "name": "COUNTER", "class_name": "Counter" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Counter"] }],
   "observability": { "enabled": true },
-  "keep_vars": true   // a key that was added as Text instead of Secret isn't dropped by the next version
+  "keep_vars": true,   // a key that was added as Text instead of Secret isn't dropped by the next version
+  // Every other branch gets a copy of its own (a "Preview"), beside the live one. It has no key, so it counts nothing.
+  "previews": { "durable_objects": { "bindings": [{ "name": "COUNTER", "class_name": "Counter" }] } }
 }
