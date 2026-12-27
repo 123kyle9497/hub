@@ -193,7 +193,7 @@ function checked(r) {
   const n = v => (v > 0 && v < 1e5 ? tidy(+v) : 0), s = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max), l = v => (Array.isArray(v) ? v : []);
   const items = l(r.items).slice(0, 40).map(x => ({ id: crypto.randomUUID().slice(0, 8), name: s(x.name, 120) || 'Food', qty: n(x.qty) || 1, unit: s(x.unit, 24), per: n(x.per) || 1, kcal: n(x.kcal), protein: n(x.protein), carbs: n(x.carbs), fat: n(x.fat), fiber: n(x.fiber), guess: !!x.guess }));
   return {
-    run: crypto.randomUUID(), name: s(r.name, 120), items, note: s(items.length ? r.note : r.question || r.note, 600), ...total(items),
+    run: crypto.randomUUID(), name: s(r.name, 120), items, note: s(items.length ? r.note : r.question || r.note, 600) || (items.length ? '' : 'I can’t tell what that was. What did you have, and about how much?'), ...total(items),
     sources: l(r.sources).filter(x => /^https?:\/\//i.test(x?.url)).slice(0, 8).map(x => ({ title: s(x.title, 160), url: String(x.url).slice(0, 600) })),
   };
 }

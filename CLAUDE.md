@@ -13,17 +13,21 @@ them (Family worship: the reading, the catechism, the confession) and is then th
 waits in the "Any time" row on top of it.
 
 - Code: GitHub `123kyle9497/hub` (private), branch `main`.
-- Hosting: Cloudflare Workers static assets at https://hub.ikylec.workers.dev. It deploys on every push to `main`.
-  Every file in the repo is served publicly, this one included.
+- Hosting: Cloudflare Workers at https://hub.ikylec.workers.dev. It deploys on every push to `main`. The app is plain files; the one
+  piece of server is `worker/index.js`, which answers `/api/*` (it has Claude count a meal). `wrangler.jsonc` says how the two fit together.
+  Every file in the repo is served publicly, this one included, except what `.assetsignore` lists.
 - Data: Supabase (auth + Postgres with row-level security). `config.js` holds the URL and the publishable key.
 
 ## Rules that must not be broken
 - Never put the Supabase secret / service_role key anywhere, and never ask the user for it. The publishable key in
   `config.js` is fine; RLS protects the data.
+- The key for Claude is a secret of the Worker (Cloudflare > Workers & Pages > hub > Settings > Variables and Secrets, `ANTHROPIC_API_KEY`).
+  The user enters it there. Never ask for it in chat, and never put it in the repo or in anything the browser gets. Only someone signed in can
+  spend it, and new sign-ups are off in Supabase: that has to stay so.
 - No personal data in the repo: no budget numbers, workout history, test fixtures made from real data, or the
   user's email. Personal data lives only in Supabase.
 - Database changes: the user runs SQL in the Supabase SQL Editor themselves. Add a numbered file in `supabase/`
-  (next is `010_…`) for schema. Paste small SQL in chat. Large private SQL (anything with personal data) goes in the
+  (next is `011_…`) for schema. Paste small SQL in chat. Large private SQL (anything with personal data) goes in the
   user's private claude.ai artifact https://claude.ai/artifact/KYLwWBmC4ecJc78TWveBm9, never in the repo.
 - Never change or drop stored data shapes. Only add optional fields. Old data must still render
   (example: old course colors are mapped to today's at render time by `ink()` in `js/util.js`).
@@ -31,9 +35,10 @@ waits in the "Any time" row on top of it.
   must stay as it is, and that the current workout plan's data must never be lost.
 
 ## Shipping a change
-1. Edit files. There is no build step: plain ES modules.
+1. Edit files. There is no build step: plain ES modules. (Only the server part has one, and Cloudflare does it: it installs what `package.json`
+   asks for and bundles `worker/`. Check a change to that with `npx wrangler deploy --dry-run`.)
 2. If any file is added, or a cached file changes, bump the cache name in `sw.js` (`const C = 'hub-vNN'`, now
-   **hub-v33**) and add new files to `SHELL` (fonts, js, data are all listed there). `WEB = 'hub-web-1'` is a second
+   **hub-v34**) and add new files to `SHELL` (fonts, js, data are all listed there). `WEB = 'hub-web-1'` is a second
    cache for the Bible text (`data/web/`), kept across versions; bump it only if those files change.
    Never skip the bump: on a slow signal a device opens from its own copy, and only a new name brings it the new version.
 3. Commit to `main` and `git push -q origin main` (retry on network errors).
@@ -44,6 +49,9 @@ waits in the "Any time" row on top of it.
    between can get files of both, which don't start together. Since hub-v33 it says "One moment" and tries again by itself (the script in
    `index.html`; `main.js` sets `hubOn` once everything is in), and a copy made then is put right later (`check` in `sw.js`).
 5. Commit messages end with the session's Co-Authored-By / Claude-Session lines, as the system reminder gives them.
+
+Going back: `worker/index.js` keeps its counts in a Durable Object, `Counter`. Once that's live, a version without it doesn't deploy (Cloudflare won't
+drop one by itself). To undo a change, leave `worker/`, `wrangler.jsonc` and `package.json` as they are and take back the rest.
 
 Cloudflare only builds `main`. On any other branch its check on GitHub always fails, whatever the branch holds (tried with an unchanged
 copy of the app), so a red cross there says nothing and there is no preview address.
@@ -62,7 +70,7 @@ copy of the app), so a red cross there says nothing and there is no preview addr
 - `js/state.js`: one synced JSON blob `state.S`, in Supabase table `hub_state` and localStorage `hub2`. Merged three
   ways between devices: arrays of objects with an `id` merge by id, plain objects by key, lists of words or numbers by what was
   added and taken out, other arrays last one wins.
-  `S.p` planner, `S.b` budget, `S.e` earmarks, `S.w` worship, `S.st` study, `S.j` journal, `S.wp` workout plans.
+  `S.p` planner, `S.b` budget, `S.e` earmarks, `S.w` worship, `S.st` study, `S.j` journal, `S.wp` workout plans, `S.f` food goals.
   `hub_state_history` keeps server-side backups.
   - **No device overwrites another.** A save says which copy it was made from (`updated_at`, kept as `hub2-at`) and only goes through if the
     server still has that one; otherwise it takes in the newer one first (`take`, `merge`) and tries again. `S._v` (which save of each
@@ -88,6 +96,8 @@ copy of the app), so a red cross there says nothing and there is no preview addr
     other lists ask again (`edits`), `state.pull` too (`sentN`). Keep to this in anything new that loads or saves.
 - `js/db.js` (Supabase client, `cache` = localStorage `hub-*` keys, `everything(table)` = all rows: Supabase hands out at most
   1000 at a time), `js/dates.js` (`fmt` keeps its formatters: `toLocaleDateString` is slow enough to notice), `js/icons.js` (`ic(name)`).
+- Some buttons are listened for on the whole page, by their `data-` name: `data-nx`, `data-quick`, `data-backups`, `data-plan`, `data-give`, `data-aim`,
+  `data-fw`, `data-stop`, `data-rds`, `data-tg|read|chk`. Don't use those names for anything else (`data-out` once made "Take it out" ask to sign out).
 - `js/util.js`: `$ $$ esc money sheet toast toTop safeUrl catColor ink`, plus two rules for redrawing (see below).
 
 ### Planner
@@ -148,7 +158,7 @@ Checking off a money to-do that has a budget line offers to record the amount. `
 `workout.js` (tabs + the Me/Hers/Both switch, which sits in the section's bar on a wide window) plus:
 - `today.js` (logging, timer, "Coming up"), `history.js`, `library.js`, `exercises.js`, `workouts.js` (table `workouts`,
   `person` = me|her), `progress.js` (`lastBox()` = the one-line "Last" strip), `events.js`/`eventsview.js`,
-  `body.js` (weight/steps in `daily_log`), `timer.js`, `picker.js`.
+  `body.js` (weight/steps in `daily_log`, with the food log on top), `timer.js`, `picker.js`.
 - `plan.js`: the month Calendar (`#workout/plan`). Hover for a preview, drag to move (⌥/Alt to copy), click to select then
   ⌘C/⌘X/⌘V, Undo bar. Clicking a day opens a small card. Delete/Backspace deletes selected workouts (with Undo). On a phone:
   press and hold a day to pick its workouts up. Copies are fresh plans (logs stay behind). The week view was removed at the
@@ -172,6 +182,23 @@ Checking off a money to-do that has a budget line offers to record the amount. `
   - The page: this week beside the goals, then every progression across the full width, then every week and the hand-over.
   - Changing planned numbers keeps the originals in `item.plan0 = { sets | segs }`; "put it back" and Undo use it. Never drop it.
   - Two plans in a row: the first one ends where the next one starts, and "Then:" shows how each lift carries over.
+
+**Food** (`#workout/body[/<date>]`, first thing on Body, and a line in the Overview): say what you ate in your own words, with links, weights or photos,
+and Claude counts it. Everything can be put right by hand, and a meal had often is one tap.
+- `foodview.js` is the page: the day, the box to write in, a meal's form, goals. `food.js` has the meals and what's done to them, documented at
+  the top. One meal is a row of `meals` (`supabase/010_food.sql`), its foods in `items`. Each food keeps its numbers the way the label gives them
+  (`kcal` … for `per` units) beside how much was eaten (`qty`), so changing an amount changes the rest: `macros.js`, which the server uses too.
+  Nothing else adds up a meal. The day's sums for the charts beyond five weeks come from the view `meal_days`.
+- `run` says which count the foods are from, `hand:…` that they were changed by hand since. Two counts never end up mixed in one meal, and what was
+  changed by hand is never replaced by a count nobody asked for (`mix` in `food.js`).
+- `rows.js` keeps a table the way `workouts.js` keeps workouts (on the device first, sent only over the copy it was changed from, merged otherwise,
+  taken over from a closed window), written so that another table can use it. Workouts have their own copy of this on purpose.
+- `pics.js`: photos wait in IndexedDB until they're in the private bucket `meal-photos` (`<user>/<id>.jpg`), and stay on the device for a month.
+- Counting: the app saves the meal, then asks `POST /api/meal/<id>`. The server reads it as the person who asks (their sign-in, so RLS holds), asks
+  Claude and writes the foods into the row, so it gets there even when the phone is put away meanwhile. Asked again while it's going on, it listens
+  in; asked again afterwards, it gives what came out. Nothing is paid for twice. `asks` in `food.js` remembers what's still to be counted and tries again.
+- The model is `MODEL` in `worker/index.js` (`claude-opus-5-6`, the user's choice on 2026-12-26, a few cents a meal), what it's told is `SYSTEM` there.
+  It gets what was typed, the photos and the count before, nothing else about the person. It opens links and searches with Anthropic's own web tools.
 
 ### Worship
 `worship.js`: Today, one part at a time (`#worship/go/<part>/<date>`), Catechism (with practice), Confession, Bible
@@ -262,6 +289,11 @@ Nothing is committed for tests, because fixtures must not hold real data. Earlie
 - WebDriver can't answer requests itself, so the test server puts the fake client and the clock into the files it serves.
 - Its window can't be narrower than about 450px: for the phone, load the app in a 390×844 `iframe`.
 - A thin adapter with Playwright's method names lets the same tests run on both. Native drag and touch can't be driven.
+  Wait for a button to stand still before pressing it, or a form that's still sliding in makes it look like a lost click.
+
+**The server part** runs here with `npx wrangler dev`: give it `--var SUPABASE_URL:http://127.0.0.1:… --var ANTHROPIC_BASE_URL:http://127.0.0.1:…
+--var ANTHROPIC_API_KEY:x` and let one pretend server answer for both (Claude's answers are a stream of events). It serves the app too, so the whole
+way from typing a meal to its count can be tried without the real ones.
 
 Check:
 - To-dos: put under each other by the form, by "Put under something" and by dragging (also with things that already have a time), taken out
@@ -287,6 +319,8 @@ Check:
   The middle of every button must hit that button (`elementFromPoint`), and all text must pass 4.5:1.
 - Workout plan: a miss, two missed weeks, a short day, a day ahead, undo, putting numbers back, the hand-over to the next plan, for a
   plan that adds weight each time and for one that climbs in reps first, with warm-ups and light weeks.
+- Food: words, a link with a weight, photos; put right by hand, by telling Claude more, by both at once from two devices; closed while it's being
+  counted; no signal, then one; no key, no credit, a busy or refusing Claude; before `010_food.sql` was run; signing out with a photo not sent yet.
 - Study flows (loads, courses, tasks, quick add, journal, books). Me/Hers filtering. Sync merge. Reading check-offs.
   Budget recording. The phone tab bar staying pinned.
 
@@ -294,11 +328,12 @@ Syntax-check a module with `node --check` on a `.mjs` copy.
 
 ## Where things stand
 Done: the Planner and everything feeding it, the workout plan, richer Study, Worship and Journal, money to-dos, the
-redesign in solid colors, things under a to-do, and things for a day without a time.
+redesign in solid colors, things under a to-do, things for a day without a time, and the food log.
 
 Known limits and ideas the user may raise:
 - Tried on WebKitGTK 2.52 (Safari's engine) but not on a real iPhone or Mac. Look first at dragging with a finger, the date and
   time wheels, and the home-screen app.
+- The food log was built against a pretend Claude. Its first real counts may show something to change in `SYSTEM` (`worker/index.js`).
 - On iPhone, tapping the status bar may not scroll to the top (a side effect of the app shell). A new app icon shows only
   after removing the app from the home screen and adding it again.
 - `fonts/dmsans*`, `fonts/plexmono*` and their licenses belong to the earlier look and are no longer loaded.

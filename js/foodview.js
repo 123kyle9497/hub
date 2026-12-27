@@ -77,7 +77,6 @@ export default function food(day) {
     else if (x.again) again(Food.byId(x.again));
     else if ('sql' in x) navigator.clipboard.writeText(sql.text).then(() => toast('Copied'), () => toast('Copying didn’t work. It’s the file supabase/010_food.sql in the repo.'));
     else if ('retry' in x) { b.disabled = true; Food.refresh().then(() => { b.disabled = false; if (Food.trouble() == 'setup') toast('The tables aren’t there yet.'); }); }
-    else if (x.copy) navigator.clipboard.writeText(x.copy).then(() => toast('Copied'), () => {});
   });
   draw(); Food.look(at());
   const off = Food.onChange(() => afterPress(() => (el.isConnected ? draw() : gone())));
@@ -101,7 +100,7 @@ function writer(el, o) {
 <div class="mla"><label class="btn"><input class="vh" type="file" accept="image/*" multiple>${ic('camera')}Photo</label>${o.extra || ''}<button type="button" class="${o.quiet ? '' : 'p'}" data-send>${o.send}</button></div>`;
   const box = $('textarea', el), ph = $('.mlph', el), file = $('input', el), keep = () => o.keep?.({ ...x });
   const grow = () => { box.style.height = 'auto'; if (box.scrollHeight) box.style.height = `${Math.min(240, box.scrollHeight + 2)}px`; };
-  const pics = () => { ph.innerHTML = x.photos.map(id => `<span><img data-pic="${id}" alt="A photo of it"><button type="button" data-out="${id}" aria-label="Take this photo out">${ic('x')}</button></span>`).join('') + '<span class="loading"></span>'.repeat(coming); Pics.fill(ph); };
+  const pics = () => { ph.innerHTML = x.photos.map(id => `<span><img data-pic="${id}" alt="A photo of it"><button type="button" data-less="${id}" aria-label="Take this photo out">${ic('x')}</button></span>`).join('') + '<span class="loading"></span>'.repeat(coming); Pics.fill(ph); };
   async function take(files) {
     const l = [...files].filter(f => /^image\//.test(f.type) || /\.(hei[cf]|jpe?g|png|webp)$/i.test(f.name)), room = 6 - x.photos.length - coming;
     if (l.length > room) toast('Six photos at most for one meal.');
@@ -121,7 +120,7 @@ function writer(el, o) {
   el.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if ('send' in b.dataset) send();
-    else if (b.dataset.out) { x.photos = x.photos.filter(p => p != b.dataset.out); Pics.drop([b.dataset.out]); pics(); keep(); }
+    else if (b.dataset.less) { x.photos = x.photos.filter(p => p != b.dataset.less); Pics.drop([b.dataset.less]); pics(); keep(); }
   });
   pics(); requestAnimationFrame(grow);
   return { send, full: () => !!(x.text.trim() || x.photos.length || coming), coming: () => coming };

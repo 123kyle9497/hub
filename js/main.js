@@ -142,7 +142,7 @@ document.addEventListener('click', e => {
 });
 
 document.addEventListener('click', async e => {
-  if (!e.target.closest('[data-out]')) return;
+  if (!e.target.closest('.fbtns [data-out]')) return;
   // signing out empties this device, so what's still on its way goes first
   const left = () => state.unsaved() || W.unsynced() || Food.unsynced();
   if (left()) await Promise.race([Promise.all([state.push(), W.flush(), Food.flush()]), new Promise(r => setTimeout(r, 4000))]);

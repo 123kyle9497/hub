@@ -869,7 +869,7 @@ ol.steps{padding-left:20px;margin:0}ol.steps li{margin-bottom:10px;line-height:1
 .mlnew{margin-top:18px}:is(.mlnew,.mlw) textarea{display:block;min-height:70px;resize:none}
 .mla{display:flex;align-items:center;gap:8px;margin-top:8px}.mla [data-send]{margin-left:auto}.mla label:focus-within{outline:2px solid var(--fill);outline-offset:2px}
 .mlph{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.mlph:empty{display:none}.mlph>*{position:relative;width:72px;height:72px;padding:0;border:0;border-radius:12px;background:var(--paper2);overflow:hidden}.mlph img{display:block;width:100%;height:100%;object-fit:cover}.mlph button[data-zoom]{cursor:zoom-in}
-.mlph [data-out]{position:absolute;top:0;right:0;width:36px;height:36px;padding:0 5px 5px 0;justify-content:flex-end;align-items:flex-start;border:0;background:none}.mlph [data-out] .ic{width:24px;height:24px;margin:4px 0 0;padding:5px;border-radius:50%;background:rgba(21,23,31,.72);color:#fff;stroke-width:2.6}
+.mlph [data-less]{position:absolute;top:0;right:0;width:36px;height:36px;padding:0 5px 5px 0;justify-content:flex-end;align-items:flex-start;border:0;background:none}.mlph [data-less] .ic{width:24px;height:24px;margin:4px 0 0;padding:5px;border-radius:50%;background:rgba(21,23,31,.72);color:#fff;stroke-width:2.6}
 .chips.mlu{margin:14px -16px 0;padding:0 16px 2px}.chips.mlu:empty{display:none}
 /* what was eaten */
 .mll{margin-top:12px;border-top:1px solid var(--rule)}.mll:empty{margin-top:14px;border:0}.mlr .loading{color:var(--acc);font-weight:550}.mlr .late{color:var(--bad)}.mlr em{font-style:normal;font-weight:600;color:var(--ink2)}
@@ -1363,7 +1363,7 @@ h1{font-size:27px}
 .crshead{padding:16px}.crshead .grow{flex:1 0 100%}.crshead .acts{width:100%}.crshead .acts button:first-child{flex:1;justify-content:center}
 .addlink{grid-template-columns:minmax(0,1fr) auto}.addlink input:first-child{grid-column:1/3}
 .sthd .acts{width:100%}.sthd .acts .sm{padding-inline:11px}.sthd .vt{flex:1 0 auto}.sthd .vt .btn{flex:1 0 auto;justify-content:center;padding-inline:7px}
-.card{padding:4px 14px}.card.pad{padding:14px}.fig.bfig{height:190px}.card.mlc{padding:14px 14px 4px}.chips.mlu{margin-inline:-14px;padding-inline:14px}.food{scroll-margin-top:12px}.mlnew .btn,.mlnew button:not([data-out]){padding-block:11px}.mln{display:contents}.mln b{grid-column:1/-1}.mlq input{padding-block:8px}.evone{grid-template-columns:minmax(0,1fr);gap:14px}.evone .evprog{margin-top:0}.lw{padding:0 14px 14px}.lwh{margin:0 -14px 6px;padding:13px 14px}
+.card{padding:4px 14px}.card.pad{padding:14px}.fig.bfig{height:190px}.card.mlc{padding:14px 14px 4px}.chips.mlu{margin-inline:-14px;padding-inline:14px}.food{scroll-margin-top:12px}.mlnew .btn,.mlnew button:not([data-less]){padding-block:11px}.mln{display:contents}.mln b{grid-column:1/-1}.mlq input{padding-block:8px}.evone{grid-template-columns:minmax(0,1fr);gap:14px}.evone .evprog{margin-top:0}.lw{padding:0 14px 14px}.lwh{margin:0 -14px 6px;padding:13px 14px}
 
 body.grid #toast{bottom:calc(150px + env(safe-area-inset-bottom,0px))}
 /* over an open form the message goes to the top, whatever page is behind it */
