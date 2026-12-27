@@ -95,7 +95,7 @@ const busy = new Map();   // being counted from this window: { step }
 const WAIT = { net: [2, 5, 15, 30, 60], cut: [1, 3, 10, 30, 60], busy: [20, 60, 180], server: [5, 20, 60], save: [3, 30], photo: [1], signin: [1] };
 const SAYS = { cut: 'The connection broke each time.', server: 'Hub’s server had a problem.', photo: 'One of the photos hasn’t arrived yet. It’s still on the device that took it.', setup: 'The food tables aren’t in Supabase yet.' };
 let timer = null;
-function ask(m) { setAsk(m.id, { was: m.run || '' }); work(); }
+function ask(m) { setAsk(m.id, { was: m.run || '' }); work(); emit(); }
 export const again = id => { const m = byId(id); if (m) ask(m); };
 export function work() {
   clearTimeout(timer); let next = Infinity;

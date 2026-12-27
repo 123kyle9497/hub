@@ -129,6 +129,7 @@ function writer(el, o) {
 
 // ---------- one meal ----------
 // Everything in it can be put right: an amount (the rest follows), a number, a food, or by telling Claude, who then counts it again.
+const wide = v => `calc(${Math.max(3, String(v).length)}ch + 24px)`;   // a box as wide as its number
 const blank = () => ({ id: crypto.randomUUID().slice(0, 8), name: '', qty: 1, unit: 'serving', per: 1, kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, guess: false });
 const looks = m => JSON.stringify([m.run, m.name, m.items, m.photos, m.said, m.note, m.date, m.at]);
 function mealSheet(id, start) {
@@ -163,7 +164,7 @@ ${l.length && m.note ? `<p class="innote">${esc(m.note)}</p>` : ''}${src.length 
   };
   const line = x => {
     const o = open == x.id;
-    return `<div class="mlf${o ? ' open' : ''}" data-f="${x.id}">${was ? `<span class="mln"><b>${esc(x.name || 'New food')}</b><span class="mlq">${x.guess ? 'about ' : ''}<input data-q inputmode="decimal" value="${+x.qty}" aria-label="How much: ${esc(x.name)}"> ${esc(x.unit)}</span></span>${['kcal', ...MACROS].map(k => `<span data-v="${k}"></span>`).join('')}<button type="button" class="icb" data-edit aria-expanded="${o}" aria-label="Change ${esc(x.name || 'this food')}">${ic('more')}</button>` : ''}
+    return `<div class="mlf${o ? ' open' : ''}" data-f="${x.id}">${was ? `<span class="mln"><b>${esc(x.name || 'New food')}</b><span class="mlq">${x.guess ? 'about ' : ''}<input data-q inputmode="decimal" value="${+x.qty}" style="width:${wide(+x.qty)}" aria-label="How much: ${esc(x.name)}"><span>${esc(x.unit)}</span></span></span>${['kcal', ...MACROS].map(k => `<span data-v="${k}"></span>`).join('')}<button type="button" class="icb" data-edit aria-expanded="${o}" aria-label="Change ${esc(x.name || 'this food')}">${ic('more')}</button>` : ''}
 ${o || !was ? `<div class="mle"><label class="w">Food<input data-e="name" value="${esc(x.name)}" placeholder="What it was"${!was ? ' data-first' : ''}></label>${was ? `<label>Unit<input data-e="unit" value="${esc(x.unit)}"></label>` : ''}${PARTS.map(k => `<label>${NAMES[k]}<input data-e="${k}" inputmode="decimal" value="${x[k] || x.name && was ? +eaten(x, k).toFixed(k == 'kcal' ? 0 : 1) : ''}" placeholder="${k == 'kcal' ? 'kcal' : 'g'}"></label>`).join('')}${m.items.length > 1 || was ? `<button type="button" class="lnk w" data-rm>Take it out</button>` : ''}</div>` : ''}</div>`;
   };
   const sums = () => {
@@ -188,7 +189,7 @@ ${o || !was ? `<div class="mle"><label class="w">Food<input data-e="name" value=
   }
   f.addEventListener('input', e => {
     const x = e.target, D2 = x.dataset; if (!('q' in D2) && !D2.e) return; const y = of(x); touched = true;
-    if ('q' in D2) { y.qty = read(x.value); y.guess = false; }
+    if ('q' in D2) { y.qty = read(x.value); y.guess = false; x.style.width = wide(x.value); }
     else if (D2.e == 'name' || D2.e == 'unit') y[D2.e] = x.value.trim();
     else { for (const k of PARTS) y[k] = tidy(eaten(y, k)); y.qty ||= 1; y.per = y.qty; y[D2.e] = read(x.value); }   // the numbers are for what was eaten
     sums();
