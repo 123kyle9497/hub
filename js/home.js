@@ -7,7 +7,8 @@ import * as E from './events.js';
 import * as T from './timer.js';
 import * as Body from './body.js';
 import * as Food from './food.js';
-import { num } from './foodview.js';
+import * as Fuel from './fuel.js';
+import { num, span } from './foodview.js';
 import { total } from './macros.js';
 import * as Dt from './dates.js';
 import * as D from './plandata.js';
@@ -92,10 +93,10 @@ function workoutC(td, items) {
   const last7 = Array.from({ length: 7 }, (_, i) => days.find(y => y.date == Dt.addDays(td, i - 6))?.steps ?? 0), mx = Math.max(10000, ...last7), wts = days.filter(x => x.weight != null), lw = wts.at(-1), prev = [...wts].reverse().find(x => x.date <= Dt.addDays(td, -30));
   const ev = E.upcoming().find(x => x.date && x.status != 'skipped'), en = ev && E.daysTo(ev.date), others = items.filter(x => !(x.key.startsWith('wo:') && x.when == td) && !D.isSlot(x.key));
   const one = w => { const it = So.resolve('wo:' + w.id), l = it ? So.lines(it) : [], n = 5; return `<div class="ovw"><button class="tick" data-tick="wo:${w.id}" style="--k:var(--c-workout)" aria-pressed="${isDone(w)}" aria-label="${isDone(w) ? 'Not done' : 'Done'}: ${esc(W.title(w))}"></button><a href="#workout/today"><b>${esc(W.title(w))}${W.whoTag(w)}</b><small>${catDot(W.category(w))} ${esc(W.category(w))}</small></a>${isDone(w) ? '' : planChip('wo:' + w.id)}</div>${l.length ? `<ul class="ovi">${l.slice(0, n).map(x => `<li>${esc(x[0])}</li>`).join('')}${l.length > n ? `<li class="mut">and ${l.length - n} more</li>` : ''}</ul>` : ''}`; };
-  const live = p && p.start <= td && p.end >= td, fed = Food.days().at(-1)?.date >= Dt.addDays(td, -14), eat = total(Food.on(td).flatMap(m => m.items || [])), aim = Food.goals();   // fed: food is being logged these days
+  const live = p && p.start <= td && p.end >= td, fed = Food.days().at(-1)?.date >= Dt.addDays(td, -14), eat = total(Food.on(td).flatMap(m => m.items || [])), aim = Fuel.aim(td), of = k => (aim[k] ? ` of ${span(aim[k])}` : '');   // fed: food is being logged these days
   return card('workout', '#workout/today', `${T.running() ? '<a class="notice" href="#workout/today">Timer running</a>' : ''}${ws.length ? ws.map(one).join('') : `<p class="ovr"><b>Rest day.</b> ${next ? `Next is <a href="#workout/today/${next.date}">${esc(W.title(next))}</a>, ${D.relMid(next.date)}.` : 'Nothing planned yet.'}</p>`}${rows(others, 'workout', 2)}
 ${p ? `<a class="ovpl" href="#workout/program"><span><b>${esc(p.name || 'Workout plan')}</b><small>${live ? `Week ${Pg.weekNo(p)} of ${Pg.weeksOf(p)}` : p.start > td ? `Starts ${D.relMid(p.start)}` : 'Finished'}</small></span>${bar(live ? Pg.weekNo(p) / Pg.weeksOf(p) : p.start > td ? 0 : 1)}</a>` : ''}
-${fed || aim.kcal ? `<a class="ovpl" href="#workout/body"><span><b>Food</b><small>${num(eat.kcal)}${aim.kcal ? ` of ${num(aim.kcal)}` : ''} kcal, ${num(eat.protein)}${aim.protein ? ` of ${num(aim.protein)}` : ''} g protein</small></span>${aim.kcal ? bar(eat.kcal / aim.kcal) : ''}</a>` : ''}`,
+${fed || aim.kcal ? `<a class="ovpl" href="#workout/body"><span><b>Food</b><small>${num(eat.kcal)}${of('kcal')} kcal, ${num(eat.protein)}${of('protein')} g protein</small></span>${aim.kcal ? bar(eat.kcal / aim.kcal[1]) : ''}</a>` : ''}`,
   `${fig('#workout/body', 'Steps today', today?.steps != null ? today.steps.toLocaleString() : '–', `<span class="spark" aria-label="The last seven days">${last7.map((v, i) => `<i style="height:${Math.max(6, v / mx * 100)}%" class="${v >= 10000 ? 'hit' : ''}${i == 6 ? ' now' : ''}"></i>`).join('')}</span>`)}
 ${fig('#workout/body', 'Weight', lw ? lw.weight : '–', `<small>${lw && prev ? `${lw.weight > prev.weight ? '+' : '−'}${Math.abs(+(lw.weight - prev.weight).toFixed(1))} in 30 days` : lw ? 'lb' : 'Log it in Body'}</small>`)}
 ${ev ? fig(`#workout/events/e/${ev.id}`, 'Next event', en ? plural(en, 'day') : 'Today', `<small>${esc(ev.name)}</small>`) : fig('#workout/events', 'Next event', '–', '<small>Add one</small>')}`);

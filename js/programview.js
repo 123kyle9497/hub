@@ -9,6 +9,8 @@ import * as D from './plandata.js';
 import * as So from './sources.js';
 import * as P from './program.js';
 import * as Body from './body.js';
+import * as Fuel from './fuel.js';
+import { fuelSheet, span } from './foodview.js';
 import * as state from './state.js';
 import { KIND, pinRank } from './charts.js';
 import { picker } from './picker.js';
@@ -169,7 +171,7 @@ ${ls.length || ups.length ? `<section class="sect looks" style="order:1"><div cl
 <section class="sect" style="order:2"><div class="shead"><h2>${live ? 'This week' : over ? 'The last week' : 'The first week'}</h2><small>${range(doing.d, Dt.addDays(doing.d, 6))}${doing.easy ? ` · ${ts.word}` : ''}</small><a class="shr" href="#workout/plan/${doing.d.slice(0, 7)}">Calendar</a></div>${weekHtml(doing, ts)}</section>
 </div><div class="c2">
 <section class="sect" style="order:3"><div class="shead"><h2>Goals</h2><button class="shr" data-newgoal>${ic('plus')}Add a goal</button></div>${goalsHtml(plan, ts)}</section>
-</div></div>
+${foodHtml(plan, doing)}</div></div>
 <section class="sect"><div class="shead"><h2>Progressions</h2><small>${moving.length} moving</small><button class="shr" data-newtrack>${ic('plus')}New progression</button></div>
 ${moving.length ? groups.map(([n, l]) => `${groups.length > 1 && moving.length > 4 ? `<h3 class="tgp">${n}</h3>` : ''}<div class="trks">${l.map(t => trackHtml(t, moving.indexOf(t), plan.start)).join('')}</div>`).join('') : '<div class="empty"><b>No progressions yet</b><p>A lift or run shows up here once its numbers change from one workout to the next. Start one, or plan a few workouts in the calendar.</p></div>'}
 ${steady.length ? `<details class="stdy"${folded ? ' open' : ''}><summary>${steady.length} more that stay${steady.length == 1 ? 's' : ''} the same${steady.some(t => t.wave) ? ' or go round in a pattern' : ''}</summary><div class="card">${steady.map(t => `<a class="row" href="${thref(t)}" style="${col(t.cat)}"><i class="cdot"></i><span class="grow">${esc(t.name)}</span><small class="mut">${esc(t.wave ? `${t.start.say.replace(/ reps?$/, '')} to ${t.top.say}, over and over` : (t.next || t.steps.at(-1)).txt)} · ${t.count[0]} of ${t.count[1]}</small></a>`).join('')}</div></details>` : ''}</section>
@@ -198,6 +200,7 @@ ${rest.length > 2 ? `<section class="sect" style="order:6"><div class="card nxt"
     if ((b = q('[data-tickw]'))) return tick(W.byId(b.dataset.tickw));
     if ((b = q('[data-open]'))) return workoutSheet(b.dataset.open);
     if (q('[data-slots]')) return slotSheet(plan);
+    if (q('[data-fuel]')) return fuelSheet(plan, again);
     if (q('[data-editplan]')) return editPlan(plan, again);
     if (q('[data-okplans]')) { for (const p of all) if (p.auto) P.savePlan({ ...p }); toast('Saved.'); return again(); }
     if (q('[data-newplan]')) return editPlan(null, p => { location.hash = `${base}/p/${p.id}`; }, all.at(-1));
@@ -276,6 +279,16 @@ function goalsHtml(plan, ts) {
   const rows = l.map(row), few = rows.length > 6 && !allGoals, show = new Set(few ? [...rows.filter(r => r.late), ...rows.filter(r => !r.late)].slice(0, 5) : rows);
   const list = ideas.map((g, i) => `<button data-idea="${i}" style="${col(X.byId(g.ex)?.category || 'Event')}">${ic('plus')}<b>${esc(P.goalTitle(g))}</b><span>${short(g.by)}</span></button>`).join('') + (ideas.length > 2 ? `<button class="gla" data-ideas>Add all ${ideas.length}</button>` : '');
   return `${l.length ? `<div class="card gls">${rows.filter(r => show.has(r)).map(r => r.html).join('')}${rows.length > 6 ? `<button class="gol gmr" data-allgoals aria-expanded="${!few}">${few ? `All ${rows.length} goals` : 'Show fewer'}</button>` : ''}</div>` : ''}${!ideas.length ? (l.length ? '' : '<div class="card gli"><small>Say what you’re training for: a weight, a distance, a pace, an event.</small></div>') : l.length ? `<details class="card gli"><summary>The plan is also heading for ${plural(ideas.length, 'more thing')}</summary>${list}</details>` : `<div class="card gli"><small>Your plan is heading for these. Pick one to make it a goal.</small>${list}</div>`}`;
+}
+// What to eat each day of a week of the plan, a range for each (fuel.js)
+function foodHtml(plan, wk) {
+  if (plan.person == 'her') return '';
+  const F = plan.food, head = b => `<section class="sect" style="order:4"><div class="shead"><h2>Eating goals</h2>${F ? `<small>${range(wk.d, Dt.addDays(wk.d, 6))}</small>` : ''}${b}</div>`;
+  if (!F) return `${head('')}<div class="card nxt"><p>Calories and macros for each day, as a range that grows with the training. Body shows the day’s goal.</p><button data-fuel>Set eating goals</button></div></section>`;
+  const ds = Array.from({ length: 7 }, (_, i) => Dt.addDays(wk.d, i)).map(d => { const ws = wk.ws.filter(w => w.date == d && !P.isSkipped(w)); return { d, ws, ...Fuel.reckon(F, ws) }; }), avg = [0, 1].map(i => Math.round(ds.reduce((n, x) => n + x.kcal[i], 0) / 70) * 10);
+  const top = P.workoutsIn(plan).reduce((m, w) => m.set(w.date, [...(m.get(w.date) || []), w]), new Map()), most = [...top].map(([d, ws]) => ({ d, ws, ...Fuel.reckon(F, ws) })).sort((a, b) => b.more - a.more)[0];
+  return `${head('<button class="shr" data-fuel>Edit</button>')}<div class="card pad fuw"><p class="fup"><b>${span(F.protein)} g of protein</b> every day</p><table><thead><tr><th></th><th>kcal</th><th>Carbs</th><th>Fat</th></tr></thead><tbody>${ds.map(x => `<tr${x.d == Dt.today() ? ' class="now"' : ''}><th><b>${Dt.fmt(x.d, { weekday: 'short' })}</b><small>${x.ws.length ? esc(x.ws.map(w => W.title(w)).join(' + ')) : 'No training'}</small></th><td><b>${span(x.kcal)}</b></td><td>${span(x.carbs)}</td><td>${span(x.fat)}</td></tr>`).join('')}</tbody></table>
+<p class="mut small">Carbs and fat in grams. Lower end at 5k steps or fewer, upper end at 10k. This week averages ${span(avg)} kcal a day.${most?.more ? ` The biggest day is ${P.day(most.d)}: ${span(most.kcal)}.` : ''}</p>${F.note ? `<p class="innote">${esc(F.note)}</p>` : ''}</div></section>`;
 }
 function handHtml(a, b) {
   const h = P.handover(a, b), row = x => `<li style="${col(x.b.cat)}"><i class="cdot"></i><b>${esc(x.b.name)}</b><span>${esc(x.from)} ${ic('right')} ${esc(x.to)}</span>${x.big ? '<em>A big jump</em>' : ''}</li>`, names = l => l.slice(0, 6).map(t => esc(t.cardio ? t.name : t.e.name)).join(', ') + (l.length > 6 ? ` and ${l.length - 6} more` : '');
