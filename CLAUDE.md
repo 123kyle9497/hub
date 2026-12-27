@@ -197,6 +197,7 @@ and Claude counts it. Everything can be put right by hand, and a meal had often 
 - Counting: the app saves the meal, then asks `POST /api/meal/<id>`. The server reads it as the person who asks (their sign-in, so RLS holds), asks
   Claude and writes the foods into the row, so it gets there even when the phone is put away meanwhile. Asked again while it's going on, it listens
   in; asked again afterwards, it gives what came out. Nothing is paid for twice. `asks` in `food.js` remembers what's still to be counted and tries again.
+  A key that's missing or no longer accepted (they can run out) shows as a card with the steps on Body.
 - The model is `MODEL` in `worker/index.js` (`claude-opus-5-6`, the user's choice on 2026-12-26, a few cents a meal), what it's told is `SYSTEM` there.
   It gets what was typed, the photos and the count before, nothing else about the person. It opens links and searches with Anthropic's own web tools.
 

@@ -77,7 +77,7 @@ export async function refresh() {
   const [ok] = await Promise.all([R.refresh(), sumUp()]);
   if (ok) older.forEach(d => loaded.add(d));
   // what was waiting for a signal, or for the key, gets another chance
-  const l = asks(); for (const a of Object.values(l)) if (a.last == 'net' || a.code == 'no_key') Object.assign(a, { at: 0, code: null }); cache.set('meal-asks', l);
+  const l = asks(); for (const a of Object.values(l)) if (a.last == 'net' || KEY.test(a.code)) Object.assign(a, { at: 0, code: null }); cache.set('meal-asks', l);
   emit(); work(); Pics.tidy();
   const loose = R.all().filter(m => !(m.id in l)).flatMap(m => m.photos); if (loose.length) Pics.send(loose).catch(() => {});
 }
@@ -94,6 +94,7 @@ const busy = new Map();   // being counted from this window: { step }
 // (cut: the line broke while it was being counted. That goes on without us, so asking again gives what came out of it.)
 const WAIT = { net: [2, 5, 15, 30, 60], cut: [1, 3, 10, 30, 60], busy: [20, 60, 180], server: [5, 20, 60], save: [3, 30], photo: [1], signin: [1] };
 const SAYS = { cut: 'The connection broke each time.', server: 'Hub’s server had a problem.', photo: 'One of the photos hasn’t arrived yet. It’s still on the device that took it.', setup: 'The food tables aren’t in Supabase yet.' };
+const KEY = /^(no|bad)_key$/;   // nothing gets counted until there's a (new) key in Cloudflare
 let timer = null;
 function ask(m) { setAsk(m.id, { was: m.run || '' }); work(); emit(); }
 export const again = id => { const m = byId(id); if (m) ask(m); };
@@ -140,12 +141,12 @@ async function listen(id, was, say) {
     return r.status >= 500 ? { code: 'server' } : { code: 'none', text: 'The part of Hub that counts isn’t on the server yet.' };
   } catch (e) { throw Object.assign(e, { cut: begun }); } finally { clearTimeout(quiet); }
 }
-// How it's going with a meal: { doing }, { wait }, { code, text } if it didn't work, { open } if nobody has asked, null if it's counted
+// How it's going with a meal: { doing }, { wait }, { code, text, key } if it didn't work (key: for lack of one that works), { open } if nobody has asked, null if it's counted
 export function status(m) {
   const b = busy.get(m.id), a = asks()[m.id];
   if (b) return { doing: b.step || 'One moment' };
   if (!a || (m.run || '') != a.was) return m.items ? null : { open: true };
-  if (a.code) return { code: a.code, text: a.text };
+  if (a.code) return { code: a.code, text: a.text, key: KEY.test(a.code) };
   return { wait: a.last == 'busy' ? 'Claude is busy, trying again soon' : a.last && a.last != 'net' ? 'Trying again' : a.last || !ctx.user || !navigator.onLine ? 'Waiting for a signal' : 'Next in line' };
 }
 

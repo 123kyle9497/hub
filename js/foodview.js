@@ -35,10 +35,10 @@ export default function food(day) {
     onSend: (text, photos) => Food.add({ text, photos, date: at(), at: at() == Dt.today() ? nowAt() : null }) });
 
   const draw = () => {
-    const d = at(), here = Food.here(d), ms = Food.on(d), t = total(ms.flatMap(m => m.items || [])), bad = Food.trouble(), setup = bad == 'setup';
+    const d = at(), here = Food.here(d), ms = Food.on(d), t = total(ms.flatMap(m => m.items || [])), bad = Food.trouble(), setup = bad == 'setup', key = ms.concat(Food.on(Dt.today())).map(Food.status).find(s => s?.key);
     $('b', nav).textContent = D.rel(d); $('[data-go="1"]', nav).disabled = d == Dt.today(); $('[data-now]', nav).hidden = d == Dt.today();
     el.classList.toggle('off', setup); el.classList.toggle('past', d != Dt.today());
-    put('help', setup ? STEPS.setup() : ms.concat(Food.on(Dt.today())).some(m => Food.status(m)?.code == 'no_key') ? STEPS.key() : '');
+    put('help', setup ? STEPS.setup() : key ? STEPS.key(key.code == 'bad_key') : '');
     if (setup) return sql();
     put('sum', here ? sum(t) : ''); rows(here ? ms : []);
     put('usual', d == Dt.today() ? Food.usual(nowAt()).map(m => `<button type="button" class="chip" data-again="${m.id}">${esc(m.name)}<small>${num(m.kcal)} kcal</small></button>`).join('') : '');
@@ -50,10 +50,10 @@ export default function food(day) {
 <div class="mlm">${MACROS.map(k => `<div style="--c:var(--${k})"><span>${dot(k)}${NAMES[k]}</span><b>${num(t[k])}<small> ${g[k] ? `of ${num(g[k])} g` : 'g'}</small></b>${g[k] ? `<span class="pbar"><i style="width:${Math.min(100, t[k] / g[k] * 100)}%"></i></span>` : ''}</div>`).join('')}</div>`;
   };
   const row = m => {
-    const s = Food.status(m), n = m.items?.length, sub = s?.doing ? `<span class="loading">${esc(s.doing)}…</span>` : s?.wait ? `<span>${esc(s.wait)}</span>` : s?.code ? `<span class="late">${esc(s.code == 'no_key' ? 'Waiting for Claude’s key' : s.text)}</span>`
+    const s = Food.status(m), n = m.items?.length, sub = s?.doing ? `<span class="loading">${esc(s.doing)}…</span>` : s?.wait ? `<span>${esc(s.wait)}</span>` : s?.code ? `<span class="late">${esc(s.key ? 'Waiting for Claude’s key' : s.text)}</span>`
       : n ? MACROS.map(k => `<span>${num(m[k])} ${k}</span>`).join('') : m.items ? `<span><em>Claude asks:</em> ${esc(m.note)}</span>` : '<span>Not counted yet</span>';
     return `${m.photos.length ? `<img class="mlp" data-pic="${m.photos[0]}" alt="">` : ''}<button type="button" class="todob" data-meal="${m.id}"><b>${esc(called(m))}</b><span class="meta">${sub}</span></button>${n && !s ? `<span class="mlk"><b>${m.items.some(x => x.guess) ? '<i aria-label="about">~</i>' : ''}${num(m.kcal)}<small> kcal</small></b><small>${clock(m.at)}</small></span>`
-      : s?.open || s?.code && s.code != 'no_key' ? `<button type="button" class="sm" data-try="${m.id}">${s.open ? 'Count it' : 'Try again'}</button>` : s ? '' : `<span class="mlk"><small>${clock(m.at)}</small></span>`}`;
+      : s?.open || s?.code && !s.key ? `<button type="button" class="sm" data-try="${m.id}">${s.open ? 'Count it' : 'Try again'}</button>` : s ? '' : `<span class="mlk"><small>${clock(m.at)}</small></span>`}`;
   };
   // Row by row, so that a photo that's there stays there
   const rows = ms => {
@@ -88,7 +88,7 @@ const again = m => { const x = Food.eatAgain(m, Dt.today(), nowAt()); toast(`${m
 // What still has to be set up, and by whom it can be: only the owner of Supabase and Cloudflare
 const STEPS = {
   setup: () => `<div class="card pad"><p class="mlh"><b>One step first</b></p><p class="mut">The food log needs its tables. Copy the SQL, open a ${link(`https://supabase.com/dashboard/project/${new URL(SUPABASE_URL).hostname.split('.')[0]}/sql/new`, 'new query in Supabase')}, paste it in and press Run. Then come back here.</p><div class="acts"><button type="button" class="p" data-sql>Copy the SQL</button><button type="button" data-retry>I ran it</button></div></div>`,
-  key: () => `<div class="card pad"><p class="mlh"><b>One step left: a key for Claude</b></p><p class="mut">What you add is kept, and gets counted as soon as the key is there.</p><ol class="steps"><li>Make one in the ${link('https://platform.claude.com/keys/api-keys', 'Claude Console')} and copy it.</li><li>In ${link('https://dash.cloudflare.com/?to=/:account/workers-and-pages', 'Cloudflare')}, open <b>hub</b>, then Settings, then Variables and Secrets, and press Add.</li><li>Type <b>Secret</b>, name <code>ANTHROPIC_API_KEY</code> <button type="button" class="sm" data-copy="ANTHROPIC_API_KEY">Copy</button>, and the key as its value. Press Deploy.</li></ol><div class="acts"><button type="button" class="p" data-retry>I added it</button></div></div>`,
+  key: bad => `<div class="card pad"><p class="mlh"><b>${bad ? 'Claude doesn’t accept the key' : 'One step left: a key for Claude'}</b></p><p class="mut">${bad ? 'It may have run out, or not have been copied whole. ' : ''}What you add is kept, and gets counted as soon as ${bad ? 'a new one' : 'the key'} is there.</p><ol class="steps"><li>Make one in the ${link('https://platform.claude.com/keys/api-keys', 'Claude Console')} and copy it. Let it expire <b>Never</b>, and pick your workspace as its scope, not Organization.</li><li>In ${link('https://dash.cloudflare.com/?to=/:account/workers-and-pages', 'Cloudflare')}, open <b>hub</b>, then Settings, then Variables and Secrets, ${bad ? 'and edit <code>ANTHROPIC_API_KEY</code>.</li><li>Put the new key in as its value' : 'and press Add.</li><li>Type <b>Secret</b>, name <code>ANTHROPIC_API_KEY</code> <button type="button" class="sm" data-copy="ANTHROPIC_API_KEY">Copy</button>, and the key as its value'}. Press Deploy.</li></ol><div class="acts"><button type="button" class="p" data-retry>${bad ? 'I changed it' : 'I added it'}</button></div></div>`,
 };
 // (fetched before it's asked for: Safari only lets a press copy what's there already)
 const sql = () => { sql.text ??= ''; if (!sql.text) fetch('supabase/010_food.sql').then(r => (r.ok ? r.text() : '')).then(t => { sql.text = t; }).catch(() => {}); };

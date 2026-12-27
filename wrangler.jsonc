@@ -7,5 +7,6 @@
   "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   "durable_objects": { "bindings": [{ "name": "COUNTER", "class_name": "Counter" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Counter"] }],
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  "keep_vars": true   // a key that was added as Text instead of Secret isn't dropped by the next version
 }

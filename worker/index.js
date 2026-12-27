@@ -203,7 +203,7 @@ function told(e) {
   if (!(e instanceof Anthropic.APIError)) return new Told('oops', 'Something went wrong while counting.');
   const { status: n, type } = e, say = e.apiMessage || e.message;
   if (n == 402 || type == 'billing_error' || /credit balance/i.test(say)) return new Told('no_credit', 'Your Claude account is out of credit.');
-  if (n == 401) return new Told('bad_key', 'Claude doesn’t accept the key that’s in Cloudflare.');
+  if (n == 401 || /not scoped to a workspace/i.test(say)) return new Told('bad_key', 'Claude doesn’t accept the key that’s in Cloudflare.');
   if (e instanceof Anthropic.APIConnectionError || n == 429 || n >= 500 || /overloaded|rate_limit|timeout|api_error/.test(type)) return new Told('busy', 'Claude is busy right now.');
   return new Told('claude', `Claude couldn’t take that: ${say.slice(0, 240)}`);
 }
