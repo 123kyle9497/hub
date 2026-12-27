@@ -1,7 +1,7 @@
 // Lets the app open at once on any signal, or none: network first, but when the page isn't there within half a second, or one
 // of its files within two, it opens from the last copy instead, all of it: files of two versions don't work together.
 // A new version is fetched in the background either way (install, below), and main.js shows it when it's ready.
-const C = 'hub-v34', WEB = 'hub-web-1';
+const C = 'hub-v35', WEB = 'hub-web-1';
 let weak = 0, newer = false;   // weak: until then everything comes from the copy. newer: this page got a file the copy doesn't have
 const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest', './css/app.css',
   './fonts/figtree.woff2', './fonts/figtree-italic.woff2', './fonts/fraunces.woff2', './fonts/fraunces-italic.woff2',
@@ -11,7 +11,7 @@ const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest', '.
   './js/bible.js', './js/body.js', './js/budget.js', './js/charts.js', './js/earmarks.js', './js/events.js', './js/eventsview.js',
   './js/exercises.js', './js/history.js', './js/import-old.js', './js/journal.js', './js/library.js', './js/money.js', './js/picker.js',
   './js/plan.js', './js/program.js', './js/programview.js', './js/progress.js', './js/study.js', './js/studying.js', './js/studyutil.js',
-  './js/food.js', './js/foodview.js', './js/macros.js', './js/pics.js', './js/rows.js',
+  './js/food.js', './js/foodview.js', './js/fuel.js', './js/macros.js', './js/pics.js', './js/rows.js',
   './js/under.js', './js/usual.js', './js/timer.js', './js/today.js', './js/trends.js', './js/workout.js', './js/workouts.js', './js/worship.js',
   './data/wsc.json', './data/wcf.json'];
 self.addEventListener('install', e => {

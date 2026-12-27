@@ -4,7 +4,9 @@ import { ctx, cache, everything, says } from './db.js';
 import { SUPABASE_URL, SUPABASE_KEY } from '../config.js';
 import * as Dt from './dates.js';
 import * as Food from './food.js';
-import food, { NAMES, num } from './foodview.js';
+import * as Fuel from './fuel.js';
+import * as W from './workouts.js';
+import food, { NAMES, num, span } from './foodview.js';
 import { esc, toast } from './util.js';
 
 let list = cache.get('daily', []), loadErr = '', token = null;
@@ -140,9 +142,10 @@ Request Body <b>JSON</b>, three fields:${field('p_token (Text)', token)}<div cla
   });
   draw(); refresh();
   const size = () => (el.isConnected ? charts() : removeEventListener('resize', size)); addEventListener('resize', size);
-  const offs = [onChange(re), Food.onChange(() => { const k = JSON.stringify(Food.days()) + JSON.stringify(Food.goals()); if (k != re.k) { re.k = k; re(); } })];
+  const looks = () => JSON.stringify([Food.days(), Food.goals(), Fuel.aim(Dt.today())]);
+  const offs = [onChange(re), ...[Food, W].map(x => x.onChange(() => { const k = looks(); if (k != re.k) { re.k = k; re(); } }))];
   function re() { if (!el.isConnected) return offs.forEach(f => f()); if (!el.contains(document.activeElement) || document.activeElement.tagName == 'BUTTON') draw(); }
-  re.k = JSON.stringify(Food.days()) + JSON.stringify(Food.goals());
+  re.k = looks();
 }
 
 // ---------- charts ----------
@@ -191,10 +194,13 @@ function eatSay(l, wts, k, td) {
   return `${num(avg(had.map(x => x[k])))} ${k == 'kcal' ? 'kcal' : `g of ${NAMES[k].toLowerCase()}`} a day on average, over ${had.length} day${had.length > 1 ? 's' : ''} you logged.${first < Dt.addDays(td, -13) && w[0] && w[1] ? ` In that time your weight went from ${w[0].toFixed(1)} to ${w[1].toFixed(1)} lb.` : ''}`;
 }
 function foodChart(fig, l, from, to, key) {
-  const n = (ms(to) - ms(from)) / 864e5 + 1, wk = n > 120, by = new Map(), goal = Food.goals()[key], unit = key == 'kcal' ? 'kcal' : 'g';
+  const n = (ms(to) - ms(from)) / 864e5 + 1, wk = n > 120, by = new Map(), aims = new Map(), unit = key == 'kcal' ? 'kcal' : 'g';
   if (wk) for (const p of l) { const m = Dt.mondayOf(p.date); (by.get(m) || by.set(m, []).get(m)).push(p); }
-  const pts = wk ? [...by].map(([m, x]) => ({ date: m < from ? from : m, ...Object.fromEntries(Object.keys(NAMES).map(k => [k, avg(x.map(y => y[k]))])) })) : l, top = Math.max(goal || 0, ...pts.map(p => p[key])) || 1;
+  const pts = wk ? [...by].map(([m, x]) => ({ date: m < from ? from : m, ...Object.fromEntries(Object.keys(NAMES).map(k => [k, avg(x.map(y => y[k]))])) })) : l;
+  // what to aim for: the same every day is a line, a range that goes with the training a band
+  for (let d = wk ? Dt.mondayOf(from) : from; d <= to; d = Dt.addDays(d, wk ? 7 : 1)) { const g = Array.from({ length: wk ? 7 : 1 }, (_, i) => Fuel.aim(Dt.addDays(d, i))[key]).filter(Boolean); if (g.length) aims.set(d, [0, 1].map(i => avg(g.map(x => x[i])))); }
+  const flat = [...aims.values()].every(g => g[0] == g[1] && g[0] == [...aims.values()][0][0]), goal = flat && [...aims.values()][0]?.[0], top = Math.max(...[...aims.values()].map(g => g[1]), ...pts.map(p => p[key])) || 1;
   const step = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000].find(s => top / s <= 4) || 5000, ticks = []; for (let v = 0; v <= top + step * .2; v += step) ticks.push(v);
-  chart(fig, { pts, from, to, lo: 0, hi: Math.max(top * 1.06, ticks.at(-1)), ticks, lab: v => num(v), say: p => `<b>${wk ? `Week of ${Dt.fmt(p.date, { month: 'short', day: 'numeric' })}` : day(p.date)}</b> ${num(p[key])} ${unit}${wk ? ' a day' : ''} <span>${key == 'kcal' ? `${num(p.protein)} protein, ${num(p.carbs)} carbs, ${num(p.fat)} fat` : `${num(p.kcal)} kcal`}</span>`,
-    marks: (X, Y, Wd) => { const bw = Math.max(1.5, Math.min(22, (Wd - L - R) / (wk ? n / 7 : n) - 2)); return `<g style="--c:var(${key == 'kcal' ? '--fill' : `--${key}`})">${pts.map(p => { const h = Math.max(1, Y(0) - Y(p[key])), r = Math.min(4, bw / 2, h); return `<path class="mlbar" d="M${(X(p.date) - bw / 2).toFixed(1)} ${Y(0)}v${-(h - r)}q0 ${-r} ${r} ${-r}h${bw - 2 * r}q${r} 0 ${r} ${r}v${h - r}z"/>`; }).join('')}</g>${goal ? `<line class="mlgoal" x1="${L}" x2="${Wd - R}" y1="${Y(goal)}" y2="${Y(goal)}"/><text class="mlgt" x="${Wd - R}" y="${Y(goal) - 6}" text-anchor="end">Goal ${num(goal)}</text>` : ''}`; } });
+  chart(fig, { pts, from, to, lo: 0, hi: Math.max(top * 1.06, ticks.at(-1)), ticks, lab: v => num(v), say: p => `<b>${wk ? `Week of ${Dt.fmt(p.date, { month: 'short', day: 'numeric' })}` : day(p.date)}</b> ${num(p[key])} ${unit}${wk ? ' a day' : ''} <span>${key == 'kcal' ? `${num(p.protein)} protein, ${num(p.carbs)} carbs, ${num(p.fat)} fat` : `${num(p.kcal)} kcal`}${aims.get(wk ? Dt.mondayOf(p.date) : p.date) && !flat ? `, goal ${span(aims.get(wk ? Dt.mondayOf(p.date) : p.date))}` : ''}</span>`,
+    marks: (X, Y, Wd) => { const bw = Math.max(1.5, Math.min(22, (Wd - L - R) / (wk ? n / 7 : n) - 2)); const sw = (Wd - L - R - 12) / Math.max(1, n - 1) * (wk ? 7 : 1); return `${goal ? '' : `<clipPath id="mlclip"><rect x="${L}" y="0" width="${Wd - L - R}" height="400"/></clipPath><g clip-path="url(#mlclip)">${[...aims].map(([d, g]) => `<rect class="mlband" x="${(X(d) - (wk ? 0 : sw / 2)).toFixed(1)}" y="${Y(g[1]).toFixed(1)}" width="${(sw + .4).toFixed(1)}" height="${Math.max(2, Y(g[0]) - Y(g[1])).toFixed(1)}"/>`).join('')}</g>`}<g style="--c:var(${key == 'kcal' ? '--fill' : `--${key}`})">${pts.map(p => { const h = Math.max(1, Y(0) - Y(p[key])), r = Math.min(4, bw / 2, h); return `<path class="mlbar" d="M${(X(p.date) - bw / 2).toFixed(1)} ${Y(0)}v${-(h - r)}q0 ${-r} ${r} ${-r}h${bw - 2 * r}q${r} 0 ${r} ${r}v${h - r}z"/>`; }).join('')}</g>${goal ? `<line class="mlgoal" x1="${L}" x2="${Wd - R}" y1="${Y(goal)}" y2="${Y(goal)}"/><text class="mlgt" x="${Wd - R}" y="${Y(goal) - 6}" text-anchor="end">Goal ${num(goal)}</text>` : ''}`; } });
 }

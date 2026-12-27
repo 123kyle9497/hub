@@ -38,7 +38,7 @@ waits in the "Any time" row on top of it.
 1. Edit files. There is no build step: plain ES modules. (Only the server part has one, and Cloudflare does it: it installs what `package.json`
    asks for and bundles `worker/`. Check a change to that with `npx wrangler deploy --dry-run`.)
 2. If any file is added, or a cached file changes, bump the cache name in `sw.js` (`const C = 'hub-vNN'`, now
-   **hub-v34**) and add new files to `SHELL` (fonts, js, data are all listed there). `WEB = 'hub-web-1'` is a second
+   **hub-v35**) and add new files to `SHELL` (fonts, js, data are all listed there). `WEB = 'hub-web-1'` is a second
    cache for the Bible text (`data/web/`), kept across versions; bump it only if those files change.
    Never skip the bump: on a slow signal a device opens from its own copy, and only a new name brings it the new version.
 3. Commit to `main` and `git push -q origin main` (retry on network errors).
@@ -72,7 +72,7 @@ reach those addresses, and the bot says "Preview URL unavailable", so they may f
 - `js/state.js`: one synced JSON blob `state.S`, in Supabase table `hub_state` and localStorage `hub2`. Merged three
   ways between devices: arrays of objects with an `id` merge by id, plain objects by key, lists of words or numbers by what was
   added and taken out, other arrays last one wins.
-  `S.p` planner, `S.b` budget, `S.e` earmarks, `S.w` worship, `S.st` study, `S.j` journal, `S.wp` workout plans, `S.f` food goals.
+  `S.p` planner, `S.b` budget, `S.e` earmarks, `S.w` worship, `S.st` study, `S.j` journal, `S.wp` workout plans, `S.f` food goals, `S.mp` preset meals.
   `hub_state_history` keeps server-side backups.
   - **No device overwrites another.** A save says which copy it was made from (`updated_at`, kept as `hub2-at`) and only goes through if the
     server still has that one; otherwise it takes in the newer one first (`take`, `merge`) and tries again. `S._v` (which save of each
@@ -193,6 +193,11 @@ and Claude counts it. Everything can be put right by hand, and a meal had often 
   Nothing else adds up a meal. The day's sums for the charts beyond five weeks come from the view `meal_days`.
 - `run` says which count the foods are from, `hand:…` that they were changed by hand since. Two counts never end up mixed in one meal, and what was
   changed by hand is never replaced by a count nobody asked for (`mix` in `food.js`).
+- **Goals are part of the workout plan** (`fuel.js`, documented at the top). A plan's `food` holds the ranges for a day without training; each workout in the calendar
+  adds what it burns, 80% as carbs and 20% as fat, so nothing is stored per day and a moved workout takes its food along. A missed or skipped one counts for nothing, one that's
+  logged counts as done. `Fuel.aim(date)` is the only place that says what a day's goal is: the plan the day is in, else the goals typed in by hand (`S.f`). The form is
+  `fuelSheet` in `foodview.js`, opened from the plan page and from Body; a new plan's form starts from the numbers of the plan next to it.
+- **Presets** (`S.mp`, in `food.js`): meals to add with one tap, made from scratch, or from a meal with "Keep as a preset". `mealSheet(id, start, true)` is their form.
 - `rows.js` keeps a table the way `workouts.js` keeps workouts (on the device first, sent only over the copy it was changed from, merged otherwise,
   taken over from a closed window), written so that another table can use it. Workouts have their own copy of this on purpose.
 - `pics.js`: photos wait in IndexedDB until they're in the private bucket `meal-photos` (`<user>/<id>.jpg`), and stay on the device for a month.
@@ -323,7 +328,8 @@ Check:
 - Workout plan: a miss, two missed weeks, a short day, a day ahead, undo, putting numbers back, the hand-over to the next plan, for a
   plan that adds weight each time and for one that climbs in reps first, with warm-ups and light weeks.
 - Food: words, a link with a weight, photos; put right by hand, by telling Claude more, by both at once from two devices; closed while it's being
-  counted; no signal, then one; no key, no credit, a busy or refusing Claude; before `010_food.sql` was run; signing out with a photo not sent yet.
+  counted; no signal, then one; no key, no credit, a busy or refusing Claude; before `010_food.sql` was run; signing out with a photo not sent yet. Presets: made, changed, deleted, undone.
+  Goals: a plan with and without them, none and typed in, a day with two workouts, a long ride, a missed workout, the next plan, a second device.
 - Study flows (loads, courses, tasks, quick add, journal, books). Me/Hers filtering. Sync merge. Reading check-offs.
   Budget recording. The phone tab bar staying pinned.
 

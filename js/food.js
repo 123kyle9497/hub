@@ -5,7 +5,8 @@
 //   { id, date, at: 'HH:MM', name, said, photos: [id], items: [food], note, sources: [{ title, url }], run, kcal, protein, carbs, fat, fiber }
 //     items  the foods, see macros.js; the five numbers are what they add up to. null: not counted yet. []: Claude can't tell and asks, in `note`
 //     run    which count the foods are from. "hand:<count>:…": changed by hand since that count, or typed in (then there's no count in it)
-//   state.S.f = { kcal, protein, carbs, fat }: what to aim for in a day, each of them optional
+//   state.S.f = { kcal, protein, carbs, fat }: what to aim for in a day, each of them optional. A workout plan with its own goals comes first (fuel.js)
+//   state.S.mp = [{ id, name, items, note }]: presets, meals to add with one tap. Their foods are like a meal's
 import { ctx, cache, everything, says } from './db.js';
 import * as state from './state.js';
 import { rows, refused } from './rows.js';
@@ -159,6 +160,7 @@ export function save(m, was) {
   const x = was && state.same([m.name, m.items], [was.name, was.items]) ? m : { ...m, run: hand(m) }, cur = m.id && byId(m.id);
   return R.put(cur && was ? mix(was, x, cur) : x);
 }
+// a meal of before, or a preset
 export const eatAgain = (m, date, at) => R.put({ date, at, name: m.name, said: m.said, items: m.items.map(x => ({ ...x, id: uid().slice(0, 8) })), note: m.note, sources: m.sources, run: hand() });
 // Comes back with what brings it back
 export function remove(id) {
@@ -172,9 +174,20 @@ export function usual(now) {
     const k = m.name.toLowerCase(), x = by.get(k) || by.set(k, { m, n: 0 }).get(k), far = Math.abs(h(m.at) - h(now)), ago = (Dt.parse(td) - Dt.parse(m.date)) / 864e5;
     x.n += (Math.min(far, 24 - far) < 2.5 ? 1 : .3) * .96 ** ago; if (m.date + (m.at || '') > x.m.date + (x.m.at || '')) x.m = m;
   }
-  const had = new Set(on(td).map(m => m.name.toLowerCase()));
+  const had = new Set([...on(td), ...presets()].map(m => m.name.toLowerCase()));   // (a preset has its own button)
   return [...by].filter(([k]) => !had.has(k)).map(([, x]) => x).sort((a, b) => b.n - a.n).slice(0, 8).map(x => x.m);
 }
+
+// ---------- presets ----------
+export const presets = () => (state.S.mp || []).filter(p => p.items?.length).sort((a, b) => a.name.localeCompare(b.name));
+export const preset = id => (state.S.mp || []).find(p => p.id == id);
+// Comes back with what undoes it
+export function savePreset({ id, name, items, note = '' }) {
+  const l = (state.S.mp ||= []), row = structuredClone({ name: name.trim(), items, note }), old = l.find(p => p.id == id), was = old && structuredClone(old), key = id || uid();
+  if (old) Object.assign(old, row); else l.push({ id: key, ...row });
+  state.save(); emit(); return () => (was ? savePreset(was) : removePreset(key));
+}
+export function removePreset(id) { const was = structuredClone(preset(id)); state.S.mp = (state.S.mp || []).filter(p => p.id != id); state.save(); emit(); return () => was && savePreset(was); }
 
 // What's being written: kept on the device until it's sent off
 export const draft = () => ({ text: '', photos: [], ...cache.get('meal-draft', {}) });
