@@ -53,8 +53,10 @@ waits in the "Any time" row on top of it.
 Going back: `worker/index.js` keeps its counts in a Durable Object, `Counter`. Once that's live, a version without it doesn't deploy (Cloudflare won't
 drop one by itself). To undo a change, leave `worker/`, `wrangler.jsonc` and `package.json` as they are and take back the rest.
 
-Cloudflare only builds `main`. On any other branch its check on GitHub always fails, whatever the branch holds (tried with an unchanged
-copy of the app), so a red cross there says nothing and there is no preview address.
+Cloudflare builds every branch that's pushed. `main` goes live. Any other gets a copy of its own (a Preview), whose address its bot puts on the
+pull request: `<branch, with dashes>-hub.ikylec.workers.dev`. It's as public as the live app and works on the same Supabase, so what's done there
+is real, but it has no key for Claude. A red cross on a branch now means something: it doesn't build. (`previews` in `wrangler.jsonc` makes this
+work. Branches from before it always fail.) A cloud session may not be allowed to open these addresses.
 
 ## Code map
 ### Shell
