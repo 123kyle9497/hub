@@ -94,9 +94,18 @@ ${it.note ? `<p class="mut plannote">${esc(it.note)}</p>` : ''}
 ${st == 'skipped' ? '' : Pv.stepLine(w, it.ex, steps)}
 ${st == 'skipped' || w.completed ? '' : P.lastBox(P.lastTime(it.ex, d, w.id, W.personOf(w)), 'log')}
 ${st == 'skipped' ? '' : rows}
+${st == 'skipped' || ex?.category != 'Bike' ? '' : hrRow(w, it)}
 <div class="liact">${st == 'skipped' ? '' : `<button class="sm" data-all>✓ All as planned</button>`}<button class="sm" data-skip>${st == 'skipped' ? 'Undo skip' : 'Skip'}</button>${st == 'skipped' || w.is_circuit ? '' : `<button class="sm" data-addset>+ ${cardio ? 'Segment' : 'Set'}</button>`}</div>
 <input class="t lnote" data-inote placeholder="Note" value="${esc(it.lognote || '')}">
 </div>`;
+  };
+
+  // On a ride: the FTP (a test's result, or what the zones were set from) and heart rate, over the whole ride and over the hard parts. All optional.
+  const hrRow = (w, it) => {
+    const a = it.actual || {}, test = P.isFtpTest(it), was = P.ftpOn(W.personOf(w), test ? Dt.addDays(w.date, -1) : w.date), f = P.ftpOf(it);
+    const box = (k, label, ph, v = a[k]) => `<label><span>${label}</span><input data-x="${k}" inputmode="numeric" placeholder="${esc(ph)}" value="${v ?? ''}"></label>`;
+    return `<div class="lhr${test ? ' test' : ''}">${test ? box('p20', '20-min average', 'watts') : ''}${box('ftp', test ? 'New FTP' : 'FTP', test ? (a.p20 ? String(Math.round(a.p20 * .95)) : 'watts') : was ? String(was.ftp) : 'watts', a.ftp)}${box('hr', 'Average HR', 'bpm')}${box('whr', 'Working HR', 'bpm')}</div>
+<p class="mut small lhrn">${test ? `FTP is 95% of your 20-minute average; Peloton and Zwift work it out for you.${was ? ` Last test: <b>${was.ftp} W</b>, ${Dt.fmt(was.date, { month: 'short', day: 'numeric' })}.` : ''}${f && was ? ` That's ${f >= was.ftp ? '+' : '−'}${Math.abs(f - was.ftp)} W.` : ''}` : `Average HR is over the whole ride, working HR over the hard parts. ${was ? `Your FTP is ${was.ftp} W (test on ${Dt.fmt(was.date, { month: 'short', day: 'numeric' })}).` : 'Your FTP comes from the next test.'}`}</p>`;
   };
 
   const mountPicker = w => {
@@ -132,6 +141,11 @@ ${st == 'skipped' ? '' : rows}
     const { w, it, r, j } = ctxOf(t); if (!w) return;
     if ('lognote' in t.dataset) w.log_notes = t.value;
     else if ('inote' in t.dataset) it.lognote = t.value;
+    else if (t.dataset.x && it) {
+      const v = parseFloat(t.value.replace(',', '.')), a = (it.actual ||= {});
+      if (Number.isFinite(v) && v > 0) a[t.dataset.x] = Math.round(v); else delete a[t.dataset.x];
+      if (t.dataset.x == 'p20') { const f = t.closest('.lhr').querySelector('[data-x=ftp]'); if (f && !a.ftp) f.placeholder = a.p20 ? String(Math.round(a.p20 * .95)) : 'watts'; }
+    }
     else if (t.dataset.a && r) {
       const a = r.act[j];
       if (['reps', 'weight', 'hold', 'dist'].includes(t.dataset.a)) a[t.dataset.a] = t.value === '' ? null : +t.value.replace(',', '.');

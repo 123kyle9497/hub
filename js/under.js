@@ -19,8 +19,10 @@ export function taskSheet(id, after = () => {}, pre = {}) {
   const sub = structuredClone(t.sub || []); let list = D.refsOf({ ...t, sub }), q = '', take = true;   // in order: keys, and s:<step>
   // (as it was when this opened: another device can change it meanwhile, so only what's changed here is saved, over what it says by then)
   const was = structuredClone(old || {}), list0 = [...list], needs = So.needs({ ...t, refs: list });
+  // a repeating one ticks its steps for the day it's on next (or shows); the ticks are kept for that day only
+  const sd = r ? up || D.dayOf(old) : null, tk = Object.fromEntries(sub.map(s => [s.id, sd ? D.stepDone(old, s, sd) : !!s.done]));
   const f = sheet(old ? 'To-do' : pre.head || 'New to-do', `<label class="fl">What<input class="t" name="title" value="${esc(t.title || '')}" required autocomplete="off" placeholder="${esc(pre.hint || '')}"></label>
-<div class="fl">Under it<div class="und" data-und></div><div class="undadd">${ic('plus')}<input name="step" placeholder="Add a step, or find something" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" aria-label="Add a step, or find something to put under it"></div><div class="undq" data-undq></div></div>
+<div class="fl"><span class="undh">Steps<small data-undc></small></span><div class="und" data-und></div><div class="undadd">${ic('plus')}<input name="step" placeholder="Add a step, or find something" autocomplete="off" autocapitalize="sentences" enterkeyhint="enter" aria-label="Add a step, or find something to put under it"><button type="button" class="sm" data-us hidden>Add</button></div><div class="undq" data-undq></div></div>
 <div data-take></div>
 <div class="two"><label class="fl"><span data-dayl>Day</span><input class="t" type="date" name="date" value="${day || ''}"></label><label class="fl">Deadline<input class="t" type="date" name="due" value="${due || ''}"></label></div>
 <div class="fl">On its day<div class="segs" role="radiogroup" aria-label="On its day"><label><input type="radio" name="plan" value="0"${needs ? '' : ' checked'}><span>${ic('sun')}Any time</span></label><label><input type="radio" name="plan" value="1"${needs ? ' checked' : ''}><span>${ic('clock')}Give it a time</span></label></div><small class="undn" data-plann></small></div>
@@ -48,6 +50,7 @@ ${old ? '<label class="fl delchk"><input type="checkbox" name="del"> Delete this
       const [l, st] = old ? [merge(list0, list, D.refsOf(me)), merge(was.sub || [], sub, me.sub || [])] : [list, sub];
       for (const k of l) if (!k.startsWith('s:')) D.lift(p, k, me);
       D.under(me, l, st);
+      if (sd && me.rep) for (const s of me.sub || []) if (s.id in tk && tk[s.id] != D.stepDone(me, s, sd)) D.tickStep(me, s, sd, tk[s.id]);
       set('title', title); set('est', est); set('pri', +f.querySelector('[name=pri]:checked')?.value || null); set('notes', f.notes.value.trim()); set('some', f.some.checked ? 1 : null);
       set('sec', w.startsWith('sec:') ? w.slice(4) : null); set('area', w.startsWith('sec:') ? null : w);
       set('plan', own);
@@ -59,17 +62,21 @@ ${old ? '<label class="fl delchk"><input type="checkbox" name="del"> Delete this
   }, old ? 'Save' : 'Add');
   let near = false; f.step.addEventListener('focus', () => { if (!near) { near = true; draw(); } });
   const rep = () => f.rf.value, inh = () => { const l = list.filter(k => !k.startsWith('s:')); return l.length ? D.inherit(l, id, !!rep(), f.date.value) : null; };
-  const addStep = () => { const v = f.step.value.trim(); if (!v) return; const s = { id: D.uid(), t: v, done: false }; sub.push(s); list.push('s:' + s.id); f.step.value = ''; };
+  // one step per line, so a list pasted in becomes that many steps
+  const addStep = (text = f.step.value) => { for (const v of String(text).split(/\r?\n/).map(x => x.replace(/^\s*(?:[-*•◦]|\d+[.)]|\[[ xX]?\])\s*/, '').trim()).filter(Boolean)) { const s = { id: D.uid(), t: v, done: false }; sub.push(s); tk[s.id] = false; list.push('s:' + s.id); } f.step.value = ''; };
   const add = k => { if (!list.includes(k)) list.push(k); f.step.value = ''; q = ''; draw(); };
   const draw = () => {
     f.querySelector('[data-und]').innerHTML = list.map(k => {
       const s = k.startsWith('s:') && sub.find(x => 's:' + x.id == k), it = s ? null : So.resolve(k, undefined, true), name = s ? s.t : So.nameOf(k) || 'No longer there';
-      return `<div class="undr" data-k="${esc(k)}" style="${s ? '' : k == 'wd' ? paint('workout') : it ? paint(it.sec, it.area) : ''}"><button type="button" class="grip" data-grip aria-label="Move ${esc(name)}: drag it, or use the arrow keys">${ic('grip')}</button>${s ? (r || rep() ? '<i class="stp1"></i>' : `<input type="checkbox" data-s="${s.id}"${s.done ? ' checked' : ''} aria-label="Done">`) : '<i class="sq"></i>'}<b>${esc(name)}</b><button type="button" class="icb" data-ux aria-label="Take out ${esc(name)}">${ic('x')}</button></div>`;
+      return `<div class="undr${s ? ' stp' : ''}" data-k="${esc(k)}" style="${s ? '' : k == 'wd' ? paint('workout') : it ? paint(it.sec, it.area) : ''}"><button type="button" class="grip" data-grip aria-label="Move ${esc(name)}: drag it, or use the arrow keys">${ic('grip')}</button>${s ? (!r && rep() ? '<i class="stp1"></i>' : `<input type="checkbox" data-s="${s.id}"${tk[s.id] ? ' checked' : ''} aria-label="Done: ${esc(name)}">`) + `<input class="undt" data-st="${s.id}" value="${esc(name)}" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" aria-label="Step">` : `<i class="sq"></i><b>${esc(name)}</b>`}<button type="button" class="icb" data-ux aria-label="Take out ${esc(name)}">${ic('x')}</button></div>`;
     }).join('');
     // (what's there every day is offered once you're putting things under it)
     const have = new Set(list), l = q || near || list.some(k => !k.startsWith('s:')) ? So.holdable(id, q).filter(x => !have.has(x.key)) : [], show = q ? l.slice(0, 7) : l.filter(x => x.every).slice(0, 7);
     f.querySelector('[data-undq]').innerHTML = q ? show.map(x => { const o = D.parentOf(x.key); return `<button type="button" class="compi" data-ua="${esc(x.key)}" style="${paint(x.sec, x.area)}"><i class="sq"></i><span><b>${esc(x.name)}</b><small>${esc([o && o.id != id ? `now under ${o.title}` : '', x.sub || So.SEC[x.sec].name].filter(Boolean).join(' · '))}</small></span></button>`; }).join('') + `<button type="button" class="compi" data-us>${ic('plus')}<span><b>“${esc(q)}” as a step</b></span></button>`
       : show.length ? `<div class="optrow">${show.map(x => `<button type="button" class="opt" data-ua="${esc(x.key)}" style="${paint(x.sec)}"><i class="sq"></i>${esc(x.name)}</button>`).join('')}</div>` : '';
+    const own = sub.filter(s => list.includes('s:' + s.id)), on = own.filter(s => tk[s.id]).length;
+    f.querySelector('[data-undc]').textContent = own.length && (r || !rep()) ? `${on} of ${own.length} done${sd ? `, ${D.relShort(sd)}` : ''}` : '';
+    f.querySelector('.undadd [data-us]').hidden = !f.step.value.trim();
     const x = inh(); f.querySelector('[data-take]').innerHTML = x ? `<label class="check"><input type="checkbox" name="take"${take ? ' checked' : ''}><span>Use the time these already have: <b>${x.rep ? D.repText(x.rep, x.d) : D.rel(x.d)}, ${D.range(x.at, x.at + x.len)}</b>${x.gs.length > 1 ? ` and ${x.gs.length - 1} more ${x.gs.length == 2 ? 'day' : 'days'}` : ''}</span></label>` : '';
     sync();
   };
@@ -80,9 +87,11 @@ ${old ? '<label class="fl delchk"><input type="checkbox" name="del"> Delete this
   // the choice follows what's filled in, until you make it yourself
   const auto = () => So.needs({ refs: list, est: readLen(f), date: f.date.value || (rep() && !f.due.value ? 'x' : ''), due: f.due.value });
   let chose = t.plan != null; const guess = () => { if (!chose) f.querySelector(`[name=plan][value="${+auto()}"]`).checked = true; sync(); };
-  f.addEventListener('keydown', e => { if (e.target.name == 'step' && e.key == 'Enter') { e.preventDefault(); addStep(); q = ''; draw(); } });
-  f.addEventListener('input', e => { if (e.target.name == 'step') { q = e.target.value.trim(); draw(); } });
-  f.addEventListener('change', e => { const x = e.target; if (x.dataset.s) sub.find(s => s.id == x.dataset.s).done = x.checked; if (x.name == 'take') take = x.checked; if (x.name == 'plan') { chose = true; sync(); } if (['len', 'date', 'due', 'rf'].includes(x.name)) guess(); if (['rf', 'date'].includes(x.name)) draw(); });
+  f.addEventListener('keydown', e => { if (e.target.name == 'step' && e.key == 'Enter') { e.preventDefault(); addStep(); q = ''; draw(); } if (e.target.dataset.st && e.key == 'Enter') { e.preventDefault(); e.target.blur(); } });
+  f.addEventListener('paste', e => { const v = e.clipboardData?.getData('text') || ''; if (e.target.name == 'step' && /\n/.test(v.trim())) { e.preventDefault(); addStep(f.step.value + '\n' + v); q = ''; draw(); } });
+  f.addEventListener('input', e => { if (e.target.name == 'step') { q = e.target.value.trim(); draw(); } if (e.target.dataset.st) { const s = sub.find(s => s.id == e.target.dataset.st), v = e.target.value.trim(); if (v) s.t = v; } });
+  f.addEventListener('change', e => { const x = e.target; if (x.dataset.s) { const s = sub.find(s => s.id == x.dataset.s); tk[s.id] = x.checked; if (!sd) s.done = x.checked; draw(); }
+    if (x.dataset.st) { const s = sub.find(s => s.id == x.dataset.st), v = x.value.trim(); v ? (s.t = v) : (x.value = s.t); } if (x.name == 'take') take = x.checked; if (x.name == 'plan') { chose = true; sync(); } if (['len', 'date', 'due', 'rf'].includes(x.name)) guess(); if (['rf', 'date'].includes(x.name)) draw(); });
   f.addEventListener('click', e => {
     const x = e.target.closest('[data-ux]'), a = e.target.closest('[data-ua]');
     if (x) { const k = x.closest('.undr').dataset.k; list = list.filter(y => y != k); if (k.startsWith('s:')) sub.splice(sub.findIndex(s => 's:' + s.id == k), 1); draw(); guess(); }

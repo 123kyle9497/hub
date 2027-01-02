@@ -5,7 +5,7 @@ import * as X from './exercises.js';
 import * as E from './events.js';
 import * as Dt from './dates.js';
 import { cache } from './db.js';
-import { sessions, num, max, sum } from './progress.js';
+import { sessions, num, max, sum, isFtpTest, ftpOf } from './progress.js';
 import { esc, catColor } from './util.js';
 
 const base = '#workout/history';
@@ -52,6 +52,7 @@ export const KIND = {
   miles: { unit: 'miles', bar: true, fmt: v => `${+v.toFixed(2)} mi`, f: l => { const v = sum(l.map(s => num(s.dist)).filter(d => d > 0)); return v ? { v } : null; } },
   fast: { unit: 'miles at pace', bar: true, fmt: v => `${+v.toFixed(2)} mi`, f: fast },
   hard: { unit: 'hard minutes', bar: true, fmt: v => `${+v.toFixed(1)} min`, f: hard },
+  ftp: { unit: 'watts', fmt: v => `${v} W`, f: () => null },
   time: { unit: 'hours', bar: true, fmt: hm, f: l => { const v = sum(l.map(s => minutes(s.time)).filter(Boolean)); return v ? { v } : null; } },
 };
 const points = (l, k, td) => l.map(s => {
@@ -66,6 +67,12 @@ const flat = p => p.every(x => x.v == p[0].v);
 // Which charts an exercise gets
 function chartsFor(ex, l, td) {
   const e = X.byId(ex), mk = (k, name = e.name) => ({ ex, e, k, name, pts: points(l, k, td) });
+  if (e.category == 'Bike' && l.some(s => s.w.items.some(i => i.ex == ex && isFtpTest(i)))) {
+    // FTP tests: what each one found, the ones to come as hollow dots at the last FTP
+    const pts = [], last = () => pts.filter(p => p.done).at(-1);
+    for (const s of l) { const it = s.w.items.find(i => i.ex == ex && isFtpTest(i)), v = it && ftpOf(it); if (v) pts.push({ d: s.date, t: t(s.date), v, done: true, txt: `${v} W FTP` }); else if (s.status == 'planned' && last()) pts.push({ d: s.date, t: t(s.date), v: last().v, done: false, txt: 'FTP test' }); }
+    return [{ ex, e, k: 'ftp', name: 'FTP', pts }];
+  }
   if (e.category == 'Bike') {
     const a = mk('time'), b = mk('miles'), m = a.pts.length >= b.pts.length ? a : b;
     const long = l.filter(s => /\blong\b/i.test(W.title(s.w)) || sum((s.done.length ? s.done : s.plan).map(r => minutes(r.time)).filter(Boolean)) >= LONG_RIDE);
@@ -87,7 +94,7 @@ function chartsFor(ex, l, td) {
 export const LONG = 8;   // a run this many miles or more is a long run, whatever the workout is called
 export const LONG_RIDE = 75;   // minutes
 const PINNED = ['pin squat', 'zercher squat', 'pin bench', 'pull ups, weighted', 'pull ups, bodyweight', 'barbell row', 'incline db press', 'incline barbell bench',
-  'single leg extension', 'single leg curl', 'long run', 'tempo run', 'long ride'];
+  'single leg extension', 'single leg curl', 'long run', 'tempo run', 'long ride', 'ftp'];
 export const pinRank = name => PINNED.indexOf(name.toLowerCase());
 const pin = c => pinRank(c.name);
 const ALSO = { Run: 'running cardio', Bike: 'bike biking cycling cardio' };
@@ -114,7 +121,7 @@ export default function charts(el) {
       .map(([ex, l]) => [ex, l.filter(s => s.date >= from && s.date <= to)]).filter(([, l]) => l.length);
     const out = [];
     for (const [ex, l] of S) for (const c of chartsFor(ex, l, td)) {
-      if (c.pts.length < 3 || flat(c.pts)) continue;   // nothing to see yet
+      if (c.k == 'ftp' ? c.pts.filter(p => p.done).length < 2 : c.pts.length < 3 || flat(c.pts)) continue;   // nothing to see yet
       out.push({ ...c, pin: pin(c) >= 0, title: W.title(l.at(-1).w) });
     }
     // none of the usual charts (Hers, or a new library): show whatever there is

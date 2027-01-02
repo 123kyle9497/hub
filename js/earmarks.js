@@ -25,6 +25,8 @@ const ML = k => Dt.fmt(k + '-01', { month: 'short', year: 'numeric' });
 const bal = (it, part) => r2(it.log.filter(l => part === undefined || (l.part || null) == part).reduce((a, l) => a + l.amt, 0));
 
 // the savings balance, one piece for each earmark and the rest
+// what's left once everything has its share; below zero, more is earmarked than the savings hold
+const freeSay = free => free < 0 ? 'over-earmarked: more is set aside than savings hold' : 'not set aside for anything yet';
 const split = () => { const e = E(), l = e.items.map(it => ({ n: it.name, v: Math.max(0, bal(it)) })).filter(x => x.v).sort((a, b) => b.v - a.v), free = e.bal - l.reduce((a, x) => a + x.v, 0); return l.map(x => `<i class="s2" style="flex:${x.v}" title="${esc(x.n)}: ${money(x.v)}"></i>`).join('') + (free > 0 ? `<i class="s0" style="flex:${free}" title="Not earmarked: ${money(free)}"></i>` : ''); };
 
 export default function earmarks(el) {
@@ -33,17 +35,17 @@ export default function earmarks(el) {
     const e = E(), total = r2(e.items.reduce((a, it) => a + bal(it), 0)), free = r2(e.bal - total);
     el.innerHTML = `<section class="phero"><div class="phh"><div><small>Savings balance</small><label class="bsbal"><span>$</span><input inputmode="decimal" data-sbal value="${e.bal}" aria-label="Savings balance"></label><p>The account your earmarks live in.</p></div><div class="pha"><button data-newem>${ic('plus')}Earmark</button></div></div>
 <div class="bsplit" aria-hidden="true">${split()}</div>
-<div class="phn"><span><b data-t="total">${money(total)}</b><span>earmarked</span></span><span><b data-t="free" class="${free < 0 ? 'neg' : ''}">${money(free)}</b><span>not set aside for anything yet</span></span></div></section>
+<div class="phn"><span><b data-t="total">${money(total)}</b><span>earmarked</span></span><span><b data-t="free" class="${free < 0 ? 'neg' : ''}">${money(Math.abs(free))}</b><span data-t="freel">${freeSay(free)}</span></span></div></section>
 <div class="emgrid">${e.items.map(it => {
       const t = bal(it), gen = bal(it, null), hist = open.has(it.id);
       return `<section class="em" data-id="${it.id}">
-<div class="emh"><h2>${esc(it.name)}</h2><b class="${t < 0 ? 'neg' : ''}">${money(t)}</b><button class="sm ghostb" data-emedit aria-label="Edit ${esc(it.name)}">⋯</button></div>
+<div class="emh"><h2>${esc(it.name)}</h2><button class="emamt${t < 0 ? ' neg' : ''}" data-emedit="amt" aria-label="Change the amount of ${esc(it.name)}: ${money(t)}">${money(t)}</button><button class="sm ghostb" data-emedit aria-label="Edit ${esc(it.name)}">⋯</button></div>
 ${it.goal ? (() => { const g = it.goal, pct = Math.min(100, Math.max(0, t / g.amt * 100)), cur = state.S.b?.m || Dt.today().slice(0, 7), linked = state.S.b?.months[cur]?.plans.find(l => l.ear == it.id),
     movedNow = linked ? state.S.b.months[cur].ev.some(e => e.kind == 'spend' && e.line == linked.id) : false,
     mo = monthlyFor(it, movedNow && cur < g.due ? Dt.addMonths(cur, 1) : cur);
   return `<div class="goal"><div class="blbar"><i style="width:${pct}%"></i></div><small class="mut">${t >= g.amt ? `✓ Reached ${money(g.amt)} goal` : `${money(g.amt - t)} to go for ${money(g.amt)} by ${ML(g.due)} · <b>${money(mo)}</b> a month`}</small>
 ${t < g.amt ? (linked ? (moved => moved ? `<small class="mut">Moved ${money(moved)} of ${money(linked.plan)} planned this month</small>` : `<small class="mut">In this month's plans: ${money(linked.plan)}${linked.plan != mo ? ` <button class="sm" data-syncplan>Set to ${money(mo)}</button>` : ''}</small>`)(state.S.b.months[cur].ev.filter(e => e.kind == 'spend' && e.line == linked.id).reduce((s, e) => s + e.amt, 0)) : `<button class="sm" data-toplan>Add ${money(mo)} to this month's plans</button>`) : ''}</div>`; })() : ''}
-${it.parts.length ? `<div class="emp">${it.parts.map(p => `<div class="row"><span>${esc(p.name)}</span><span class="rr2"><b>${money(bal(it, p.id))}</b><button class="sm ghostb" data-part="${p.id}" aria-label="Edit ${esc(p.name)}">⋯</button></span></div>`).join('')}${gen ? `<div class="row"><span class="mut">Not in a part</span><b>${money(gen)}</b></div>` : ''}</div>` : ''}
+${it.parts.length ? `<div class="emp">${it.parts.map(p => `<div class="row"><span>${esc(p.name)}</span><span class="rr2"><button class="emamt sm" data-part="${p.id}" aria-label="Change the amount of ${esc(p.name)}">${money(bal(it, p.id))}</button><button class="sm ghostb" data-part="${p.id}" aria-label="Edit ${esc(p.name)}">⋯</button></span></div>`).join('')}${gen ? `<div class="row"><span class="mut">Not in a part</span><b>${money(gen)}</b></div>` : ''}</div>` : ''}
 <div class="emf"><button class="sm p" data-add>+ Add</button><button class="sm" data-take>− Take</button><button class="sm" data-newpart>+ Part</button><button class="sm ghostb" data-hist aria-expanded="${hist}">${hist ? 'Hide history' : 'History'}</button></div>
 ${hist ? `<div class="evl">${it.log.length ? [...it.log].reverse().map(l => `<div class="evr"><span>${Dt.fmt(l.d, { month: 'short', day: 'numeric' })}</span><span class="${l.amt < 0 ? 'neg' : ''}">${l.amt < 0 ? '−' : '+'}${money(Math.abs(l.amt))}${l.part ? ` · ${esc(it.parts.find(p => p.id == l.part)?.name || '')}` : ''}${l.note ? ` · ${esc(l.note)}` : ''}</span><button class="sm" data-undo="${l.id}">Undo</button></div>`).join('') : '<p class="mut small">No history yet.</p>'}</div>` : ''}
 </section>`;
@@ -51,9 +53,12 @@ ${hist ? `<div class="evl">${it.log.length ? [...it.log].reverse().map(l => `<di
   };
   const paint = () => {
     const e = E(), total = r2(e.items.reduce((a, it) => a + bal(it), 0)), free = r2(e.bal - total);
-    const f = el.querySelector('[data-t=free]'); f.textContent = money(free); f.classList.toggle('neg', free < 0);
+    const f = el.querySelector('[data-t=free]'); f.textContent = money(Math.abs(free)); f.classList.toggle('neg', free < 0); el.querySelector('[data-t=freel]').textContent = freeSay(free);
     el.querySelector('.bsplit').innerHTML = split();
   };
+  // set an amount outright: the difference comes from, or goes back to, “Not earmarked” (savings itself stays as it is)
+  const amtField = (v, first, more = '') => { const free = r2(E().bal - E().items.reduce((a, it) => a + bal(it), 0)); return `<label class="fl">Amount<input class="t" name="amt" inputmode="decimal" value="${v}"${first ? ' data-first' : ''}></label><p class="mut small">Lower it and the difference goes back to “Not earmarked”; raise it and it comes from there${free > 0 ? ` (${money(free)} free now)` : free < 0 ? ` (already over-earmarked by ${money(-free)})` : ' (nothing is free now)'}. ${more}</p>`; };
+  const newAmt = (f, was) => { const v = f.amt.value.trim(); if (!v) return 0; const n = num2(v); if (!/\d/.test(v) || /-/.test(v)) { toast('Enter an amount of $0 or more.'); return false; } return r2(n - was); };
   const itemOf = n => E().items.find(it => it.id == n.closest('[data-id]')?.dataset.id);
   const partRadios = (it, sel) => it.parts.length ? `<div class="fl">Part<div class="radios"><label><input type="radio" name="part" value=""${sel ? '' : ' checked'}><span>Not in a part</span></label>${it.parts.map(p => `<label><input type="radio" name="part" value="${p.id}"${p.id == sel ? ' checked' : ''}><span>${esc(p.name)}</span></label>`).join('')}</div></div>` : '';
 
@@ -96,21 +101,24 @@ ${bal(it, null) > 0 ? `<label class="fl">Move into it from “Not in a part” <
     }, 'Add');
     else if (D.part) {
       const p = it.parts.find(x => x.id == D.part), pb = bal(it, p.id);
-      sheet(`Edit ${p.name}`, `<label class="fl">Name<input class="t" name="n" value="${esc(p.name)}"></label><label class="check"><input type="checkbox" name="del"> Remove this part${pb ? ` (its ${money(pb)} stays in ${esc(it.name)})` : ''}</label>`, f => {
+      sheet(`Edit ${p.name}`, `<label class="fl">Name<input class="t" name="n" value="${esc(p.name)}"></label>${amtField(pb, b.classList.contains('emamt'))}<label class="check"><input type="checkbox" name="del"> Remove this part${pb ? ` (its ${money(pb)} stays in ${esc(it.name)})` : ''}</label>`, f => {
         if (f.del.checked) { it.log.forEach(l => { if (l.part == p.id) l.part = null; }); it.parts = it.parts.filter(x => x != p); }
-        else p.name = f.n.value.trim() || p.name;
+        else { const d = newAmt(f, pb); if (d === false) return false; p.name = f.n.value.trim() || p.name; if (d) it.log.push({ id: uid(), d: Dt.today(), amt: d, part: p.id, note: 'Changed the amount', moved: false }); }
         state.save(); draw();
       });
     }
     else if ('emedit' in D) {
       const t = bal(it);
       sheet(`Edit ${it.name}`, `<label class="fl">Name<input class="t" name="n" value="${esc(it.name)}"></label>
+${amtField(t, D.emedit == 'amt', it.parts.length ? 'The change goes to “Not in a part”.' : '')}
 <div class="two"><label class="fl">Saving toward <small>(optional)</small><input class="t" name="ga" inputmode="decimal" placeholder="$" value="${it.goal?.amt ?? ''}"></label><label class="fl">Needed by<input class="t" type="month" name="gd" value="${it.goal?.due ?? ''}"></label></div>
 <p class="mut small">For a big bill like car insurance or Christmas: Hub works out how much to set aside each month.</p>
 <label class="check"><input type="checkbox" name="del"> Remove this earmark${t ? ` (its ${money(t)} goes back to “Not earmarked”)` : ''}</label>`, f => {
         if (f.del.checked) { if (!confirm(`Remove ${it.name}?`)) return false; E().items = E().items.filter(x => x != it); }
         else {
+          const d = newAmt(f, t); if (d === false) return false;
           it.name = f.n.value.trim() || it.name;
+          if (d) it.log.push({ id: uid(), d: Dt.today(), amt: d, part: null, note: 'Changed the amount', moved: false });
           const ga = num2(f.ga.value), gd = f.gd.value;
           if (ga > 0 && /^\d{4}-\d{2}$/.test(gd)) it.goal = { amt: ga, due: gd };
           else if (!f.ga.value.trim()) delete it.goal;

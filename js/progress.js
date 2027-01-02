@@ -13,6 +13,23 @@ export const sum = a => (a.length ? a.reduce((x, y) => x + y, 0) : null);
 const doneRows = it => [...(it.actual?.sets || []), ...(it.actual?.segs || [])].filter(a => a.done);
 export const isDone = w => w.completed || w.items.some(it => it.status != 'skipped' && doneRows(it).length);
 
+// ---------- FTP ----------
+// A ride marked item.test = 'ftp' is a 20-minute FTP test. What it found is item.actual.ftp, or 95% of the 20-minute
+// average (item.actual.p20) when only that was written down. Any ride can also keep the heart rate over the whole of it
+// (actual.hr) and over its hard parts (actual.whr), and the FTP its zones were set from (actual.ftp). All optional.
+export const isFtpTest = it => it?.test == 'ftp';
+export const ftpOf = it => num(it?.actual?.ftp) ?? (num(it?.actual?.p20) ? Math.round(num(it.actual.p20) * .95) : null);
+export function ftpTests(person) {
+  const out = [];
+  for (const w of W.all()) if ((!person || W.personOf(w) == person) && w.items.some(isFtpTest)) {
+    const it = w.items.find(isFtpTest);
+    out.push({ w, date: w.date, it, ftp: it.status == 'skipped' ? null : ftpOf(it), skipped: it.status == 'skipped' });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+// the FTP you had on a day: the last test before it that found one
+export const ftpOn = (person, d = '9999') => ftpTests(person).filter(t => t.ftp && t.date <= d).at(-1) || null;
+
 // ---------- comparing what you did to the plan ----------
 // Lifts are judged on total work, weight × reps added up over all sets (reps alone for
 // bodyweight), so fewer sets, a lighter dumbbell with more reps, etc. still count if the work is there.

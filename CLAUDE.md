@@ -38,7 +38,7 @@ waits in the "Any time" row on top of it.
 1. Edit files. There is no build step: plain ES modules. (Only the server part has one, and Cloudflare does it: it installs what `package.json`
    asks for and bundles `worker/`. Check a change to that with `npx wrangler deploy --dry-run`.)
 2. If any file is added, or a cached file changes, bump the cache name in `sw.js` (`const C = 'hub-vNN'`, now
-   **hub-v35**) and add new files to `SHELL` (fonts, js, data are all listed there). `WEB = 'hub-web-1'` is a second
+   **hub-v36**) and add new files to `SHELL` (fonts, js, data are all listed there). `WEB = 'hub-web-1'` is a second
    cache for the Bible text (`data/web/`), kept across versions; bump it only if those files change.
    Never skip the bump: on a slow signal a device opens from its own copy, and only a new name brings it the new version.
 3. Commit to `main` and `git push -q origin main` (retry on network errors).
@@ -133,6 +133,9 @@ What comes round every day goes with the to-do: on its days, on a day that's ski
 has a day of its own doesn't, and a deadline that falls before the to-do's day still stands on its own. Times the things already had can
 become the to-do's (`D.inherit`, `D.takeTimes`).
 
+In a to-do's own form its steps are a checklist: a box each (for one that repeats, ticked for the day it's on next, kept in `ck`), the name
+editable in place, an Add button, and a pasted list becomes one step per line (bullets and numbers taken off).
+
 **Without a time**: `So.strip(day)` is the "Any time" row (three lines on a phone, then "n more"), also on top of the week, in the month
 and in the agenda. A to-do of your own with a day but no length is there by itself; `So.needs` decides: what was said (`plan`), else a length,
 a deadline without a day, or something under it that needs a time. Anything else gets there with `So.anyTime`, kept in
@@ -154,6 +157,8 @@ An occurrence's id is the block's id, or `id@date` for a repeating one. Edits as
 ### Budget
 `budget.js` (month ledger, `#budget`), `money.js` (`#budget/tasks`: money to-dos `S.b.tasks`, and bills = budget lines with an
 optional `due` day of the month; `src` ties a line's monthly copies together), `earmarks.js`, `trends.js`.
+An earmark's or part's amount can be set outright (press it): the difference is logged as a shift to or from "Not earmarked", never
+as money in or out of savings, so it can be undone from History. Past zero, "Not earmarked" reads as over-earmarked, in red.
 Checking off a money to-do that has a budget line offers to record the amount. `S.b.lastCard` = the last account used.
 
 ### Workout
@@ -184,6 +189,13 @@ Checking off a money to-do that has a budget line offers to record the amount. `
   - The page: this week beside the goals, then every progression across the full width, then every week and the hand-over.
   - Changing planned numbers keeps the originals in `item.plan0 = { sets | segs }`; "put it back" and Undo use it. Never drop it.
   - Two plans in a row: the first one ends where the next one starts, and "Then:" shows how each lift carries over.
+
+**Rides, FTP and heart rate** (since 2027-01-02): interval rides are any 30–45 min Peloton Power Zone (Max) or Zwift power ride, interval runs
+the set intervals outdoors or a Peloton treadmill class of the same length, long runs and rides anywhere. Workouts whose notes changed keep
+what they said before in `item.before`. An FTP test is an item with `test: 'ftp'` (exercise "FTP test", Bike), planned on the morning ride of every
+sixth Friday (Peloton and TrainerRoad both say 4–6 weeks). On a ride, Today has boxes for `actual.ftp`, `actual.hr` (whole ride) and `actual.whr`
+(hard parts), plus `actual.p20` (20-minute average) on a test; FTP is `ftp` or 95% of `p20` (`ftpOf`, `ftpTests`, `ftpOn` in `progress.js`).
+The plan page has an FTP card, History › Charts an FTP chart.
 
 **Food** (`#workout/body[/<date>]`, first thing on Body, and a line in the Overview): say what you ate in your own words, with links, weights or photos,
 and Claude counts it. Everything can be put right by hand, and a meal had often is one tap.

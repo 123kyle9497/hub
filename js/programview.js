@@ -8,6 +8,7 @@ import * as Dt from './dates.js';
 import * as D from './plandata.js';
 import * as So from './sources.js';
 import * as P from './program.js';
+import { ftpTests } from './progress.js';
 import * as Body from './body.js';
 import * as Fuel from './fuel.js';
 import { fuelSheet, span } from './foodview.js';
@@ -171,6 +172,7 @@ ${ls.length || ups.length ? `<section class="sect looks" style="order:1"><div cl
 <section class="sect" style="order:2"><div class="shead"><h2>${live ? 'This week' : over ? 'The last week' : 'The first week'}</h2><small>${range(doing.d, Dt.addDays(doing.d, 6))}${doing.easy ? ` · ${ts.word}` : ''}</small><a class="shr" href="#workout/plan/${doing.d.slice(0, 7)}">Calendar</a></div>${weekHtml(doing, ts)}</section>
 </div><div class="c2">
 <section class="sect" style="order:3"><div class="shead"><h2>Goals</h2><button class="shr" data-newgoal>${ic('plus')}Add a goal</button></div>${goalsHtml(plan, ts)}</section>
+${ftpHtml(plan)}
 ${foodHtml(plan, doing)}</div></div>
 <section class="sect"><div class="shead"><h2>Progressions</h2><small>${moving.length} moving</small><button class="shr" data-newtrack>${ic('plus')}New progression</button></div>
 ${moving.length ? groups.map(([n, l]) => `${groups.length > 1 && moving.length > 4 ? `<h3 class="tgp">${n}</h3>` : ''}<div class="trks">${l.map(t => trackHtml(t, moving.indexOf(t), plan.start)).join('')}</div>`).join('') : '<div class="empty"><b>No progressions yet</b><p>A lift or run shows up here once its numbers change from one workout to the next. Start one, or plan a few workouts in the calendar.</p></div>'}
@@ -482,6 +484,16 @@ ${lifted(k) ? howField(how) : ''}${ruleFields({ unit: KIND[k].unit }, { from: a,
     if (a) { own = false; on.has(a.dataset.tt) ? on.delete(a.dataset.tt) : on.add(a.dataset.tt); } else { own = true; const i = +d.dataset.dd; days.has(i) ? days.delete(i) : days.add(i); }
     $$('[data-tt]', f).forEach(b => b.classList.toggle('on', !own && on.has(b.dataset.tt))); $$('[data-dd]', f).forEach(b => b.classList.toggle('on', own && days.has(+b.dataset.dd))); show();
   });
+}
+
+// FTP: what the tests found so far, and the ones this plan has left. Tests are planned every 6 weeks (Peloton and TrainerRoad both say 4 to 6).
+function ftpHtml(plan) {
+  const td = Dt.today(), all = ftpTests(plan.person || 'me'), mine = all.filter(t => t.date >= plan.start && t.date <= plan.end); if (!mine.length) return '';
+  const found = all.filter(t => t.ftp), last = found.at(-1), first = found[0], next = mine.find(t => !t.ftp && !t.skipped && t.date >= td);
+  const row = t => `<a class="row" href="#workout/today/${t.date}"><span>${P.day(t.date)}</span><small class="mut">${t.ftp ? `<b class="ink">${t.ftp} W</b>` : t.skipped ? 'Skipped' : t.date < td ? 'Not logged' : t == next ? 'Next' : 'Planned'}</small></a>`;
+  return `<section class="sect" style="order:3"><div class="shead"><h2>FTP</h2><small>A 20-minute test every 6 weeks</small></div><div class="card ftpc">
+<div class="ftpn"><b>${last ? `${last.ftp} W` : 'Not tested yet'}</b><span>${last ? `${first != last ? `${last.ftp >= first.ftp ? '+' : '−'}${Math.abs(last.ftp - first.ftp)} W since ${short(first.date)} · ` : ''}tested ${short(last.date)}` : next ? `First test ${D.relShort(next.date)}` : ''}</span></div>
+${mine.map(row).join('')}</div></section>`;
 }
 
 // ---------- plans and goals ----------
